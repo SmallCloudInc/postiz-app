@@ -42,7 +42,7 @@ export default async function Auth(
   }
   return (
     <div className="mx-auto w-full max-w-[960px] p-[12px] flex flex-col gap-[8px] text-newTextColor">
-      <div className="flex bg-newBgColorInner rounded-[12px] min-h-[80px] px-[14px] sm:px-[20px] py-[12px] items-center gap-x-[20px] gap-y-[8px] flex-wrap">
+      <div className="flex bg-newBgColorInner rounded-[12px] min-h-[80px] px-[20px] mobile:px-[14px] py-[12px] items-center gap-x-[20px] gap-y-[8px] flex-wrap">
         <Link
           href="/"
           className="flex items-center gap-[10px] text-textColor"
@@ -92,7 +92,7 @@ export default async function Auth(
         {post.map((p: any, index: number) => (
           <div
             key={String(p.id)}
-            className="bg-newBgColorInner border border-newTableBorder rounded-[12px] p-[14px] sm:p-[20px]"
+            className="bg-newBgColorInner border border-newTableBorder rounded-[12px] p-[20px] mobile:p-[14px]"
           >
             <div className="flex gap-[12px]">
               <div>
@@ -142,7 +142,7 @@ export default async function Auth(
                     }}
                   />
                   {!!JSON.parse(p?.image || '[]').length && (
-                    <div className="flex flex-col sm:flex-row w-full gap-[10px]">
+                    <div className="flex mobile:flex-col w-full gap-[10px]">
                       {JSON.parse(p?.image || '[]').map((p: any) => (
                         <div
                           key={p.name}
