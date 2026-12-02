@@ -36,6 +36,8 @@ import sharp from 'sharp';
 import { UploadFactory } from '@gitroom/nestjs-libraries/upload/upload.factory';
 import { Readable } from 'stream';
 import { resolve, sep } from 'path';
+import { readFileSync } from 'fs';
+import { localMediaFile } from '@gitroom/nestjs-libraries/upload/local.media.file';
 import { OpenaiService } from '@gitroom/nestjs-libraries/openai/openai.service';
 dayjs.extend(utc);
 import * as Sentry from '@sentry/nestjs';
@@ -537,6 +539,21 @@ export class PostsService {
         )
           .filter((m) => this.isAllowedMediaPath(m?.path))
           .map((m) => {
+            // SmallCloud: our own uploads are read from disk, not over HTTP
+            const file = localMediaFile(m.path);
+            if (file) {
+              return {
+                ...m,
+                url: /^https?:\/\//.test(m.path)
+                  ? m.path
+                  : process.env.FRONTEND_URL!.replace(/\/+$/, '') +
+                    '/uploads' +
+                    file.slice(resolve(process.env.UPLOAD_DIRECTORY!).length),
+                type: 'image',
+                path: file,
+              };
+            }
+
             return {
               ...m,
               url:
@@ -562,11 +579,17 @@ export class PostsService {
               imageUpdateNeeded = true;
               // the media url is user-influenced, so it goes through the same
               // SSRF-safe client as the providers' media reads
-              const response = await getSsrfSafeAxios().get(m.url, {
-                responseType: 'arraybuffer',
-              });
-
-              const imageBuffer = Buffer.from(response.data);
+              // SmallCloud: a local upload is read from disk
+              const file = localMediaFile(m.path);
+              const imageBuffer = file
+                ? readFileSync(file)
+                : Buffer.from(
+                    (
+                      await getSsrfSafeAxios().get(m.url, {
+                        responseType: 'arraybuffer',
+                      })
+                    ).data
+                  );
 
               // Use sharp to get the metadata of the image
               const buffer = await sharp(imageBuffer)
