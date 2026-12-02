@@ -137,6 +137,9 @@ interface StoreState {
   setLoaded?: (loaded: boolean) => void;
   setChars: (id: string, chars: number) => void;
   chars: Record<string, number>;
+  // the channels whose settings send the post as a draft on the channel
+  setSavesDraft: (id: string, savesDraft: boolean) => void;
+  savesDraft: Record<string, boolean>;
   setComments: (comments: boolean | 'no-media') => void;
 }
 
@@ -162,6 +165,7 @@ const initialState = {
   global: [] as Values[],
   internal: [] as Internal[],
   chars: {},
+  savesDraft: {},
 };
 
 export const useLaunchStore = create<StoreState>()((set) => ({
@@ -645,6 +649,13 @@ export const useLaunchStore = create<StoreState>()((set) => ({
       chars: {
         ...state.chars,
         [id]: chars,
+      },
+    })),
+  setSavesDraft: (id: string, savesDraft: boolean) =>
+    set((state) => ({
+      savesDraft: {
+        ...state.savesDraft,
+        [id]: savesDraft,
       },
     })),
   setComments: (comments: boolean | 'no-media') =>
