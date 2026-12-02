@@ -7,6 +7,8 @@ import { textSlicer } from '@gitroom/helpers/utils/count.length';
 import { PlatformIcon } from '@gitroom/frontend/components/ui/platform.icon.component';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
+import { sanitizePostContent } from '@gitroom/helpers/utils/sanitize.post.content';
+import { useShallow } from 'zustand/react/shallow';
 
 export const GeneralPreviewComponent: FC<{
   maximumCharacters?: number;
@@ -14,25 +16,39 @@ export const GeneralPreviewComponent: FC<{
 }> = (props) => {
   const { value: topValue, integration } = useIntegration();
   const current = useLaunchStore((state) => state.current);
+  const { editor, inlineImages } = useLaunchStore(
+    useShallow((state) => ({
+      editor: state.editor,
+      inlineImages: state.inlineImages,
+    }))
+  );
   const mediaDir = useMediaDirectory();
 
-  const renderContent = topValue.map((p) => {
-    const newContent = stripHtmlValidation(
-      'normal',
-      p.content.replace(
-        /<span.*?data-mention-id="([.\s\S]*?)"[.\s\S]*?>([.\s\S]*?)<\/span>/gi,
-        (match, match1, match2) => {
-          return `[[[${match2}]]]`;
-        }
-      ),
-      true
+  const renderContent = topValue.map((p, index) => {
+    // A rich body (an X article, a Listmonk email) is published as HTML with
+    // its headings and paragraphs, same condition the editor uses to allow
+    // inline pictures; everything else is flattened to plain text like the
+    // channel posts it. It's sanitized like the share page shows it.
+    const richText = editor === 'html' && inlineImages && index === 0;
+    const withMentions = p.content.replace(
+      /<span.*?data-mention-id="([.\s\S]*?)"[.\s\S]*?>([.\s\S]*?)<\/span>/gi,
+      (match, match1, match2) => {
+        return `[[[${match2}]]]`;
+      }
     );
+    const newContent = richText
+      ? sanitizePostContent(withMentions)
+      : stripHtmlValidation('normal', withMentions, true);
 
-    const { start, end } = textSlicer(
-      integration?.identifier || '',
-      props.maximumCharacters || 10000,
-      newContent
-    );
+    // the character limit counts plain text, cutting the rich body there would
+    // split its tags, so it is shown whole
+    const { start, end } = richText
+      ? { start: 0, end: newContent.length }
+      : textSlicer(
+          integration?.identifier || '',
+          props.maximumCharacters || 10000,
+          newContent
+        );
 
     const finalValue =
       newContent
@@ -116,9 +132,18 @@ export const GeneralPreviewComponent: FC<{
                   </div>
                 )}
               </div>
+              {/* a rich body keeps its lists, links and pictures: list items
+                  wrap, pictures stay small like in the editor, and links
+                  can't be clicked away from the unsaved post */}
               <div
                 dir="auto"
-                className={clsx('text-wrap whitespace-pre', 'preview')}
+                className={clsx(
+                  'text-wrap whitespace-pre',
+                  'preview',
+                  '[&_li]:whitespace-normal',
+                  '[&_a]:underline [&_a]:pointer-events-none',
+                  '[&_img]:max-h-[300px] [&_img]:my-[16px] [&_img]:rounded-[6px]'
+                )}
                 dangerouslySetInnerHTML={{
                   __html: value.text,
                 }}
