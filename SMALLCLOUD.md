@@ -7,12 +7,14 @@ This is SmallCloudInc's fork of [gitroomhq/postiz-app](https://github.com/gitroo
 - `smallcloud` (default): our code. Upstream release plus our changes. Deployed from here.
 - `main`: a plain mirror of upstream `main`. Never commit to it.
 
+Remotes: `origin` is our fork; upstream is `gitroom`. Never open a PR against gitroomhq/postiz-app: pass `-R SmallCloudInc/postiz-app` to `gh`, base `smallcloud`.
+
 Our changes go in as PRs to `smallcloud`, one per change, so each can be dropped or sent upstream on its own.
 
 ## Taking an upstream release
 
 ```sh
-git fetch upstream --tags
+git fetch gitroom --tags   # upstream; not named "upstream" so T3 and gh treat this repo as SmallCloudInc/postiz-app
 git checkout smallcloud
 git merge vX.Y.Z          # resolve conflicts, keep our changes
 ```
