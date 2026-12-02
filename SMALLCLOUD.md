@@ -23,16 +23,23 @@ Then build and deploy as below. Read the release notes first: a release can chan
 
 ## Build and deploy (forge)
 
-The deploy config (compose file, `.env`, nginx fix) lives in `~/Projects/postiz`, a separate private repo. It runs the image this repo builds:
+The deploy config (compose file, `.env`, nginx fix) lives in `~/Projects/postiz`, a separate local repo. It runs the image this repo builds. Roll out with:
 
 ```sh
 cd ~/Projects/postiz-app
-./smallcloud/build.sh                 # tags smallcloud/postiz-app:<version> and :current
-cd ~/Projects/postiz
-docker compose up -d postiz           # recreates only the app container
+./smallcloud/deploy.sh --dry-run      # what would ship, and the release tag
+./smallcloud/deploy.sh
 ```
 
-Back up first (`~/Projects/postiz/backups/`): `pg_dump -Fc` of `postiz-db-local`, and the `postiz-uploads` volume.
+It fast-forwards `smallcloud` to `origin/smallcloud`, then:
+
+1. refuses when the Prisma schema changed since the running image (exit 10; `prisma db push` runs at start, so a rollback can't undo it). Needs Tharshan's OK, then `--allow-schema-change`;
+2. refuses when a scheduled post is due within 20 minutes (exit 11; try later);
+3. tags `vX.Y.Z-smallcloud.N` (pushed), backs up the database to `~/Projects/postiz/backups/deploy-<tag>-*.dump`, builds with `build.sh`;
+4. swaps the `postiz` container only, waits for healthy; if not, rolls back to the previous image (exit 20);
+5. commits the compose change in `~/Projects/postiz` and keeps the three newest images.
+
+After a deploy, update `deployed` and `deployed_on` on the wiki note `project-postiz`.
 
 ## Releases
 
