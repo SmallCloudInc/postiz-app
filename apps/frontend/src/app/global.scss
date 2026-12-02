@@ -667,7 +667,10 @@ html[dir='rtl'] [dir='ltr'] {
 // paragraphs stay tight, in most channels every line is a paragraph
 .ProseMirror h1,
 .ProseMirror h2,
-.ProseMirror h3 {
+.ProseMirror h3,
+.preview h1,
+.preview h2,
+.preview h3 {
   margin: 16px 0 8px;
   line-height: 1.3;
 }
