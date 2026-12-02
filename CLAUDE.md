@@ -1,3 +1,11 @@
+# SmallCloud fork: read first
+
+This is SmallCloudInc/postiz-app, our fork of gitroomhq/postiz-app. Read `SMALLCLOUD.md`.
+
+- Branch from `smallcloud` and open PRs **only** against `SmallCloudInc/postiz-app`, base `smallcloud`, with `gh pr create -R SmallCloudInc/postiz-app --base smallcloud`.
+- **Don't use T3's `pull_request_create` tool here:** T3 sees this repo as a fork and may open the PR against gitroomhq/postiz-app, which is public and not ours.
+- Never push to, comment on, or open issues or PRs in gitroomhq/postiz-app.
+
 This project is Postiz, a tool to schedule social media and chat posts to 28+ channels.
 You can add posts to the calendar, they will be added into a workflow and posted at the right time.
 You can find things like:
