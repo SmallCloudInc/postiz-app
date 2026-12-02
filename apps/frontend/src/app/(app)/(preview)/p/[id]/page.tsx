@@ -12,6 +12,7 @@ import { VideoOrImage } from '@gitroom/react/helpers/video.or.image';
 import { getT } from '@gitroom/react/translation/get.translation.service.backend';
 import { RenderPreviewDateClient } from '@gitroom/frontend/components/preview/render.preview.date.client';
 import { CreationMethodBadge } from '@gitroom/frontend/components/launches/creation.method.badge';
+import { PostTypePill } from '@gitroom/frontend/components/launches/post.type.pill';
 
 dayjs.extend(utc);
 export const metadata: Metadata = {
@@ -122,11 +123,7 @@ export default async function Auth(
                   <span className="text-[14px] text-textItemBlur break-all">
                     @{post[0].integration.profile}
                   </span>
-                  {index === 0 && !!p.postType && (
-                    <div className="inline-flex items-center justify-center rounded-full h-[22px] px-[10px] text-[12px] font-bold uppercase tracking-wide leading-none cursor-default bg-newBgColor border border-newTableBorder text-newTextColor">
-                      {p.postType}
-                    </div>
-                  )}
+                  {index === 0 && <PostTypePill postType={p.postType} />}
                   {index === 0 && (
                     <CreationMethodBadge
                       creationMethod={p.creationMethod}
