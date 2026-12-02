@@ -27,6 +27,7 @@ import { OnlyURL } from '@gitroom/nestjs-libraries/dtos/webhooks/webhooks.dto';
 import { isSafePublicHttpsUrl } from '@gitroom/nestjs-libraries/dtos/webhooks/webhook.url.validator';
 import { ssrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 import { CreatePublicCommentDto } from '@gitroom/nestjs-libraries/dtos/comments/add.comment.dto';
+import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 
 const pump = promisify(pipeline);
 
@@ -37,7 +38,8 @@ export class PublicController {
     private _trackService: TrackService,
     private _agentGraphInsertService: AgentGraphInsertService,
     private _postsService: PostsService,
-    private _subscriptionService: SubscriptionService
+    private _subscriptionService: SubscriptionService,
+    private _integrationManager: IntegrationManager
   ) {}
   @Post('/agent')
   async createAgent(@Body() body: { text: string; apiKey: string }) {
@@ -60,6 +62,10 @@ export class PublicController {
         ...p,
         ...(p.integration
           ? {
+              postType: this.getPostType(
+                p.integration.providerIdentifier,
+                p.settings
+              ),
               integration: {
                 id: p.integration.id,
                 name: p.integration.name,
@@ -71,6 +77,20 @@ export class PublicController {
           : {}),
       })
     );
+  }
+
+  // A settings value that can't be read just leaves the label out, the
+  // preview itself must still render.
+  private getPostType(providerIdentifier: string, settings: unknown) {
+    try {
+      const parsed =
+        typeof settings === 'string' ? JSON.parse(settings || '{}') : settings;
+      return this._integrationManager
+        .getSocialIntegration(providerIdentifier)
+        ?.postType?.(parsed || {});
+    } catch {
+      return undefined;
+    }
   }
 
   @Get(`/posts/:id/comments`)

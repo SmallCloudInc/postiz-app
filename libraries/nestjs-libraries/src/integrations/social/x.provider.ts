@@ -111,6 +111,11 @@ export class XProvider extends SocialAbstract implements SocialProvider {
     return settings?.post_type === 'article';
   }
 
+  // A missing post_type is a regular post, same default as the editor.
+  postType(settings?: any) {
+    return settings?.post_type === 'article' ? 'article' : 'post';
+  }
+
   // With `editor = 'html'` the activity hands the provider HTML (needed for
   // articles); everything that becomes a tweet has to be flattened back to the
   // plain text X expects - same output the old 'normal' editor produced.
