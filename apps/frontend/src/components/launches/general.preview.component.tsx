@@ -10,6 +10,7 @@ import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validatio
 
 export const GeneralPreviewComponent: FC<{
   maximumCharacters?: number;
+  postType?: string;
 }> = (props) => {
   const { value: topValue, integration } = useIntegration();
   const current = useLaunchStore((state) => state.current);
@@ -109,6 +110,11 @@ export const GeneralPreviewComponent: FC<{
                     ? ''
                     : integration?.display || '@username'}
                 </div>
+                {index === 0 && !!props.postType && (
+                  <div className="ms-[8px] inline-flex items-center justify-center rounded-full h-[22px] px-[10px] text-[12px] font-bold uppercase tracking-wide leading-none cursor-default bg-newBgColor border border-newTableBorder text-newTextColor">
+                    {props.postType}
+                  </div>
+                )}
               </div>
               <div
                 dir="auto"

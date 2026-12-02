@@ -146,4 +146,7 @@ export default withProvider({
     return 280;
   },
   inlineImages: (values) => values?.post_type === 'article',
+  // a missing post_type is a regular post, same default as the settings
+  postType: (values) =>
+    values?.post_type === 'article' ? 'article' : 'post',
 });

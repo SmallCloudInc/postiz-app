@@ -48,10 +48,14 @@ export const withProvider = function <T extends object>(params: {
   }> | null;
   CustomPreviewComponent?: FC<{
     maximumCharacters?: number;
+    postType?: string;
   }>;
   dto?: any;
   maximumCharacters?: number | ((settings: any) => number);
   inlineImages?: boolean | ((values: any) => boolean);
+  // the kind of content the settings publish (e.g. post or article), shown in
+  // the preview; providers with a single kind leave it out
+  postType?: (values: any) => string;
 }) {
   const {
     postComment,
@@ -188,15 +192,18 @@ export const withProvider = function <T extends object>(params: {
       reValidateMode: 'onChange',
     });
 
-    // the post settings can turn inline images on, like an X article
+    // the post settings can turn inline images on and change the post type,
+    // like an X article
     const values = useWatch({
       control: form.control,
-      disabled: typeof params.inlineImages !== 'function',
+      disabled:
+        typeof params.inlineImages !== 'function' && !params.postType,
     });
     const inlineImages =
       typeof params.inlineImages === 'function'
         ? params.inlineImages(values)
         : !!params.inlineImages;
+    const postType = params.postType?.(values);
     useEffect(() => {
       if (current) {
         setInlineImages(inlineImages);
@@ -289,6 +296,7 @@ export const withProvider = function <T extends object>(params: {
               !!value?.[0]?.content?.length &&
               (CustomPreviewComponent ? (
                 <CustomPreviewComponent
+                  postType={postType}
                   maximumCharacters={
                     typeof maximumCharacters === 'number'
                       ? maximumCharacters
@@ -302,6 +310,7 @@ export const withProvider = function <T extends object>(params: {
                 />
               ) : (
                 <GeneralPreviewComponent
+                  postType={postType}
                   maximumCharacters={
                     typeof maximumCharacters === 'number'
                       ? maximumCharacters
