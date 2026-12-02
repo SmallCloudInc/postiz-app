@@ -117,6 +117,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
     setHide,
     channelDates,
     setChannelDate,
+    savesDraft,
   } = useLaunchStore(
     useShallow((state) => ({
       hide: state.hide,
@@ -125,6 +126,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
       setDate: state.setDate,
       channelDates: state.channelDates,
       setChannelDate: state.setChannelDate,
+      savesDraft: state.savesDraft,
       current: state.current,
       repeater: state.repeater,
       setRepeater: state.setRepeater,
@@ -978,6 +980,13 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
     ? t('schedule', 'Schedule')
     : t('update', 'Update');
 
+  // posting now only saves a draft when every channel sends it as one
+  const postNowLabel =
+    selectedIntegrations.length > 0 &&
+    selectedIntegrations.every((p) => savesDraft[p.integration.id])
+      ? t('save_draft', 'Save Draft')
+      : t('post_now', 'Post Now');
+
   const mobileActions: MobileTopBarAction[] = addEditSets
     ? [
         {
@@ -995,7 +1004,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
         ...(!dummy
           ? [
               {
-                label: t('post_now', 'Post Now'),
+                label: postNowLabel,
                 variant: 'secondary' as const,
                 onClick: schedule('now'),
               },
@@ -1371,7 +1380,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                     )}
                   >
                     <div className="text-white rounded-[8px] bg-[#D82D7E] h-[44px] w-full flex justify-center items-center post-now">
-                      {t('post_now', 'Post Now')}
+                      {postNowLabel}
                     </div>
                   </button>
                 )}

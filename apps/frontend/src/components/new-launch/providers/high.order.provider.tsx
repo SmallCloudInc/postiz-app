@@ -56,6 +56,9 @@ export const withProvider = function <T extends object>(params: {
   // the kind of content the settings publish (e.g. post or article), shown in
   // the preview; providers with a single kind leave it out
   postType?: (values: any) => string;
+  // the settings send the post as a draft on the channel (e.g. an X article
+  // saved as a draft), so posting it now saves a draft there
+  savesDraft?: (values: any) => boolean;
 }) {
   const {
     postComment,
@@ -85,6 +88,7 @@ export const withProvider = function <T extends object>(params: {
       setInlineImages,
       dummy,
       setChars,
+      setSavesDraft,
       setComments,
       setHide,
     } = useLaunchStore(
@@ -107,6 +111,7 @@ export const withProvider = function <T extends object>(params: {
         setEditor: state.setEditor,
         setInlineImages: state.setInlineImages,
         setChars: state.setChars,
+        setSavesDraft: state.setSavesDraft,
         selectedIntegration: state.selectedIntegrations.find(
           (p) => p.integration.id === props.id
         ),
@@ -192,23 +197,31 @@ export const withProvider = function <T extends object>(params: {
       reValidateMode: 'onChange',
     });
 
-    // the post settings can turn inline images on and change the post type,
-    // like an X article
+    // the post settings can turn inline images on, change the post type and
+    // send the post as a draft, like an X article
     const values = useWatch({
       control: form.control,
       disabled:
-        typeof params.inlineImages !== 'function' && !params.postType,
+        typeof params.inlineImages !== 'function' &&
+        !params.postType &&
+        !params.savesDraft,
     });
     const inlineImages =
       typeof params.inlineImages === 'function'
         ? params.inlineImages(values)
         : !!params.inlineImages;
     const postType = params.postType?.(values);
+    const savesDraft = !!params.savesDraft?.(values);
     useEffect(() => {
       if (current) {
         setInlineImages(inlineImages);
       }
     }, [current, inlineImages]);
+
+    // every channel reports it, the post buttons depend on all the channels
+    useEffect(() => {
+      setSavesDraft(props.id, savesDraft);
+    }, [props.id, savesDraft]);
 
     useImperativeHandle(
       ref,

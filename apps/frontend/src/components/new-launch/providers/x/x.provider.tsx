@@ -149,4 +149,7 @@ export default withProvider({
   // a missing post_type is a regular post, same default as the settings
   postType: (values) =>
     values?.post_type === 'article' ? 'article' : 'post',
+  // an article is saved as a draft on X unless it is set to publish
+  savesDraft: (values) =>
+    values?.post_type === 'article' && values?.article_status !== 'published',
 });
