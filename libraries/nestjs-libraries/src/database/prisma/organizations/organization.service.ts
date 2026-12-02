@@ -219,4 +219,15 @@ export class OrganizationService {
       shortlink
     );
   }
+
+  getAgentMenuPreference(orgId: string) {
+    return this._organizationRepository.getAgentMenuPreference(orgId);
+  }
+
+  updateAgentMenuPreference(orgId: string, showAgentMenu: boolean) {
+    return this._organizationRepository.updateAgentMenuPreference(
+      orgId,
+      showAgentMenu
+    );
+  }
 }

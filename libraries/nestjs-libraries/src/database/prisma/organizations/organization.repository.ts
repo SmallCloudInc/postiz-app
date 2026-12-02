@@ -710,4 +710,29 @@ export class OrganizationRepository {
       },
     });
   }
+
+  getAgentMenuPreference(orgId: string) {
+    return this._organization.model.organization.findUnique({
+      where: {
+        id: orgId,
+      },
+      select: {
+        showAgentMenu: true,
+      },
+    });
+  }
+
+  updateAgentMenuPreference(orgId: string, showAgentMenu: boolean) {
+    return this._organization.model.organization.update({
+      where: {
+        id: orgId,
+      },
+      data: {
+        showAgentMenu,
+      },
+      select: {
+        showAgentMenu: true,
+      },
+    });
+  }
 }
