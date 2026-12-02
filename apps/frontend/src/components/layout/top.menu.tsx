@@ -5,6 +5,7 @@ import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { MenuItem } from '@gitroom/frontend/components/new-layout/menu-item';
+import { useAgentMenuPreference } from '@gitroom/frontend/components/settings/agent-menu-preference.component';
 
 interface MenuItemInterface {
   name: string;
@@ -19,6 +20,7 @@ interface MenuItemInterface {
 export const useMenuItem = () => {
   const { isGeneral } = useVariables();
   const t = useT();
+  const { data: agentMenuPreference } = useAgentMenuPreference();
 
   const firstMenu = [
     {
@@ -59,6 +61,7 @@ export const useMenuItem = () => {
         </svg>
       ),
       path: '/agents',
+      hide: !agentMenuPreference?.showAgentMenu,
     },
     {
       name: t('analytics', 'Analytics'),
