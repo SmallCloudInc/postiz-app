@@ -9,6 +9,7 @@ import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import { sanitizePostContent } from '@gitroom/helpers/utils/sanitize.post.content';
 import { useShallow } from 'zustand/react/shallow';
+import { PostTypePill } from '@gitroom/frontend/components/launches/post.type.pill';
 
 export const GeneralPreviewComponent: FC<{
   maximumCharacters?: number;
@@ -126,10 +127,11 @@ export const GeneralPreviewComponent: FC<{
                     ? ''
                     : integration?.display || '@username'}
                 </div>
-                {index === 0 && !!props.postType && (
-                  <div className="ms-[8px] inline-flex items-center justify-center rounded-full h-[22px] px-[10px] text-[12px] font-bold uppercase tracking-wide leading-none cursor-default bg-newBgColor border border-newTableBorder text-newTextColor">
-                    {props.postType}
-                  </div>
+                {index === 0 && (
+                  <PostTypePill
+                    postType={props.postType}
+                    className="ms-[8px]"
+                  />
                 )}
               </div>
               {/* a rich body keeps its lists, links and pictures: list items

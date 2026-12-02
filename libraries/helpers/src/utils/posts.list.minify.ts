@@ -26,6 +26,8 @@ const POST_ITEM_KEYS: Record<string, string> = {
   intervalInDays: 'iv',
   actualDate: 'ad',
   creationMethod: 'cm',
+  postType: 'pt',
+  draftIn: 'di',
 };
 
 const INTEGRATION_KEYS: Record<string, string> = {

@@ -116,6 +116,22 @@ export class XProvider extends SocialAbstract implements SocialProvider {
     return settings?.post_type === 'article' ? 'article' : 'post';
   }
 
+  // An article only goes live with article_status 'published' (see
+  // finalizeArticle), otherwise X keeps it as a draft: open it in the article
+  // editor by the draft id, or the drafts list without one.
+  draftUrl(settings?: any, releaseId?: string) {
+    if (
+      settings?.post_type !== 'article' ||
+      settings?.article_status === 'published'
+    ) {
+      return undefined;
+    }
+
+    return releaseId
+      ? `https://x.com/compose/articles/edit/${releaseId}`
+      : 'https://x.com/i/articles';
+  }
+
   // With `editor = 'html'` the activity hands the provider HTML (needed for
   // articles); everything that becomes a tweet has to be flattened back to the
   // plain text X expects - same output the old 'normal' editor produced.

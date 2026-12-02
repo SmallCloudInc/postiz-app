@@ -374,6 +374,7 @@ export class PostsRepository {
           intervalInDays: true,
           group: true,
           creationMethod: true,
+          settings: true,
           tags: {
             where: {
               tag: {
