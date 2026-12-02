@@ -222,6 +222,10 @@ export interface SocialProvider
   // The kind of content these settings publish (e.g. post or article), shown
   // on the public preview. Providers with a single kind leave it out.
   postType?: (settings?: any) => string;
+  // Where to open what these settings left as a draft on the platform instead
+  // of publishing it (e.g. an X article saved as a draft), from the id the
+  // platform returned. Providers that always publish leave it out.
+  draftUrl?: (settings?: any, releaseId?: string) => string | undefined;
   customFields?: () => Promise<
     {
       key: string;

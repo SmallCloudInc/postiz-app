@@ -56,6 +56,7 @@ import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import i18next from 'i18next';
 import { AddEditModal } from '@gitroom/frontend/components/new-launch/add.edit.modal';
 import { CreationMethodBadge } from '@gitroom/frontend/components/launches/creation.method.badge';
+import { PostTypePill } from '@gitroom/frontend/components/launches/post.type.pill';
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 import copy from 'copy-to-clipboard';
@@ -1221,6 +1222,8 @@ const CalendarItem: FC<{
     tags: {
       tag: Tags;
     }[];
+    postType?: string;
+    draftIn?: { name: string; url: string };
   };
 }> = memo((props) => {
   const t = useT();
@@ -1246,6 +1249,10 @@ const CalendarItem: FC<{
     user?.impersonate &&
     post.creationMethod &&
     post.creationMethod !== 'UNKNOWN';
+  // the platform kept it as a draft, so it isn't shown as published
+  const published = state === 'PUBLISHED' && !post.draftIn;
+  // a regular post needs no label, only the other kinds get one
+  const showPostType = !!post.postType && post.postType !== 'post';
   const preview = useCallback(() => {
     window.open(`/p/` + post.id + '?share=true', '_blank');
   }, [post]);
@@ -1271,7 +1278,7 @@ const CalendarItem: FC<{
         'w-full flex h-full flex-1 flex-col group',
         'relative',
         state === 'ERROR' && 'rounded-[10px] ring-2 ring-red-500',
-        state === 'PUBLISHED' && 'rounded-[10px] ring-2 ring-green-500'
+        published && 'rounded-[10px] ring-2 ring-green-500'
       )}
       style={{
         opacity,
@@ -1290,7 +1297,7 @@ const CalendarItem: FC<{
           !
         </div>
       )}
-      {state === 'PUBLISHED' && (
+      {published && (
         <div
           className={clsx(
             'absolute -top-[6px] -start-[6px] z-20 w-[18px] h-[18px] rounded-full bg-green-500 flex items-center justify-center text-white text-[11px] font-bold',
@@ -1453,8 +1460,34 @@ const CalendarItem: FC<{
         >
           <div className="text-start">
             {state === 'DRAFT' ? t('draft', 'Draft') + ': ' : ''}
+            {showPostType && (
+              <PostTypePill
+                postType={post.postType}
+                className="me-[6px] mb-[4px]"
+              />
+            )}
+            {!!post.draftIn && (
+              <a
+                href={post.draftIn.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                className="text-[12px] text-textColor underline hover:opacity-80"
+              >
+                {t('draft_in_platform', 'Draft in {{name}}', {
+                  name: post.draftIn.name,
+                })}
+              </a>
+            )}
           </div>
-            <div className="w-full relative">
+            {/* the text line is absolute, so under a pill or draft link it
+                needs its own room or it spills out of the card */}
+            <div
+              className={clsx(
+                'w-full relative',
+                (showPostType || !!post.draftIn) && 'min-h-[21px]'
+              )}
+            >
               <div className="absolute top-0 start-0 w-full text-ellipsis break-words line-clamp-1 text-start">
                 {stripHtmlValidation('none', post.content, false, true, false) ||
                   t('no_content', 'no content')}

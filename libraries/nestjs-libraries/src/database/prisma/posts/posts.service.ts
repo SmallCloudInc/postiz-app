@@ -499,14 +499,50 @@ export class PostsService {
 
   async getPostsMinified(orgId: string, query: GetPostsDto) {
     return minifyPosts({
-      posts: await this._postRepository.getPosts(orgId, query),
+      posts: (await this._postRepository.getPosts(orgId, query)).map(
+        (post) => ({ ...post, ...this.calendarDetails(post) })
+      ),
     });
   }
 
   async getPostsList(orgId: string, query: GetPostsListDto) {
-    return minifyPostsList(
-      await this._postRepository.getPostsList(orgId, query)
-    );
+    const list = await this._postRepository.getPostsList(orgId, query);
+    return minifyPostsList({
+      ...list,
+      // settings are only read for the details, the list doesn't send them
+      posts: list.posts.map(({ settings, ...post }) => ({
+        ...post,
+        ...this.calendarDetails({ ...post, settings }),
+      })),
+    });
+  }
+
+  // What the calendar shows on a post card: the kind of content (e.g. post or
+  // article), and where to open it when the platform kept a published post as
+  // a draft. Settings that can't be read just leave both out.
+  private calendarDetails(post: {
+    state: State;
+    settings: string | null;
+    releaseId: string | null;
+    integration: { providerIdentifier: string };
+  }) {
+    try {
+      const provider = this._integrationManager.getSocialIntegration(
+        post.integration.providerIdentifier
+      );
+      const settings = JSON.parse(post.settings || '{}');
+      const draftUrl =
+        post.state === State.PUBLISHED
+          ? provider?.draftUrl?.(settings, post.releaseId || undefined)
+          : undefined;
+
+      return {
+        postType: provider?.postType?.(settings),
+        ...(draftUrl ? { draftIn: { name: provider.name, url: draftUrl } } : {}),
+      };
+    } catch {
+      return {};
+    }
   }
 
   async updateMedia(id: string, imagesList: any[], convertToJPEG = false) {

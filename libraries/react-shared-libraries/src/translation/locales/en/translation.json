@@ -341,6 +341,7 @@
   "post_link_reconnect_channel": "Reconnect this channel to open the post link",
   "post_statistics": "Post Statistics",
   "draft": "Draft",
+  "draft_in_platform": "Draft in {{name}}",
   "week_number": "Week {{number}}",
   "top_title_edit_webhook": "Edit webhook",
   "top_title_add_webhook": "Add webhook",
