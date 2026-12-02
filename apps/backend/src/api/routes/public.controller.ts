@@ -62,9 +62,10 @@ export class PublicController {
         ...p,
         ...(p.integration
           ? {
-              postType: this._integrationManager
-                .getSocialIntegration(p.integration.providerIdentifier)
-                ?.postType?.(JSON.parse(p.settings || '{}')),
+              postType: this.getPostType(
+                p.integration.providerIdentifier,
+                p.settings
+              ),
               integration: {
                 id: p.integration.id,
                 name: p.integration.name,
@@ -76,6 +77,20 @@ export class PublicController {
           : {}),
       })
     );
+  }
+
+  // A settings value that can't be read just leaves the label out, the
+  // preview itself must still render.
+  private getPostType(providerIdentifier: string, settings: unknown) {
+    try {
+      const parsed =
+        typeof settings === 'string' ? JSON.parse(settings || '{}') : settings;
+      return this._integrationManager
+        .getSocialIntegration(providerIdentifier)
+        ?.postType?.(parsed || {});
+    } catch {
+      return undefined;
+    }
   }
 
   @Get(`/posts/:id/comments`)
