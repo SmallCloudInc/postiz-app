@@ -27,6 +27,7 @@ import { OnlyURL } from '@gitroom/nestjs-libraries/dtos/webhooks/webhooks.dto';
 import { isSafePublicHttpsUrl } from '@gitroom/nestjs-libraries/dtos/webhooks/webhook.url.validator';
 import { ssrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 import { CreatePublicCommentDto } from '@gitroom/nestjs-libraries/dtos/comments/add.comment.dto';
+import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 
 const pump = promisify(pipeline);
 
@@ -37,7 +38,8 @@ export class PublicController {
     private _trackService: TrackService,
     private _agentGraphInsertService: AgentGraphInsertService,
     private _postsService: PostsService,
-    private _subscriptionService: SubscriptionService
+    private _subscriptionService: SubscriptionService,
+    private _integrationManager: IntegrationManager
   ) {}
   @Post('/agent')
   async createAgent(@Body() body: { text: string; apiKey: string }) {
@@ -60,6 +62,9 @@ export class PublicController {
         ...p,
         ...(p.integration
           ? {
+              postType: this._integrationManager
+                .getSocialIntegration(p.integration.providerIdentifier)
+                ?.postType?.(JSON.parse(p.settings || '{}')),
               integration: {
                 id: p.integration.id,
                 name: p.integration.name,

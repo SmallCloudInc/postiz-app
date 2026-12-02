@@ -142,6 +142,11 @@ export default async function Auth(
                       <span className="text-[14px] text-textItemBlur">
                         @{post[0].integration.profile}
                       </span>
+                      {index === 0 && !!p.postType && (
+                        <div className="inline-flex items-center justify-center rounded-full h-[22px] px-[10px] text-[12px] font-bold uppercase tracking-wide leading-none cursor-default bg-newBgColor border border-newTableBorder text-newTextColor">
+                          {p.postType}
+                        </div>
+                      )}
                       {index === 0 && (
                         <CreationMethodBadge
                           creationMethod={p.creationMethod}

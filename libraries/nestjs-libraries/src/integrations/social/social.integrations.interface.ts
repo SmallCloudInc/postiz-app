@@ -219,6 +219,9 @@ export interface SocialProvider
   extensionCookies?: { name: string; domain: string }[];
   editor: 'none' | 'normal' | 'markdown' | 'html';
   inlineImages?: (settings?: any) => boolean;
+  // The kind of content these settings publish (e.g. post or article), shown
+  // on the public preview. Providers with a single kind leave it out.
+  postType?: (settings?: any) => string;
   customFields?: () => Promise<
     {
       key: string;
