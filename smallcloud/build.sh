@@ -9,7 +9,9 @@ if [[ -n "$(git status --porcelain)" ]]; then
   exit 1
 fi
 
-version="$(git describe --tags --always)-smallcloud"
+version="$(git describe --tags --always)"
+# Our release tags already say smallcloud (v2.26.0-smallcloud.2); add it otherwise.
+[[ "$version" == *smallcloud* ]] || version="${version}-smallcloud"
 echo "Building smallcloud/postiz-app:${version}"
 docker build -f Dockerfile.dev \
   --build-arg NEXT_PUBLIC_VERSION="${version}" \

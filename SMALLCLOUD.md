@@ -32,6 +32,10 @@ docker compose up -d postiz           # recreates only the app container
 
 Back up first (`~/Projects/postiz/backups/`): `pg_dump -Fc` of `postiz-db-local`, and the `postiz-uploads` volume.
 
-## Database customizations that live outside the code
+## Releases
 
-Postgres triggers `post_local_media_paths` (on `"Post"`) and `media_local_media_paths` (on `"Media"`) rewrite image URLs from the tailnet host to `/uploads/...`, so the worker reads media from disk instead of fetching its own tailnet URL. A symlink `/uploads/uploads -> .` in the uploads volume goes with them. Once that is fixed in the code here, drop the triggers.
+Tag each deployed commit `vX.Y.Z-smallcloud.N` (upstream version, our build number), then build: the image gets that tag.
+
+## Local uploads
+
+With `STORAGE_PROVIDER=local`, publishing reads our own uploads from disk (`localMediaFile()` in `libraries/nestjs-libraries/src/upload/local.media.file.ts`, used by `updateMedia`) instead of fetching `FRONTEND_URL`, which the SSRF guard blocks on a private host. This replaced the Postgres triggers and the `/uploads/uploads` symlink we used before the fork. `getImageDimensions` (Dribbble, TikTok, Pinterest, Tumblr) still fetches over HTTP; fix it the same way if we add one of those channels.
