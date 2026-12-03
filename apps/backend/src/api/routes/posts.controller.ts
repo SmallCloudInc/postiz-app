@@ -68,6 +68,22 @@ export class PostsController {
     return this._postsService.getReleaseURL(org.id, id);
   }
 
+  @Get('/:id/now')
+  async getPublishNow(
+    @GetOrgFromRequest() org: Organization,
+    @Param('id') id: string
+  ) {
+    return this._postsService.getPublishNow(org.id, id);
+  }
+
+  @Post('/:id/now')
+  async publishNow(
+    @GetOrgFromRequest() org: Organization,
+    @Param('id') id: string
+  ) {
+    return this._postsService.publishNow(org.id, id);
+  }
+
   @Put('/:id/release-id')
   async updateReleaseId(
     @GetOrgFromRequest() org: Organization,

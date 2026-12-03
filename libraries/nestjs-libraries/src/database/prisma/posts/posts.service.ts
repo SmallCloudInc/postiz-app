@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
   ValidationPipe,
@@ -1188,10 +1189,19 @@ export class PostsService {
       publishDate: Date;
       integration?: { providerIdentifier: string };
     } | null,
-    source: 'createPost' | 'changeDate'
+    source: 'createPost' | 'changeDate' | 'publishNow'
   ) {
     if (post?.state !== 'PUBLISHED') {
       return;
+    }
+
+    // publishing now from the preview has no republish opt-in
+    if (source === 'publishNow') {
+      throw new BadRequestException(
+        `This post was already published on ${dayjs
+          .utc(post.publishDate)
+          .format('YYYY-MM-DD HH:mm')} UTC.`
+      );
     }
 
     const howToUpdate =
@@ -1481,6 +1491,73 @@ export class PostsService {
     } catch (err) {}
 
     return { id, state };
+  }
+
+  // Whether a post can be published right now from its preview: a draft, a
+  // failed post (retry) or a scheduled post whose time hasn't come. A queued
+  // post past its time is already being published, and a published post is
+  // never republished from here. `draftIn` names the platform when these
+  // settings only save a draft there (e.g. an X article saved as a draft).
+  async getPublishNow(orgId: string, id: string) {
+    const post = await this._postRepository.getPostById(id, orgId);
+    if (!post || post.deletedAt || post.parentPostId) {
+      throw new NotFoundException('Post not found');
+    }
+
+    // same rule as the conditional write in PostsRepository.publishNow
+    const canPublish =
+      post.state === State.DRAFT ||
+      post.state === State.ERROR ||
+      (post.state === State.QUEUE && dayjs(post.publishDate).isAfter(dayjs()));
+
+    let draftIn: string | undefined;
+    try {
+      const provider = this._integrationManager.getSocialIntegration(
+        post.integration.providerIdentifier
+      );
+      draftIn = provider?.draftUrl?.(JSON.parse(post.settings || '{}'))
+        ? provider.name
+        : undefined;
+    } catch {
+      draftIn = undefined;
+    }
+
+    return {
+      id: post.id,
+      state: post.state,
+      publishDate: post.publishDate,
+      canPublish,
+      ...(draftIn ? { draftIn } : {}),
+    };
+  }
+
+  // Publishes a draft, failed or scheduled post now, with the same workflow
+  // as the editor's Post now. Refuses a published post (no republish here)
+  // and one that is already being published.
+  async publishNow(orgId: string, id: string) {
+    const post = await this._postRepository.getPostById(id, orgId);
+    if (!post || post.deletedAt || post.parentPostId) {
+      throw new NotFoundException('Post not found');
+    }
+
+    this.guardAgainstRepublish(post, 'publishNow');
+
+    if (!(await this._postRepository.publishNow(orgId, id))) {
+      throw new ConflictException(
+        'This post is already being published, refresh to see its status.'
+      );
+    }
+
+    try {
+      await this.startWorkflow(
+        post.integration.providerIdentifier.split('-')[0].toLowerCase(),
+        post.id,
+        orgId,
+        'QUEUE'
+      );
+    } catch (err) {}
+
+    return { id: post.id, state: State.QUEUE };
   }
 
   async changeDate(

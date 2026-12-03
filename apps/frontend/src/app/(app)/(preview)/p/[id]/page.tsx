@@ -13,6 +13,8 @@ import { getT } from '@gitroom/react/translation/get.translation.service.backend
 import { RenderPreviewDateClient } from '@gitroom/frontend/components/preview/render.preview.date.client';
 import { CreationMethodBadge } from '@gitroom/frontend/components/launches/creation.method.badge';
 import { PostTypePill } from '@gitroom/frontend/components/launches/post.type.pill';
+import { PublishNowClient } from '@gitroom/frontend/components/preview/publish.now.client';
+import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 
 dayjs.extend(utc);
 export const metadata: Metadata = {
@@ -41,6 +43,17 @@ export default async function Auth(
       </div>
     );
   }
+
+  // what the publish confirmation quotes, as plain text (blocks keep a space
+  // between them, so a title doesn't run into its first paragraph)
+  const plain = stripHtmlValidation(
+    'none',
+    (post[0].content || '').replace(/<\/(p|h[1-6]|li|blockquote)>/gi, '$& ')
+  )
+    .replace(/\s+/g, ' ')
+    .trim();
+  const summary = plain.length > 200 ? plain.slice(0, 200) + '…' : plain;
+
   return (
     <div className="mx-auto w-full max-w-[960px] p-[12px] flex flex-col gap-[8px] text-newTextColor">
       <div className="flex bg-newBgColorInner rounded-[12px] min-h-[80px] px-[20px] mobile:px-[14px] py-[12px] items-center gap-x-[20px] gap-y-[8px] flex-wrap">
@@ -86,6 +99,13 @@ export default async function Auth(
               <RenderPreviewDateClient date={post[0].publishDate} />
             </span>
           </div>
+          <PublishNowClient
+            id={post[0].id}
+            channelName={post[0].integration.name}
+            channelProfile={post[0].integration.profile || ''}
+            postType={post[0].postType}
+            summary={summary}
+          />
         </div>
       </div>
 

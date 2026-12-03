@@ -633,6 +633,35 @@ export class PostsRepository {
     });
   }
 
+  // Moves a post that can still be published now (a draft, a failed post, or a
+  // scheduled post whose time hasn't come) to QUEUE at the current time, in
+  // one conditional write. A second call finds it QUEUE with a past date and
+  // changes nothing, so a double click or two members confirming at once
+  // can't start it twice. PostsService.getPublishNow shows the button by the
+  // same rule.
+  async publishNow(orgId: string, id: string) {
+    const now = new Date();
+    const { count } = await this._post.model.post.updateMany({
+      where: {
+        id,
+        organizationId: orgId,
+        deletedAt: null,
+        parentPostId: null,
+        OR: [
+          { state: { in: ['DRAFT', 'ERROR'] } },
+          { state: 'QUEUE', publishDate: { gt: now } },
+        ],
+      },
+      data: {
+        state: 'QUEUE',
+        publishDate: now,
+        error: null,
+      },
+    });
+
+    return count > 0;
+  }
+
   countPostsFromDay(orgId: string, date: Date) {
     return this._post.model.post.count({
       where: {
