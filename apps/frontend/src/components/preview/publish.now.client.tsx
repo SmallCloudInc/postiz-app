@@ -91,7 +91,7 @@ export const PublishNowClient: FC<{
           <div>
             {data.draftIn
               ? t(
-                  'publish_now_saves_draft_on_platform',
+                  'publish_now_saves_draft',
                   'This only saves a draft on {{name}}. It will not go live there.',
                   { name: data.draftIn }
                 )
