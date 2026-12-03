@@ -637,7 +637,8 @@ export class PostsRepository {
   // scheduled post whose time hasn't come) to QUEUE at the current time, in
   // one conditional write. A second call finds it QUEUE with a past date and
   // changes nothing, so a double click or two members confirming at once
-  // can't start it twice.
+  // can't start it twice. PostsService.getPublishNow shows the button by the
+  // same rule.
   async publishNow(orgId: string, id: string) {
     const now = new Date();
     const { count } = await this._post.model.post.updateMany({

@@ -1504,6 +1504,7 @@ export class PostsService {
       throw new NotFoundException('Post not found');
     }
 
+    // same rule as the conditional write in PostsRepository.publishNow
     const canPublish =
       post.state === State.DRAFT ||
       post.state === State.ERROR ||
