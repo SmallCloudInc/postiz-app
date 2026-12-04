@@ -169,6 +169,7 @@ export default async function Auth(
                             isContain={true}
                             src={p.path}
                             autoplay={true}
+                            videoClassName="max-h-[500px] bg-black"
                           />
                         </div>
                       ))}
