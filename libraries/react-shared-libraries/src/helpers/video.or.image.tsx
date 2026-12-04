@@ -14,9 +14,11 @@ export const VideoOrImage: FC<{
       <video
         src={src}
         autoPlay={autoplay}
-        className={clsx('w-full h-full', videoClassName)}
+        className={clsx('w-full h-auto max-h-full', videoClassName)}
         muted={true}
         loop={true}
+        playsInline={true}
+        controls={true}
       />
     );
   }
