@@ -1,6 +1,6 @@
-# SMA-54 local run (throwaway Postgres/Redis/Temporal on forge, backend on :3954, no orchestrator worker, 2026-12-05T16:29Z)
+# SMA-54 local run (throwaway Postgres/Redis/Temporal on forge, backend on :3954, no orchestrator worker, 2026-12-05T16:31Z)
 
-## 0 before: 4 posts, 4 reviews
+## 0 before: 6 posts, 6 reviews
 ## 1 five posts, every one with problems except posts[3]:
 ##   [0] X, slot in the past (Dec 4 9:00 ET) and a link in A and B
 ##   [1] a post that is QUEUE/scheduled, variant C selected but not sent
@@ -74,14 +74,15 @@
   ]
 }
 HTTP 422
-## after the refusal (nothing written, [3] included): 4 posts, 4 reviews
-## 2 unknown timezone and a past UTC slot: both listed
+## after the refusal (nothing written, [3] included): 6 posts, 6 reviews
+## 2 unknown timezone, a past UTC slot and a slot that isn't a date: all listed
 {
   "statusCode": 422,
   "error": "Unprocessable Entity",
   "message": [
     "Unknown timezone Mars/Base",
-    "posts[0]: The slot 2026-12-01T15:00:00Z is Tue Dec 1, 2026 10:00 AM ET (15:00 UTC), which has passed"
+    "posts[0]: The slot 2026-12-01T15:00:00Z is Tue Dec 1, 2026 10:00 AM ET (15:00 UTC), which has passed",
+    "posts[1]: Invalid slot next week"
   ],
   "errors": [
     {
@@ -92,6 +93,11 @@ HTTP 422
       "index": 0,
       "slot": "2026-12-01T15:00:00Z",
       "message": "The slot 2026-12-01T15:00:00Z is Tue Dec 1, 2026 10:00 AM ET (15:00 UTC), which has passed"
+    },
+    {
+      "index": 1,
+      "slot": "next week",
+      "message": "Invalid slot next week"
     }
   ]
 }
@@ -113,14 +119,14 @@ HTTP 400
 {
   "posts": [
     {
-      "postId": "cmxamod1a0000fwyqork2fvnu",
+      "postId": "cmxamr2t20000fwddz7stpnb4",
       "status": "planned",
       "selectedVariant": "A",
       "plannedSlot": "2026-12-09T14:00:00.000Z",
       "integrationId": "sma54-x"
     },
     {
-      "postId": "cmxamod1j0001fwyq4qububwk",
+      "postId": "cmxamr2tc0001fwddjedk619f",
       "status": "planned",
       "selectedVariant": "A",
       "plannedSlot": "2026-12-09T16:00:00.000Z",
@@ -129,4 +135,4 @@ HTTP 400
   ]
 }
 HTTP 201
-## after: 6 posts, 6 reviews
+## after: 8 posts, 8 reviews

@@ -27,8 +27,8 @@ post "{\"posts\":[
 ]}"
 echo "## after the refusal (nothing written, [3] included): $(count)"
 
-echo "## 2 unknown timezone and a past UTC slot: both listed"
-post "{\"timezone\":\"Mars/Base\",\"posts\":[{\"integrationId\":\"$LI\",\"slot\":\"2026-12-01T15:00:00Z\",\"variants\":{\"A\":\"Hook\"}}]}"
+echo "## 2 unknown timezone, a past UTC slot and a slot that isn't a date: all listed"
+post "{\"timezone\":\"Mars/Base\",\"posts\":[{\"integrationId\":\"$LI\",\"slot\":\"2026-12-01T15:00:00Z\",\"variants\":{\"A\":\"Hook\"}},{\"integrationId\":\"$LI\",\"slot\":\"next week\",\"variants\":{\"A\":\"Hook\"}}]}"
 
 echo "## 3 a request that doesn't match the DTO (no slot) is still the global ValidationPipe's 400, listing every field"
 post "{\"posts\":[{\"integrationId\":\"$LI\",\"variants\":{}}]}"
