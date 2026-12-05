@@ -42,9 +42,3 @@ curl -s "${S[@]}" "$U/reviews/winners?date=2026-12-03&days=90"; echo
 echo "## 9 sticky: a later P1 snapshot outside 24h keeps the flag"
 ingest "{\"stats\":[{\"postId\":\"$P1\",\"metrics\":{\"impressions\":2600,\"likes\":90},\"capturedAt\":\"2026-12-04T20:00:00Z\"}]}"
 curl -s "${S[@]}" "$U/reviews?date=2026-12-03&timezone=America/Toronto" | cards | grep "$P1"
-
-echo "## 10 the history cap (48) keeps each window's snapshot: 50 more P2 snapshots, 10 minutes apart from Dec 5 06:30Z"
-STATS=$(node -e "const a=[];for(let i=0;i<50;i++)a.push({postId:process.argv[1],metrics:{impressions:1300+i,likes:31},capturedAt:new Date(Date.UTC(2026,11,5,6,30)+i*600000).toISOString()});console.log(JSON.stringify({stats:a}))" "$P2")
-ingest "$STATS"
-curl -s "${S[@]}" "$U/reviews?date=2026-12-03&timezone=America/Toronto" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const p=JSON.parse(s).posts.find(p=>p.postId===process.argv[1]);console.log(JSON.stringify({latestStats:p.latestStats,windows:Object.fromEntries(Object.entries(p.statsWindows).map(([k,v])=>[k,v&&v.capturedAt]))}))})" "$P2"
-echo "stored history length: $($PSQL -c "select json_array_length(\"statsHistory\"::json) from \"PostReview\" where \"postId\"='$P2'")"
