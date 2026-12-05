@@ -1,0 +1,164 @@
+## 0 fixtures, receiver (answers 500 to sma67-p4's 1h window), worker
+sma67-p1|QUEUE|-|1|2026-12-05 22:58:13.335
+sma67-p2|PUBLISHED|missing|1|2026-11-27 22:58:13.403
+sma67-p3|PUBLISHED|missing|1|2026-12-05 21:59:13.47
+sma67-p4|PUBLISHED|missing|1|2026-11-27 22:58:13.54
+sma67-p5|QUEUE|-|0|2026-12-05 22:58:13.607
+sma67-p6|DRAFT|-|1|2026-12-05 22:58:13.641
+sma67-p7|QUEUE|-|1|2026-12-05 22:58:13.709
+sma67-p8|QUEUE|-|1|2026-12-05 22:58:13.776
+sma67-p9|QUEUE|-|1|2026-12-05 22:58:13.846
+worker up (pid 2003165) at Sat Dec 5 5:58:16 PM ET
+
+## 1 sma67-p3 was marked PUBLISHED 59 minutes ago with releaseId 'missing'; its id is connected now (updateReleaseId)
+Encryption provider: no provider
+Email service provider: no provider
+Review stats wake started for post sma67-p3, published Sat Dec 5, 2026 4:59 PM ET
+updateReleaseId ok (post sma67-p3)
+  timer 1 fires in 54.908s
+## 1b take the worker AND Temporal down across p3's 1h window, then bring them back
+worker stopped at Sat Dec 5 5:58:21 PM ET
+temporal stopped at Sat Dec 5 5:58:22 PM ET
+p3's 1h window is due at 5:59:13 PM ET; waiting until 30s past it
+temporal up at Sat Dec 5 5:59:44 PM ET
+worker up (pid 2007983) at Sat Dec 5 5:59:47 PM ET
+200 whsec review-stats:sma67-p3:1h window 1h sentAt 2026-12-05T22:59:47.116Z late by 34s
+  timer 1 fires in 54.908s
+  sendReviewStats "sma67-p3" "1h" "2026-12-05T21:59:13.470Z"
+  timer 2 fires in 82766.314s
+
+## 2 sma67-p1 publishes now (updatePost, what the post workflow calls): one run, timers for 1h, then 24h and 7d
+Encryption provider: no provider
+Email service provider: no provider
+Review stats wake started for post sma67-p1, published Sat Dec 5, 2026 5:59 PM ET
+updatePost ok (post sma67-p1)
+  timer 1 fires in 3599.979s
+## 2b p1 published again (a republish calls updatePost again): still the same single run
+Encryption provider: no provider
+Email service provider: no provider
+updatePost ok (post sma67-p1)
+
+## 3 no run: p5 no card, p6 a draft, p7 releaseId 'missing', p8 an X article draft (generic URL)
+Encryption provider: no provider
+Email service provider: no provider
+updatePost ok (post sma67-p5)
+Encryption provider: no provider
+Email service provider: no provider
+updateResolvedRelease ok (post sma67-p6)
+Encryption provider: no provider
+Email service provider: no provider
+updatePost ok (post sma67-p7)
+Encryption provider: no provider
+Email service provider: no provider
+updatePost ok (post sma67-p8)
+sma67-p5|PUBLISHED|1996067000000000005
+sma67-p6|DRAFT|1996067000000000006
+sma67-p7|PUBLISHED|missing
+sma67-p8|PUBLISHED|1996067000000000008
+
+## 4 sma67-p2 released 8 days ago, id connected now: all three windows are overdue and go out at once, in order
+Encryption provider: no provider
+Email service provider: no provider
+Review stats wake started for post sma67-p2, published Fri Nov 27, 2026 5:58 PM ET
+updateReleaseId ok (post sma67-p2)
+200 whsec review-stats:sma67-p2:1h window 1h sentAt 2026-12-05T23:00:06.346Z late by 687713s
+200 whsec review-stats:sma67-p2:24h window 24h sentAt 2026-12-05T23:00:06.366Z late by 604913s
+200 whsec review-stats:sma67-p2:7d window 7d sentAt 2026-12-05T23:00:06.385Z late by 86513s
+
+## 5 sma67-p4 (8 days ago too): Social answers 500 to its 1h window. 6 attempts 2s,4s,8s,16s,32s apart, then abandoned; 24h and 7d still go out
+Encryption provider: no provider
+Email service provider: no provider
+Review stats wake started for post sma67-p4, published Fri Nov 27, 2026 5:58 PM ET
+updateReleaseId ok (post sma67-p4)
+500 whsec review-stats:sma67-p4:1h window 1h sentAt 2026-12-05T23:00:15.980Z late by 687722s
+500 whsec review-stats:sma67-p4:1h window 1h sentAt 2026-12-05T23:00:18.012Z late by 687724s
+500 whsec review-stats:sma67-p4:1h window 1h sentAt 2026-12-05T23:00:22.030Z late by 687728s
+500 whsec review-stats:sma67-p4:1h window 1h sentAt 2026-12-05T23:00:30.053Z late by 687737s
+500 whsec review-stats:sma67-p4:1h window 1h sentAt 2026-12-05T23:00:46.065Z late by 687753s
+500 whsec review-stats:sma67-p4:1h window 1h sentAt 2026-12-05T23:01:18.081Z late by 687785s
+200 whsec review-stats:sma67-p4:24h window 24h sentAt 2026-12-05T23:01:18.107Z late by 604985s
+200 whsec review-stats:sma67-p4:7d window 7d sentAt 2026-12-05T23:01:18.130Z late by 86585s
+Review stats wake review-stats:sma67-p4:1h (post sma67-p4, window 1h) failed on attempt 1 of 6: HTTP 500
+Review stats wake review-stats:sma67-p4:1h failed: HTTP 500
+Review stats wake review-stats:sma67-p4:1h (post sma67-p4, window 1h) failed on attempt 2 of 6: HTTP 500
+Review stats wake review-stats:sma67-p4:1h failed: HTTP 500
+Review stats wake review-stats:sma67-p4:1h (post sma67-p4, window 1h) failed on attempt 3 of 6: HTTP 500
+Review stats wake review-stats:sma67-p4:1h failed: HTTP 500
+Review stats wake review-stats:sma67-p4:1h (post sma67-p4, window 1h) failed on attempt 4 of 6: HTTP 500
+Review stats wake review-stats:sma67-p4:1h failed: HTTP 500
+Review stats wake review-stats:sma67-p4:1h (post sma67-p4, window 1h) failed on attempt 5 of 6: HTTP 500
+Review stats wake review-stats:sma67-p4:1h failed: HTTP 500
+Review stats wake review-stats:sma67-p4:1h (post sma67-p4, window 1h) failed on attempt 6 of 6: HTTP 500, giving up on this window
+Review stats wake review-stats:sma67-p4:1h failed: HTTP 500
+Review stats wake review-stats:sma67-p4:1h abandoned {
+
+## 6 p2's run completed; confirming its publish again does not start a second one
+Encryption provider: no provider
+Email service provider: no provider
+updatePost ok (post sma67-p2)
+review-stats_sma67-p1 RUNNING
+review-stats_sma67-p2 COMPLETED
+review-stats_sma67-p3 RUNNING
+review-stats_sma67-p4 COMPLETED
+
+## 7 env unset: p9 publishes, no run, one log line
+Encryption provider: no provider
+Email service provider: no provider
+Review stats wake is off: SOCIAL_STATS_WEBHOOK_URL or SOCIAL_STATS_WEBHOOK_SECRET is not set
+updatePost ok (post sma67-p9)
+sma67-p9|PUBLISHED|1996067000000000009
+
+## 8 a raw (not whsec_) key is used as its own bytes: one direct sendReviewStats for p1's 1h window, verified with the raw key
+Encryption provider: no provider
+Email service provider: no provider
+sendReviewStats ok 
+200 raw review-stats:sma67-p1:1h window 1h sentAt 2026-12-05T23:01:35.791Z late by 96s
+
+## 9 every request the receiver got, with one full example
+200 whsec review-stats:sma67-p3:1h window 1h sentAt 2026-12-05T22:59:47.116Z late by 34s
+200 whsec review-stats:sma67-p2:1h window 1h sentAt 2026-12-05T23:00:06.346Z late by 687713s
+200 whsec review-stats:sma67-p2:24h window 24h sentAt 2026-12-05T23:00:06.366Z late by 604913s
+200 whsec review-stats:sma67-p2:7d window 7d sentAt 2026-12-05T23:00:06.385Z late by 86513s
+500 whsec review-stats:sma67-p4:1h window 1h sentAt 2026-12-05T23:00:15.980Z late by 687722s
+500 whsec review-stats:sma67-p4:1h window 1h sentAt 2026-12-05T23:00:18.012Z late by 687724s
+500 whsec review-stats:sma67-p4:1h window 1h sentAt 2026-12-05T23:00:22.030Z late by 687728s
+500 whsec review-stats:sma67-p4:1h window 1h sentAt 2026-12-05T23:00:30.053Z late by 687737s
+500 whsec review-stats:sma67-p4:1h window 1h sentAt 2026-12-05T23:00:46.065Z late by 687753s
+500 whsec review-stats:sma67-p4:1h window 1h sentAt 2026-12-05T23:01:18.081Z late by 687785s
+200 whsec review-stats:sma67-p4:24h window 24h sentAt 2026-12-05T23:01:18.107Z late by 604985s
+200 whsec review-stats:sma67-p4:7d window 7d sentAt 2026-12-05T23:01:18.130Z late by 86585s
+200 raw review-stats:sma67-p1:1h window 1h sentAt 2026-12-05T23:01:35.791Z late by 96s
+{
+ "receivedAt": "2026-12-05T22:59:47.127Z",
+ "status": 200,
+ "verifiedWith": "whsec",
+ "content-type": "application/json",
+ "webhook-id": "review-stats:sma67-p3:1h",
+ "webhook-timestamp": "1796511587",
+ "body": {
+  "eventId": "review-stats:sma67-p3:1h",
+  "postId": "sma67-p3",
+  "reviewId": "card-sma67-p3",
+  "window": "1h",
+  "tweetId": "1996067000000000003",
+  "releaseUrl": null,
+  "publishedAt": "2026-12-05T21:59:13.470Z",
+  "sentAt": "2026-12-05T22:59:47.116Z"
+ },
+ "lateBy": "34s",
+ "publishedAtET": "12/5/2026, 4:59:13 PM ET"
+}
+worker log lines:
+      1 Review stats wake review-stats:sma67-p4:1h abandoned {
+      6 Review stats wake review-stats:sma67-p4:1h failed: HTTP 500
+      1 Review stats wake review-stats:sma67-p4:1h (post sma67-p4, window 1h) failed on attempt 1 of 6: HTTP 500
+      1 Review stats wake review-stats:sma67-p4:1h (post sma67-p4, window 1h) failed on attempt 2 of 6: HTTP 500
+      1 Review stats wake review-stats:sma67-p4:1h (post sma67-p4, window 1h) failed on attempt 3 of 6: HTTP 500
+      1 Review stats wake review-stats:sma67-p4:1h (post sma67-p4, window 1h) failed on attempt 4 of 6: HTTP 500
+      1 Review stats wake review-stats:sma67-p4:1h (post sma67-p4, window 1h) failed on attempt 5 of 6: HTTP 500
+      1 Review stats wake review-stats:sma67-p4:1h (post sma67-p4, window 1h) failed on attempt 6 of 6: HTTP 500, giving up on this window
+review-stats_sma67-p1 RUNNING
+review-stats_sma67-p2 COMPLETED
+review-stats_sma67-p3 RUNNING
+review-stats_sma67-p4 COMPLETED
+worker stopped at Sat Dec 5 6:01:35 PM ET
