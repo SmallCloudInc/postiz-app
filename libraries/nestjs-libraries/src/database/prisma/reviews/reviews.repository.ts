@@ -124,8 +124,26 @@ export class ReviewsRepository {
     });
   }
 
+  // the latest stats of the cards planned in a period, what the taking-off
+  // rule compares a post with
+  getStatsBaseline(orgId: string, from: Date, to: Date) {
+    return this._postReview.model.postReview.findMany({
+      where: {
+        organizationId: orgId,
+        plannedSlot: { gte: from, lt: to },
+        latestStats: { not: null },
+        post: { deletedAt: null },
+      },
+      select: {
+        postId: true,
+        plannedSlot: true,
+        latestStats: true,
+      },
+    });
+  }
+
   // the cards planned in a period that have ingested stats, for the winners
-  // list and the taking-off baseline
+  // list
   getReviewsWithStats(orgId: string, from: Date, to: Date) {
     return this._postReview.model.postReview.findMany({
       where: {

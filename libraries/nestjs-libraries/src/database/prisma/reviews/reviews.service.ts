@@ -53,7 +53,13 @@ const TAKING_OFF_RATIO = 2;
 const TAKING_OFF_BASELINE_DAYS = 30;
 const TAKING_OFF_MIN_BASELINE = 3;
 // the winners list ranks by public impressions, then by these added up
-const ENGAGEMENT_METRICS = ['likes', 'replies', 'reposts', 'quotes', 'bookmarks'];
+const ENGAGEMENT_METRICS = [
+  'likes',
+  'replies',
+  'reposts',
+  'quotes',
+  'bookmarks',
+];
 const WINNERS_DEFAULT_DAYS = 7;
 const WINNERS_LIMIT = 5;
 // a post approved, edited or scheduled on the board is not overwritten by a
@@ -336,9 +342,7 @@ export class ReviewsService {
           engagements: this.engagements(latestStats),
           text:
             approvedText ??
-            this.parse<Record<string, string>>(variants, {})[
-              selectedVariant
-            ] ??
+            this.parse<Record<string, string>>(variants, {})[selectedVariant] ??
             '',
           integrationId: post.integrationId,
           publishDate: post.publishDate,
@@ -723,10 +727,11 @@ export class ReviewsService {
       postIds
     );
 
-    // the other posts the taking-off rule compares each post with
+    // the other posts the taking-off rule compares each post with, with the
+    // stats they had before this request
     const published = reviews.map((r) => r.post.publishDate.getTime());
     const baseline = reviews.length
-      ? await this._reviewsRepository.getReviewsWithStats(
+      ? await this._reviewsRepository.getStatsBaseline(
           orgId,
           new Date(
             Math.min(...published) - TAKING_OFF_BASELINE_DAYS * 24 * HOUR
@@ -746,12 +751,23 @@ export class ReviewsService {
           metrics: s.metrics,
         }));
 
-      const history = [
+      const all = [
         ...this.parse<StatsEntry[]>(review.statsHistory, []),
         ...entries,
-      ]
-        .sort((a, b) => a.capturedAt.localeCompare(b.capturedAt))
-        .slice(-STATS_HISTORY_LIMIT);
+      ].sort((a, b) => a.capturedAt.localeCompare(b.capturedAt));
+      // the cap keeps the newest snapshots and each window's snapshot, so
+      // the 1h and 24h windows outlast frequent ingests
+      const windows = new Set(
+        Object.values(this.statsWindows(all, review.post.publishDate))
+          .filter((entry): entry is StatsEntry => !!entry)
+          .map((entry) => entry.capturedAt)
+      );
+      const newest = all
+        .filter((entry) => !windows.has(entry.capturedAt))
+        .slice(-(STATS_HISTORY_LIMIT - windows.size));
+      const history = all.filter(
+        (entry) => windows.has(entry.capturedAt) || newest.includes(entry)
+      );
       const latest = history[history.length - 1];
 
       await this._reviewsRepository.updateStats(
@@ -782,7 +798,11 @@ export class ReviewsService {
     postId: string,
     publishDate: Date,
     latest: StatsEntry,
-    baseline: { postId: string; plannedSlot: Date; latestStats: string | null }[]
+    baseline: {
+      postId: string;
+      plannedSlot: Date;
+      latestStats: string | null;
+    }[]
   ) {
     const impressions = this.metric(latest.metrics, 'impressions');
     const age = new Date(latest.capturedAt).getTime() - publishDate.getTime();
@@ -795,8 +815,7 @@ export class ReviewsService {
       return false;
     }
 
-    const since =
-      publishDate.getTime() - TAKING_OFF_BASELINE_DAYS * 24 * HOUR;
+    const since = publishDate.getTime() - TAKING_OFF_BASELINE_DAYS * 24 * HOUR;
     const others = baseline
       .filter(
         (r) =>
@@ -830,7 +849,9 @@ export class ReviewsService {
         });
         return [
           window,
-          entry ? { capturedAt: entry.capturedAt, metrics: entry.metrics } : null,
+          entry
+            ? { capturedAt: entry.capturedAt, metrics: entry.metrics }
+            : null,
         ];
       })
     );
