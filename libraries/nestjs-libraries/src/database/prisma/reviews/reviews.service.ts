@@ -17,11 +17,10 @@ import {
 import { IngestStatsDto } from '@gitroom/nestjs-libraries/dtos/reviews/ingest.stats.dto';
 import { CreatePostDto } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
 import { SelectVariantDto } from '@gitroom/nestjs-libraries/dtos/reviews/select.variant.dto';
-import { EditReviewTextDto } from '@gitroom/nestjs-libraries/dtos/reviews/edit.review.text.dto';
 import { ApproveDayDto } from '@gitroom/nestjs-libraries/dtos/reviews/approve.day.dto';
 import { MoveReviewSlotDto } from '@gitroom/nestjs-libraries/dtos/reviews/move.review.slot.dto';
-import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 import { findLinks } from '@gitroom/helpers/utils/strip.links';
+import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -31,8 +30,6 @@ const STATS_HISTORY_LIMIT = 48;
 // a post approved, edited or scheduled on the board is not overwritten by a
 // new plan; only these can be planned again
 const REPLANNABLE_STATUSES: ReviewStatus[] = ['planned', 'flagged', 'revising'];
-// the text can still be edited (again) until the post is approved or scheduled
-const EDITABLE_STATUSES: ReviewStatus[] = [...REPLANNABLE_STATUSES, 'edited'];
 // approving the day schedules these; flagged and revising cards stay drafts
 const SCHEDULABLE_STATUSES: ReviewStatus[] = ['planned', 'edited', 'approved'];
 // the same window as postiz-drafts.schedule
@@ -47,8 +44,7 @@ export class ReviewsService {
 
   constructor(
     private _reviewsRepository: ReviewsRepository,
-    private _postsService: PostsService,
-    private _integrationManager: IntegrationManager
+    private _postsService: PostsService
   ) {}
 
   // Plans a day of posts in one request: each one is saved as a draft post
@@ -242,17 +238,15 @@ export class ReviewsService {
     return { postId, selectedVariant: body.variant };
   }
 
-  // Edits the card's text on the board: the draft post gets the new text and
-  // keeps its id, and the review keeps it as the approved text next to the
-  // untouched original text. A channel that strips links (X with
-  // STRIP_LINKS_FROM_X_POSTS) refuses a text with a link instead of saving it.
-  async editText(orgId: string, postId: string, body: EditReviewTextDto) {
-    const content = body.content.trim();
-    if (!content) {
-      throw new BadRequestException('The text is empty');
-    }
-
-    const review = await this._reviewsRepository.getReviewForEdit(
+  // Records what the post editor saved for a card. The editor saves the post
+  // itself, with the same /posts request as the calendar, so a channel that
+  // strips links (X with STRIP_LINKS_FROM_X_POSTS) has them stripped there;
+  // this reads the post back. A text that differs from the card's becomes the
+  // approved text next to the untouched original text, and a post the editor
+  // took out of drafts (scheduled or posted) is scheduled on the board too.
+  // Nothing here schedules or approves a post.
+  async recordEditorSave(orgId: string, postId: string) {
+    const review = await this._reviewsRepository.getReviewForEditor(
       orgId,
       postId
     );
@@ -260,40 +254,33 @@ export class ReviewsService {
       throw new NotFoundException(`Post ${postId} has no review`);
     }
 
-    const status = review.status as ReviewStatus;
-    if (!EDITABLE_STATUSES.includes(status)) {
-      throw new BadRequestException(
-        `Post ${postId} is ${status} on the review board, its text can't change`
-      );
-    }
-    if (
-      review.post.state !== 'DRAFT' ||
-      review.post.parentPostId ||
-      review.post.childrenPost.length
-    ) {
-      throw new BadRequestException(
-        `Post ${postId} is not a single draft, edit it in the post editor`
-      );
-    }
+    // the editor saves HTML, the review keeps plain text like plan-day sends
+    const text = stripHtmlValidation(
+      'normal',
+      review.post.content.replace(/<br\s*\/?>/gi, '\n'),
+      false,
+      true
+    ).trim();
+    // the editor may lay out the blank lines differently, that isn't an edit
+    const words = (value: string) => value.replace(/\s+/g, ' ').trim();
+    const changed =
+      !!text &&
+      words(text) !== words(review.approvedText ?? review.originalText);
+    const status =
+      review.post.state !== 'DRAFT'
+        ? 'scheduled'
+        : changed
+        ? 'edited'
+        : review.status;
 
-    const provider = this._integrationManager.getSocialIntegration(
-      review.post.integration.providerIdentifier
-    );
-    const [link] = provider?.stripLinks?.() ? findLinks(content) : [];
-    if (link) {
-      throw new BadRequestException(
-        `Remove the link ${link}, ${provider.name} posts can't carry links`
-      );
+    if (!changed && status === review.status) {
+      return { postId, status, approvedText: review.approvedText };
     }
 
-    await this._reviewsRepository.editText(
-      orgId,
-      postId,
-      content,
-      EDITABLE_STATUSES
-    );
-
-    return { postId, status: 'edited', approvedText: content };
+    return this._reviewsRepository.recordEditorSave(orgId, postId, {
+      status,
+      ...(changed ? { approvedText: text } : {}),
+    });
   }
 
   // Approve day: the human go for a day on the board. Every single draft card

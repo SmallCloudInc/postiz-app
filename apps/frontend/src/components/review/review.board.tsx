@@ -4,6 +4,7 @@ import { FC, ReactNode, useCallback, useMemo, useState } from 'react';
 import clsx from 'clsx';
 import { useDrop } from 'react-dnd';
 import useSWR from 'swr';
+import { useSearchParams } from 'next/navigation';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
@@ -12,6 +13,10 @@ import { useToaster } from '@gitroom/react/toaster/toaster';
 import { LoadingComponent } from '@gitroom/frontend/components/layout/loading';
 import { useIntegrationList } from '@gitroom/frontend/components/launches/helpers/use.integration.list';
 import { DNDProvider } from '@gitroom/frontend/components/launches/helpers/dnd.provider';
+import { useModals } from '@gitroom/frontend/components/layout/new-modal';
+import { ExistingDataContextProvider } from '@gitroom/frontend/components/launches/helpers/use.existing.data';
+import { AddEditModal } from '@gitroom/frontend/components/new-launch/add.edit.modal';
+import { fromUtc } from '@gitroom/frontend/components/layout/set.timezone';
 import {
   REVIEW_CARD_DRAG,
   REVIEW_TIMEZONE,
@@ -44,6 +49,12 @@ const reviewDate = new Intl.DateTimeFormat('en-CA', {
   day: '2-digit',
 });
 const todayInReviewTimezone = () => reviewDate.format(new Date());
+
+// the ?date=YYYY-MM-DD the board opens on, a day on the board's clock
+const isReviewDate = (value: string | null): value is string =>
+  !!value &&
+  /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+  dayjs.utc(value).format('YYYY-MM-DD') === value;
 
 const slotLabel = new Intl.DateTimeFormat('en-US', {
   timeZone: REVIEW_TIMEZONE,
@@ -153,7 +164,11 @@ export const ReviewBoard: FC = () => {
   const t = useT();
   const fetch = useFetch();
   const toaster = useToaster();
-  const [date, setDate] = useState(todayInReviewTimezone);
+  const modal = useModals();
+  // the day is in the URL, so a link opens the board on that day
+  const searchParams = useSearchParams();
+  const dateParam = searchParams.get('date');
+  const date = isReviewDate(dateParam) ? dateParam : todayInReviewTimezone();
   const { data, isLoading, error, mutate } = useReviewDay(date);
   const { data: integrations } = useIntegrationList();
   const [saving, setSaving] = useState<string | null>(null);
@@ -162,9 +177,12 @@ export const ReviewBoard: FC = () => {
   const [approved, setApproved] = useState<ApproveDayResult | null>(null);
 
   const changeDate = useCallback((next: string) => {
+    if (!isReviewDate(next)) {
+      return;
+    }
     setPreview(null);
     setApproved(null);
-    setDate(next);
+    window.history.replaceState(null, '', `/review?date=${next}`);
   }, []);
 
   // the human go for the day: a dry run first for the confirm step, then the
@@ -324,54 +342,96 @@ export const ReviewBoard: FC = () => {
 
   const hours = useMemo(() => hoursOfDay(date), [date]);
 
-  // resolves with the error to show on the card, or nothing once saved
-  const editText = useCallback(
-    async (post: ReviewPost, content: string): Promise<string | void> => {
-      if (saving) {
-        return t('review_edit_busy', 'Another card is saving, try again');
-      }
-      setSaving(post.postId);
+  // After the editor saved the post (or deleted it): the board records the
+  // saved text on the card's review, then reloads the day.
+  const editorSaved = useCallback(
+    async (postId: string) => {
       try {
-        const response = await fetch(`/reviews/${post.postId}/text`, {
-          method: 'PUT',
-          body: JSON.stringify({ content }),
+        const response = await fetch(`/reviews/${postId}/editor-save`, {
+          method: 'POST',
         });
-
-        if (!response.ok) {
-          const body = await response.json().catch(() => ({}));
-          mutate();
-          return (
-            (Array.isArray(body?.message)
-              ? body.message.join(', ')
-              : body?.message) ||
-            t('review_edit_failed', 'Could not save the text')
+        // a post deleted in the editor has no card left to update
+        if (!response.ok && response.status !== 404) {
+          toaster.show(
+            t(
+              'review_editor_save_failed',
+              'The post was saved, but the board could not record the edit'
+            ),
+            'warning'
           );
         }
-
-        const saved = await response.json();
-        mutate(
-          (current) =>
-            current && {
-              ...current,
-              posts: current.posts.map((p) =>
-                p.postId === post.postId
-                  ? {
-                      ...p,
-                      status: saved.status,
-                      approvedText: saved.approvedText,
-                    }
-                  : p
-              ),
-            },
-          { revalidate: false }
-        );
       } catch (err) {
-        return t('review_edit_failed', 'Could not save the text');
+        toaster.show(
+          t(
+            'review_editor_save_failed',
+            'The post was saved, but the board could not record the edit'
+          ),
+          'warning'
+        );
+      } finally {
+        mutate();
+      }
+    },
+    [fetch, toaster, mutate, t]
+  );
+
+  // Opens the card's post in the post editor, the modal the calendar opens a
+  // post in. The editor saves the post itself, so saving there never
+  // schedules it unless the user schedules it there.
+  const openEditor = useCallback(
+    (postId: string) => async () => {
+      if (saving) {
+        return;
+      }
+      setSaving(postId);
+      let data: any;
+      try {
+        const post = await (await fetch(`/posts/${postId}`)).json();
+        data = post?.group
+          ? await (await fetch(`/posts/group/${post.group}`)).json()
+          : undefined;
+      } catch (err) {
       } finally {
         setSaving(null);
       }
+      if (!data?.posts?.length) {
+        toaster.show(t('post_not_found', 'Post not found'), 'warning');
+        mutate();
+        return;
+      }
+
+      modal.openModal({
+        id: 'add-edit-modal',
+        closeOnClickOutside: false,
+        removeLayout: true,
+        closeOnEscape: false,
+        withCloseButton: false,
+        askClose: true,
+        fullScreen: true,
+        classNames: {
+          modal: 'w-[100%] max-w-[1400px] text-textColor',
+        },
+        children: (
+          <ExistingDataContextProvider value={data}>
+            <AddEditModal
+              allIntegrations={integrations.map((p: any) => ({ ...p }))}
+              reopenModal={openEditor(postId)}
+              mutate={() => editorSaved(postId)}
+              integrations={integrations
+                .filter((p: any) => p.id === data.integration)
+                .map((p: any) => ({
+                  ...p,
+                  picture: data.integrationPicture,
+                }))}
+              date={fromUtc(data.posts[0].publishDate)}
+            />
+          </ExistingDataContextProvider>
+        ),
+        size: '80%',
+        title: ``,
+      });
     },
-    [saving, fetch, mutate, t]
+    [saving, fetch, toaster, mutate, modal, integrations, editorSaved, t]
   );
 
   return (
@@ -400,6 +460,13 @@ export const ReviewBoard: FC = () => {
           >
             ›
           </button>
+          <input
+            type="date"
+            value={date}
+            onChange={(e) => changeDate(e.target.value)}
+            aria-label={t('review_pick_day', 'Pick a day')}
+            className="bg-newBgColorInner h-[36px] border border-newTableBorder rounded-[8px] px-[10px] text-[14px] text-textColor"
+          />
           <button
             type="button"
             onClick={() => changeDate(todayInReviewTimezone())}
@@ -476,7 +543,7 @@ export const ReviewBoard: FC = () => {
                       onSelectVariant={(variant) =>
                         selectVariant(post, variant)
                       }
-                      onEditText={(content) => editText(post, content)}
+                      onEdit={openEditor(post.postId)}
                     />
                   ))}
               </ReviewSlot>

@@ -5,7 +5,6 @@ import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.reque
 import { ReviewsService } from '@gitroom/nestjs-libraries/database/prisma/reviews/reviews.service';
 import { GetReviewDto } from '@gitroom/nestjs-libraries/dtos/reviews/get.review.dto';
 import { SelectVariantDto } from '@gitroom/nestjs-libraries/dtos/reviews/select.variant.dto';
-import { EditReviewTextDto } from '@gitroom/nestjs-libraries/dtos/reviews/edit.review.text.dto';
 import { ApproveDayDto } from '@gitroom/nestjs-libraries/dtos/reviews/approve.day.dto';
 import { MoveReviewSlotDto } from '@gitroom/nestjs-libraries/dtos/reviews/move.review.slot.dto';
 
@@ -33,13 +32,13 @@ export class ReviewsController {
     return this._reviewsService.selectVariant(org.id, postId, body);
   }
 
-  @Put('/:postId/text')
-  editText(
+  // after the post editor saved the card's post
+  @Post('/:postId/editor-save')
+  recordEditorSave(
     @GetOrgFromRequest() org: Organization,
-    @Param('postId') postId: string,
-    @Body() body: EditReviewTextDto
+    @Param('postId') postId: string
   ) {
-    return this._reviewsService.editText(org.id, postId, body);
+    return this._reviewsService.recordEditorSave(org.id, postId);
   }
 
   // The human go for a day: schedules its cards at their planned slots. Only
