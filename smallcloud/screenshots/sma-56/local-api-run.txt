@@ -1,0 +1,66 @@
+## 1 plan Tue Dec 8 ET: X 9:30, X 13:00, LinkedIn 9:30 (same time, other channel), X 15:00, X 20:00 (8 PM ET = 01:00 UTC on Dec 9)
+{"posts":[{"postId":"cmxash96q0000fw2hdalblryj","status":"planned","selectedVariant":"A","plannedSlot":"2026-12-08T14:30:00.000Z","integrationId":"sma56-x"},{"postId":"cmxash96y0001fw2h2ut1gozr","status":"planned","selectedVariant":"A","plannedSlot":"2026-12-08T18:00:00.000Z","integrationId":"sma56-x"},{"postId":"cmxash9710002fw2h9kwhrnvq","status":"planned","selectedVariant":"A","plannedSlot":"2026-12-08T14:30:00.000Z","integrationId":"sma56-li"},{"postId":"cmxash9750003fw2h35mbwh7e","status":"planned","selectedVariant":"A","plannedSlot":"2026-12-08T20:00:00.000Z","integrationId":"sma56-x"},{"postId":"cmxash9790004fw2hdeycn4z4","status":"planned","selectedVariant":"A","plannedSlot":"2026-12-09T01:00:00.000Z","integrationId":"sma56-x"}],"removed":[],"skipped":[]}
+HTTP 201
+A=cmxash96q0000fw2hdalblryj B=cmxash96y0001fw2h2ut1gozr C=cmxash9710002fw2h9kwhrnvq D=cmxash9790004fw2hdeycn4z4 E=cmxash9750003fw2h35mbwh7e
+## 2 the same X 9:30 post again, without postId: refused, no second card
+{"statusCode":422,"error":"Unprocessable Entity","message":["posts[0]: The slot 2026-12-08T09:30 is Tue Dec 8, 2026 9:30 AM ET (14:30 UTC), which already has the card cmxash96q0000fw2hdalblryj (planned) on this channel: pass postId cmxash96q0000fw2hdalblryj to update that card, or replaceDay to replace the day"],"errors":[{"index":0,"slot":"2026-12-08T09:30","message":"The slot 2026-12-08T09:30 is Tue Dec 8, 2026 9:30 AM ET (14:30 UTC), which already has the card cmxash96q0000fw2hdalblryj (planned) on this channel: pass postId cmxash96q0000fw2hdalblryj to update that card, or replaceDay to replace the day"}]}
+HTTP 422
+X 9:30 cards: 1
+## 3 two new posts in one request, same slot and channel: refused
+{"statusCode":422,"error":"Unprocessable Entity","message":["posts[1]: posts[0] is in the same slot on the same channel"],"errors":[{"index":1,"slot":"2026-12-08T17:00","message":"posts[0] is in the same slot on the same channel"}]}
+HTTP 422
+## 4 the X 9:30 post again with postId A: upserted, same id
+{"posts":[{"postId":"cmxash96q0000fw2hdalblryj","status":"planned","selectedVariant":"A","plannedSlot":"2026-12-08T14:30:00.000Z","integrationId":"sma56-x"}],"removed":[],"skipped":[]}
+HTTP 201
+## 4b B re-planned with its postId into A's slot (X 9:30): refused, A stays
+{"statusCode":422,"error":"Unprocessable Entity","message":["posts[0]: The slot 2026-12-08T09:30 is Tue Dec 8, 2026 9:30 AM ET (14:30 UTC), which already has the card cmxash96q0000fw2hdalblryj (planned) on this channel: choose another slot for cmxash96y0001fw2h2ut1gozr"],"errors":[{"index":0,"postId":"cmxash96y0001fw2h2ut1gozr","slot":"2026-12-08T09:30","message":"The slot 2026-12-08T09:30 is Tue Dec 8, 2026 9:30 AM ET (14:30 UTC), which already has the card cmxash96q0000fw2hdalblryj (planned) on this channel: choose another slot for cmxash96y0001fw2h2ut1gozr"}]}
+HTTP 422
+## 5 get_review by ET date: Dec 8 has the 8 PM ET card (01:00 UTC Dec 9); Dec 9 doesn't
+2026-12-08 America/Toronto 5 cards
+  cmxash96q0000fw2hdalblryj sma56-x 2026-12-08T14:30:00.000Z planned DRAFT "A: morning X post, take 2."
+  cmxash9710002fw2h9kwhrnvq sma56-li 2026-12-08T14:30:00.000Z planned DRAFT "C: morning LinkedIn post."
+  cmxash96y0001fw2h2ut1gozr sma56-x 2026-12-08T18:00:00.000Z planned DRAFT "B: lunch X post."
+  cmxash9750003fw2h35mbwh7e sma56-x 2026-12-08T20:00:00.000Z planned DRAFT "E: afternoon X post."
+  cmxash9790004fw2hdeycn4z4 sma56-x 2026-12-09T01:00:00.000Z planned DRAFT "D: evening X post."
+2026-12-09 America/Toronto 0 cards
+## 6 B approved, C revising, E scheduled (set in the DB as the board would)
+## 7 replace the day with a post off the day: refused, nothing written
+{"statusCode":422,"error":"Unprocessable Entity","message":["posts[0]: The slot 2026-12-09T09:30 is Wed Dec 9, 2026 9:30 AM ET (14:30 UTC), not on 2026-12-08, the day being replaced"],"errors":[{"index":0,"slot":"2026-12-09T09:30","message":"The slot 2026-12-09T09:30 is Wed Dec 9, 2026 9:30 AM ET (14:30 UTC), not on 2026-12-08, the day being replaced"}]}
+HTTP 422
+## 8 replace the day with a new post in approved B's slot: refused, B stays
+{"statusCode":422,"error":"Unprocessable Entity","message":["posts[0]: The slot 2026-12-08T13:00 is Tue Dec 8, 2026 1:00 PM ET (18:00 UTC), which already has the card cmxash96y0001fw2h2ut1gozr (approved) on this channel, which stays on the board"],"errors":[{"index":0,"slot":"2026-12-08T13:00","message":"The slot 2026-12-08T13:00 is Tue Dec 8, 2026 1:00 PM ET (18:00 UTC), which already has the card cmxash96y0001fw2h2ut1gozr (approved) on this channel, which stays on the board"}]}
+HTTP 422
+## 9 replace the day with A (updated) and a new X 11:00 post F: D removed; B, C, E skipped
+{"replaceDay":"2026-12-08","timezone":"America/Toronto","posts":[{"postId":"cmxash96q0000fw2hdalblryj","status":"planned","selectedVariant":"A","plannedSlot":"2026-12-08T14:30:00.000Z","integrationId":"sma56-x"},{"postId":"cmxash9cx0007fw2he8avqd4r","status":"planned","selectedVariant":"A","plannedSlot":"2026-12-08T16:00:00.000Z","integrationId":"sma56-x"}],"removed":[{"postId":"cmxash9790004fw2hdeycn4z4","plannedSlot":"2026-12-09T01:00:00.000Z"}],"skipped":[{"postId":"cmxash9710002fw2h9kwhrnvq","status":"revising","state":"DRAFT","plannedSlot":"2026-12-08T14:30:00.000Z","reason":"It is revising on the review board"},{"postId":"cmxash96y0001fw2h2ut1gozr","status":"approved","state":"DRAFT","plannedSlot":"2026-12-08T18:00:00.000Z","reason":"It is approved on the review board"},{"postId":"cmxash9750003fw2h35mbwh7e","status":"scheduled","state":"QUEUE","plannedSlot":"2026-12-08T20:00:00.000Z","reason":"It is scheduled on the review board"}]}
+HTTP 201
+F=cmxash9cx0007fw2he8avqd4r
+D in the DB: DRAFT|t|0
+2026-12-08 America/Toronto 5 cards
+  cmxash96q0000fw2hdalblryj sma56-x 2026-12-08T14:30:00.000Z planned DRAFT "A: morning X post, take 3."
+  cmxash9710002fw2h9kwhrnvq sma56-li 2026-12-08T14:30:00.000Z revising DRAFT "C: morning LinkedIn post."
+  cmxash9cx0007fw2he8avqd4r sma56-x 2026-12-08T16:00:00.000Z planned DRAFT "F: late morning X post."
+  cmxash96y0001fw2h2ut1gozr sma56-x 2026-12-08T18:00:00.000Z approved DRAFT "B: lunch X post."
+  cmxash9750003fw2h35mbwh7e sma56-x 2026-12-08T20:00:00.000Z scheduled QUEUE "E: afternoon X post."
+## 10 replace the day again with the same request: idempotent, nothing new
+{"replaceDay":"2026-12-08","timezone":"America/Toronto","posts":[{"postId":"cmxash96q0000fw2hdalblryj","status":"planned","selectedVariant":"A","plannedSlot":"2026-12-08T14:30:00.000Z","integrationId":"sma56-x"},{"postId":"cmxash9cx0007fw2he8avqd4r","status":"planned","selectedVariant":"A","plannedSlot":"2026-12-08T16:00:00.000Z","integrationId":"sma56-x"}],"removed":[],"skipped":[{"postId":"cmxash9710002fw2h9kwhrnvq","status":"revising","state":"DRAFT","plannedSlot":"2026-12-08T14:30:00.000Z","reason":"It is revising on the review board"},{"postId":"cmxash96y0001fw2h2ut1gozr","status":"approved","state":"DRAFT","plannedSlot":"2026-12-08T18:00:00.000Z","reason":"It is approved on the review board"},{"postId":"cmxash9750003fw2h35mbwh7e","status":"scheduled","state":"QUEUE","plannedSlot":"2026-12-08T20:00:00.000Z","reason":"It is scheduled on the review board"}]}
+HTTP 201
+cards on Dec 8: 5
+## 11 remove: approved B, revising C, scheduled E, an unknown id, and A while also planning A: all refused
+{"statusCode":422,"error":"Unprocessable Entity","message":["Post cmxash96y0001fw2h2ut1gozr can't be removed. It is approved on the review board","Post cmxash9710002fw2h9kwhrnvq can't be removed. It is revising on the review board","Post cmxash9750003fw2h35mbwh7e can't be removed. It is scheduled on the review board","Post nope can't be removed. It was not found","Post cmxash96q0000fw2hdalblryj can't be removed. It is also in posts"],"errors":[{"index":null,"postId":"cmxash96y0001fw2h2ut1gozr","message":"Post cmxash96y0001fw2h2ut1gozr can't be removed. It is approved on the review board"},{"index":null,"postId":"cmxash9710002fw2h9kwhrnvq","message":"Post cmxash9710002fw2h9kwhrnvq can't be removed. It is revising on the review board"},{"index":null,"postId":"cmxash9750003fw2h35mbwh7e","message":"Post cmxash9750003fw2h35mbwh7e can't be removed. It is scheduled on the review board"},{"index":null,"postId":"nope","message":"Post nope can't be removed. It was not found"},{"index":null,"postId":"cmxash96q0000fw2hdalblryj","message":"Post cmxash96q0000fw2hdalblryj can't be removed. It is also in posts"}]}
+HTTP 422
+## 12 remove planned F, no posts: removed (draft deleted, card gone)
+{"posts":[],"removed":[{"postId":"cmxash9cx0007fw2he8avqd4r","plannedSlot":"2026-12-08T16:00:00.000Z"}],"skipped":[]}
+HTTP 201
+F in the DB: DRAFT|t|0
+## 13 nothing to do: refused
+{"statusCode":422,"error":"Unprocessable Entity","message":["Nothing to plan, remove or replace"],"errors":[{"index":null,"message":"Nothing to plan, remove or replace"}]}
+HTTP 422
+## 14 delete draft A in Postiz (DELETE /public/v1/posts/:id): its card goes with it
+HTTP 200
+A in the DB: DRAFT|t|0
+## 15 delete scheduled E in Postiz: card row kept (stats), left out of get_review
+HTTP 200
+E in the DB: QUEUE|t|1
+2026-12-08 America/Toronto 2 cards
+  cmxash9710002fw2h9kwhrnvq sma56-li 2026-12-08T14:30:00.000Z revising DRAFT "C: morning LinkedIn post."
+  cmxash96y0001fw2h2ut1gozr sma56-x 2026-12-08T18:00:00.000Z approved DRAFT "B: lunch X post."
