@@ -1,0 +1,30 @@
+## 1 baseline stats: public impressions 300, 400, 500, 600 (median 450)
+{"updated":["cmxaqw79p0000fwocu2bfwswy","cmxaqw79y0001fwocrlmccgy8","cmxaqw7a20002fwocy58if0s2","cmxaqw7a60003fwocxyu4fn3i"],"notFound":[]}
+## 2 P1 at 1h05 and 3h after publishing: 1500 public impressions within 24h, >= 2x 450 -> taking off
+{"updated":["cmxaqw7aa0004fwoc3dmdffhd"],"notFound":[]}
+## 3 P2 at 1h10 and 25h: 1200 >= 900 but the newest snapshot is after 24h -> not taking off; verifiedImpressions sent separately
+{"updated":["cmxaqw7ae0005fwocbwn5ygvl"],"notFound":[]}
+## 4 the board's day (session GET /reviews), Thu Dec 3 ET
+{"postId":"cmxaqw7aa0004fwoc3dmdffhd","state":"PUBLISHED","takingOff":true,"latestStats":{"impressions":1500,"likes":64,"replies":9,"reposts":14,"quotes":3,"bookmarks":11,"profile_clicks":27},"statsWindows":{"1h":{"capturedAt":"2026-12-03T15:05:00.000Z","metrics":{"impressions":700,"likes":30,"replies":4,"reposts":6,"quotes":1,"bookmarks":5,"profile_clicks":12}},"24h":null,"7d":null}}
+{"postId":"cmxaqw7ae0005fwocbwn5ygvl","state":"PUBLISHED","takingOff":false,"latestStats":{"impressions":1200,"likes":30,"replies":5,"reposts":7,"quotes":2,"bookmarks":4,"profile_clicks":15,"verifiedImpressions":4200},"statsWindows":{"1h":{"capturedAt":"2026-12-03T19:10:00.000Z","metrics":{"impressions":400,"likes":12,"replies":2,"reposts":3,"quotes":0,"bookmarks":1,"profile_clicks":6}},"24h":{"capturedAt":"2026-12-04T19:00:00.000Z","metrics":{"impressions":1200,"likes":30,"replies":5,"reposts":7,"quotes":2,"bookmarks":4,"profile_clicks":15,"verifiedImpressions":4200}},"7d":null}}
+{"postId":"cmxaqw7ai0006fwoct7c62mzr","state":"PUBLISHED","takingOff":false,"latestStats":null,"statsWindows":{"1h":null,"24h":null,"7d":null}}
+{"postId":"cmxaqw7am0007fwock2i9rmmn","state":"DRAFT","takingOff":false,"latestStats":null,"statsWindows":{"1h":null,"24h":null,"7d":null}}
+## 5 the same day on the API key route (GET /public/v1/reviews): same fields
+{"postId":"cmxaqw7aa0004fwoc3dmdffhd","state":"PUBLISHED","takingOff":true,"latestStats":{"impressions":1500,"likes":64,"replies":9,"reposts":14,"quotes":3,"bookmarks":11,"profile_clicks":27},"statsWindows":{"1h":{"capturedAt":"2026-12-03T15:05:00.000Z","metrics":{"impressions":700,"likes":30,"replies":4,"reposts":6,"quotes":1,"bookmarks":5,"profile_clicks":12}},"24h":null,"7d":null}}
+{"postId":"cmxaqw7ae0005fwocbwn5ygvl","state":"PUBLISHED","takingOff":false,"latestStats":{"impressions":1200,"likes":30,"replies":5,"reposts":7,"quotes":2,"bookmarks":4,"profile_clicks":15,"verifiedImpressions":4200},"statsWindows":{"1h":{"capturedAt":"2026-12-03T19:10:00.000Z","metrics":{"impressions":400,"likes":12,"replies":2,"reposts":3,"quotes":0,"bookmarks":1,"profile_clicks":6}},"24h":{"capturedAt":"2026-12-04T19:00:00.000Z","metrics":{"impressions":1200,"likes":30,"replies":5,"reposts":7,"quotes":2,"bookmarks":4,"profile_clicks":15,"verifiedImpressions":4200}},"7d":null}}
+{"postId":"cmxaqw7ai0006fwoct7c62mzr","state":"PUBLISHED","takingOff":false,"latestStats":null,"statsWindows":{"1h":null,"24h":null,"7d":null}}
+{"postId":"cmxaqw7am0007fwock2i9rmmn","state":"DRAFT","takingOff":false,"latestStats":null,"statsWindows":{"1h":null,"24h":null,"7d":null}}
+## 6 winners for the 7 days ending Dec 3 ET (session GET /reviews/winners)
+2026-11-27 to 2026-12-03 7 days
+cmxaqw7aa0004fwoc3dmdffhd impressions 1500 engagements 101 takingOff true
+cmxaqw7ae0005fwocbwn5ygvl impressions 1200 engagements 48 takingOff false
+cmxaqw7a60003fwocxyu4fn3i impressions 600 engagements 9 takingOff false
+cmxaqw7a20002fwocy58if0s2 impressions 500 engagements 21 takingOff false
+cmxaqw79y0001fwocrlmccgy8 impressions 400 engagements 14 takingOff false
+## 7 winners on the API key route: not there
+HTTP 404
+## 8 winners with a bad days value
+{"message":["days must not be greater than 31"],"error":"Bad Request","statusCode":400}
+## 9 sticky: a later P1 snapshot outside 24h keeps the flag
+{"updated":["cmxaqw7aa0004fwoc3dmdffhd"],"notFound":[]}
+{"postId":"cmxaqw7aa0004fwoc3dmdffhd","state":"PUBLISHED","takingOff":true,"latestStats":{"impressions":2600,"likes":90},"statsWindows":{"1h":{"capturedAt":"2026-12-03T15:05:00.000Z","metrics":{"impressions":700,"likes":30,"replies":4,"reposts":6,"quotes":1,"bookmarks":5,"profile_clicks":12}},"24h":{"capturedAt":"2026-12-04T20:00:00.000Z","metrics":{"impressions":2600,"likes":90}},"7d":null}}
