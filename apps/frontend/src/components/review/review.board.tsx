@@ -15,6 +15,11 @@ import {
   ReviewPost,
   ReviewVariant,
 } from '@gitroom/frontend/components/review/review.card';
+import {
+  ApproveDayConfirm,
+  ApproveDayReport,
+  ApproveDayResult,
+} from '@gitroom/frontend/components/review/review.approve.day';
 
 dayjs.extend(utc);
 
@@ -65,6 +70,62 @@ export const ReviewBoard: FC = () => {
   const { data, isLoading, error, mutate } = useReviewDay(date);
   const { data: integrations } = useIntegrationList();
   const [saving, setSaving] = useState<string | null>(null);
+  const [preview, setPreview] = useState<ApproveDayResult | null>(null);
+  const [approving, setApproving] = useState(false);
+  const [approved, setApproved] = useState<ApproveDayResult | null>(null);
+
+  const changeDate = useCallback((next: string) => {
+    setPreview(null);
+    setApproved(null);
+    setDate(next);
+  }, []);
+
+  // the human go for the day: a dry run first for the confirm step, then the
+  // server schedules each card it can and says which ones it refused
+  const approveDay = useCallback(
+    async (dryRun: boolean) => {
+      if (approving || saving) {
+        return;
+      }
+      setApproving(true);
+      try {
+        const response = await fetch('/reviews/approve-day', {
+          method: 'POST',
+          body: JSON.stringify({ date, timezone: REVIEW_TIMEZONE, dryRun }),
+        });
+        if (!response.ok) {
+          const body = await response.json().catch(() => ({}));
+          toaster.show(
+            (Array.isArray(body?.message)
+              ? body.message.join(', ')
+              : body?.message) ||
+              t('review_approve_day_failed', 'Could not approve the day'),
+            'warning'
+          );
+          return;
+        }
+        const result: ApproveDayResult = await response.json();
+        if (dryRun) {
+          setApproved(null);
+          setPreview(result);
+          return;
+        }
+        setPreview(null);
+        setApproved(result);
+      } catch (err) {
+        toaster.show(
+          t('review_approve_day_failed', 'Could not approve the day'),
+          'warning'
+        );
+      } finally {
+        setApproving(false);
+        if (!dryRun) {
+          mutate();
+        }
+      }
+    },
+    [approving, saving, date, fetch, toaster, mutate, t]
+  );
 
   const dayLabel = useMemo(
     () =>
@@ -184,7 +245,7 @@ export const ReviewBoard: FC = () => {
         <div className="flex items-center gap-[8px]">
           <button
             type="button"
-            onClick={() => setDate(shiftDate(date, -1))}
+            onClick={() => changeDate(shiftDate(date, -1))}
             className="h-[36px] px-[12px] rounded-[8px] border border-newTableBorder hover:bg-newBgColor"
             aria-label={t('review_previous_day', 'Previous day')}
           >
@@ -195,7 +256,7 @@ export const ReviewBoard: FC = () => {
           </div>
           <button
             type="button"
-            onClick={() => setDate(shiftDate(date, 1))}
+            onClick={() => changeDate(shiftDate(date, 1))}
             className="h-[36px] px-[12px] rounded-[8px] border border-newTableBorder hover:bg-newBgColor"
             aria-label={t('review_next_day', 'Next day')}
           >
@@ -203,16 +264,45 @@ export const ReviewBoard: FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => setDate(todayInReviewTimezone())}
+            onClick={() => changeDate(todayInReviewTimezone())}
             className="h-[36px] px-[12px] rounded-[8px] border border-newTableBorder hover:bg-newBgColor text-[14px]"
           >
             {t('review_today', 'Today')}
+          </button>
+          <button
+            type="button"
+            disabled={
+              !data?.posts?.length || !!preview || approving || !!saving
+            }
+            onClick={() => approveDay(true)}
+            className="h-[36px] px-[14px] rounded-[8px] bg-btnPrimary text-white text-[14px] font-[600] disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            {t('review_approve_day', 'Approve day')}
           </button>
         </div>
         <div className="w-full text-[13px] text-textItemBlur">
           {t('review_times_in_et', 'Times are Eastern Time (America/Toronto).')}
         </div>
       </div>
+
+      {!!preview && (
+        <ApproveDayConfirm
+          preview={preview}
+          posts={data?.posts || []}
+          integrations={integrations}
+          approving={approving}
+          onConfirm={() => approveDay(false)}
+          onCancel={() => setPreview(null)}
+        />
+      )}
+      {!!approved && (
+        <ApproveDayReport
+          result={approved}
+          posts={data?.posts || []}
+          integrations={integrations}
+          onClose={() => setApproved(null)}
+        />
+      )}
 
       {isLoading ? (
         <div className="flex flex-1 items-center justify-center">
