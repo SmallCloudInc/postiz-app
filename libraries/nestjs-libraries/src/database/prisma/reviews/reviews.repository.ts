@@ -15,7 +15,9 @@ const reviewSelect = {
   rewriteNote: true,
   plannedSlot: true,
   latestStats: true,
+  statsHistory: true,
   statsUpdatedAt: true,
+  takingOff: true,
   updatedAt: true,
   post: {
     select: {
@@ -112,6 +114,43 @@ export class ReviewsRepository {
       select: {
         postId: true,
         statsHistory: true,
+        takingOff: true,
+        post: {
+          select: {
+            publishDate: true,
+          },
+        },
+      },
+    });
+  }
+
+  // the cards planned in a period that have ingested stats, for the winners
+  // list and the taking-off baseline
+  getReviewsWithStats(orgId: string, from: Date, to: Date) {
+    return this._postReview.model.postReview.findMany({
+      where: {
+        organizationId: orgId,
+        plannedSlot: { gte: from, lt: to },
+        latestStats: { not: null },
+        post: { deletedAt: null },
+      },
+      orderBy: { plannedSlot: 'asc' },
+      select: {
+        postId: true,
+        plannedSlot: true,
+        variants: true,
+        selectedVariant: true,
+        approvedText: true,
+        latestStats: true,
+        statsUpdatedAt: true,
+        takingOff: true,
+        post: {
+          select: {
+            integrationId: true,
+            publishDate: true,
+            releaseURL: true,
+          },
+        },
       },
     });
   }
@@ -121,11 +160,12 @@ export class ReviewsRepository {
     postId: string,
     latestStats: string,
     statsHistory: string,
-    statsUpdatedAt: Date
+    statsUpdatedAt: Date,
+    takingOff: boolean
   ) {
     return this._postReview.model.postReview.update({
       where: { postId, organizationId: orgId },
-      data: { latestStats, statsHistory, statsUpdatedAt },
+      data: { latestStats, statsHistory, statsUpdatedAt, takingOff },
       select: { postId: true },
     });
   }

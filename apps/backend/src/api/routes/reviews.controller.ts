@@ -4,6 +4,7 @@ import { Organization } from '@prisma/client';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
 import { ReviewsService } from '@gitroom/nestjs-libraries/database/prisma/reviews/reviews.service';
 import { GetReviewDto } from '@gitroom/nestjs-libraries/dtos/reviews/get.review.dto';
+import { GetReviewWinnersDto } from '@gitroom/nestjs-libraries/dtos/reviews/get.review.winners.dto';
 import { SelectVariantDto } from '@gitroom/nestjs-libraries/dtos/reviews/select.variant.dto';
 import { ApproveDayDto } from '@gitroom/nestjs-libraries/dtos/reviews/approve.day.dto';
 import { MoveReviewSlotDto } from '@gitroom/nestjs-libraries/dtos/reviews/move.review.slot.dto';
@@ -21,6 +22,15 @@ export class ReviewsController {
     @Query() query: GetReviewDto
   ) {
     return this._reviewsService.getReview(org.id, query);
+  }
+
+  // the period's posts ranked by their ingested public stats
+  @Get('/winners')
+  getWinners(
+    @GetOrgFromRequest() org: Organization,
+    @Query() query: GetReviewWinnersDto
+  ) {
+    return this._reviewsService.getWinners(org.id, query);
   }
 
   @Put('/:postId/variant')
