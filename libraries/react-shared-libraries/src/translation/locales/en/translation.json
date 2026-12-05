@@ -972,5 +972,8 @@
   "review_cancel": "Cancel",
   "review_edit_failed": "Could not save the text",
   "review_edit_busy": "Another card is saving, try again",
-  "review_original_text": "Original draft"
+  "review_original_text": "Original draft",
+  "review_drag_to_move": "Drag to another time",
+  "review_move_failed": "Could not move the post",
+  "review_drop_here": "Drop here"
 }

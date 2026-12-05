@@ -17,6 +17,7 @@ import { IngestStatsDto } from '@gitroom/nestjs-libraries/dtos/reviews/ingest.st
 import { CreatePostDto } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
 import { SelectVariantDto } from '@gitroom/nestjs-libraries/dtos/reviews/select.variant.dto';
 import { EditReviewTextDto } from '@gitroom/nestjs-libraries/dtos/reviews/edit.review.text.dto';
+import { MoveReviewSlotDto } from '@gitroom/nestjs-libraries/dtos/reviews/move.review.slot.dto';
 import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 import { findLinks } from '@gitroom/helpers/utils/strip.links';
 
@@ -286,6 +287,58 @@ export class ReviewsService {
     return { postId, status: 'edited', approvedText: content };
   }
 
+  // Moves the card to another slot on the same day: the draft post's date
+  // goes through PostsService.changeDate, the same path as a drag on the
+  // calendar, with action 'update' so nothing is queued or published, and the
+  // review's planned slot follows it. The review status doesn't change.
+  async moveSlot(orgId: string, postId: string, body: MoveReviewSlotDto) {
+    const tz = this.timezone(body.timezone);
+    const plannedSlot = this.toUtc(body.slot, tz);
+
+    const review = await this._reviewsRepository.getReviewForSlot(
+      orgId,
+      postId
+    );
+    if (!review) {
+      throw new NotFoundException(`Post ${postId} has no review`);
+    }
+
+    if (
+      review.post.state !== 'DRAFT' ||
+      review.post.parentPostId ||
+      review.post.childrenPost.length
+    ) {
+      throw new BadRequestException(
+        `Post ${postId} is not a single draft, move it on the calendar`
+      );
+    }
+
+    if (dayjs(plannedSlot).isBefore(dayjs())) {
+      throw new BadRequestException(`The slot ${body.slot} has passed`);
+    }
+    const day = (date: Date) => dayjs(date).tz(tz).format('YYYY-MM-DD');
+    if (day(plannedSlot) !== day(review.plannedSlot)) {
+      throw new BadRequestException(
+        `Post ${postId} can only move to another slot on ${day(
+          review.plannedSlot
+        )}`
+      );
+    }
+
+    await this._postsService.changeDate(
+      orgId,
+      postId,
+      plannedSlot.toISOString(),
+      'update'
+    );
+
+    return this._reviewsRepository.updatePlannedSlot(
+      orgId,
+      postId,
+      plannedSlot
+    );
+  }
+
   // Public metrics are pushed in by the caller; nothing here calls a
   // provider's API.
   async ingestStats(orgId: string, body: IngestStatsDto) {
@@ -342,6 +395,10 @@ export class ReviewsService {
 
   // a slot with an offset (or Z) is taken as is, one without is read in tz
   private toUtc(slot: string, tz: string) {
+    // the timezone plugin throws on a slot it can't read
+    if (!dayjs(slot).isValid()) {
+      throw new BadRequestException(`Invalid slot ${slot}`);
+    }
     const parsed = /([zZ]|[+-]\d{2}:?\d{2})$/.test(slot)
       ? dayjs.utc(slot)
       : dayjs.tz(slot, tz);

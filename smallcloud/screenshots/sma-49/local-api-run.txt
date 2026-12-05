@@ -1,0 +1,39 @@
+# SMA-49 local run of the move route (throwaway Postgres/Redis/Temporal on forge, 2026-12-05)
+
+## 1 plan-day (API key): three X posts on 2026-12-08 ET (9:30, 13:00, 17:00)
+cmxalbtfh0000fwe7iza19p1v|DRAFT|2026-12-08 14:30:00|2026-12-08 14:30:00|planned
+cmxalbtfs0001fwe7ezpm6nod|DRAFT|2026-12-08 18:00:00|2026-12-08 18:00:00|planned
+cmxalbtfy0002fwe702es4uv0|DRAFT|2026-12-08 22:00:00|2026-12-08 22:00:00|planned
+## 2 move P1 from 9:30 to 15:30 ET (UTC slot, as the board sends it)
+{"postId":"cmxalbtfh0000fwe7iza19p1v","status":"planned","plannedSlot":"2026-12-08T20:30:00.000Z"} HTTP 200
+## 3 P1: still DRAFT and planned, publishDate and plannedSlot both 20:30 UTC
+cmxalbtfh0000fwe7iza19p1v|DRAFT|2026-12-08 20:30:00|2026-12-08 20:30:00|planned
+## 4 a slot without an offset is read in the timezone: P2 13:00 -> 11:15 ET
+{"postId":"cmxalbtfs0001fwe7ezpm6nod","status":"planned","plannedSlot":"2026-12-08T16:15:00.000Z"} HTTP 200
+cmxalbtfs0001fwe7ezpm6nod|DRAFT|2026-12-08 16:15:00|2026-12-08 16:15:00|planned
+## 5 another day is refused (v1 is same day only)
+{"message":"Post cmxalbtfy0002fwe702es4uv0 can only move to another slot on 2026-12-08","error":"Bad Request","statusCode":400} HTTP 400
+## 6 a slot that has passed is refused
+{"message":"The slot 2020-01-01T15:00:00.000Z has passed","error":"Bad Request","statusCode":400} HTTP 400
+## 7 a bad slot is refused
+{"message":"Invalid slot not a date","error":"Bad Request","statusCode":400} HTTP 400
+{"message":["slot should not be null or undefined","slot must be a string"],"error":"Bad Request","statusCode":400} HTTP 400
+## 8 unknown post
+{"message":"Post nope has no review","error":"Not Found","statusCode":404} HTTP 404
+## 9 queued post is refused (state set to QUEUE in the DB for this check), nothing changes
+{"message":"Post cmxalbtfy0002fwe702es4uv0 is not a single draft, move it on the calendar","error":"Bad Request","statusCode":400} HTTP 400
+cmxalbtfy0002fwe702es4uv0|QUEUE|2026-12-08 22:00:00|2026-12-08 22:00:00|planned
+## 10 a post with a thread reply is refused
+{"message":"Post cmxalbtfy0002fwe702es4uv0 is not a single draft, move it on the calendar","error":"Bad Request","statusCode":400} HTTP 400
+## 11 an edited review moves and stays edited (status set in the DB for this check)
+{"postId":"cmxalbtfy0002fwe702es4uv0","status":"edited","plannedSlot":"2026-12-08T23:45:00.000Z"} HTTP 200
+cmxalbtfy0002fwe702es4uv0|DRAFT|2026-12-08 23:45:00|2026-12-08 23:45:00|edited
+## 12 no session / API key only: 401, and no public move route
+ HTTP 401
+{"message":"Cannot PUT /public/v1/reviews/cmxalbtfy0002fwe702es4uv0/slot","error":"Not Found","statusCode":404} HTTP 404
+## 13 get-review (API key) returns the moved slots, in order
+{"postId":"cmxalbtfs0001fwe7ezpm6nod","status":"planned","state":"DRAFT","plannedSlot":"2026-12-08T16:15:00.000Z","publishDate":"2026-12-08T16:15:00.000Z"}
+{"postId":"cmxalbtfh0000fwe7iza19p1v","status":"planned","state":"DRAFT","plannedSlot":"2026-12-08T20:30:00.000Z","publishDate":"2026-12-08T20:30:00.000Z"}
+{"postId":"cmxalbtfy0002fwe702es4uv0","status":"planned","state":"DRAFT","plannedSlot":"2026-12-08T23:45:00.000Z","publishDate":"2026-12-08T23:45:00.000Z"}
+## 14 nothing was queued or published
+DRAFT|3
