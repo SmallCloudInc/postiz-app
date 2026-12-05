@@ -23,6 +23,11 @@ export function hasLinks(text?: string | null): boolean {
   return !!(text || '').match(urlRegex());
 }
 
+// the links hasLinks finds, in the order they appear
+export function findLinks(text?: string | null): string[] {
+  return (text || '').match(urlRegex()) || [];
+}
+
 export function stripLinks(text?: string | null): string {
   return (text || '')
     .replace(urlRegex(), '')

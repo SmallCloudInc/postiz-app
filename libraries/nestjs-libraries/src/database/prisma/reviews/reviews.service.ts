@@ -16,6 +16,9 @@ import {
 import { IngestStatsDto } from '@gitroom/nestjs-libraries/dtos/reviews/ingest.stats.dto';
 import { CreatePostDto } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
 import { SelectVariantDto } from '@gitroom/nestjs-libraries/dtos/reviews/select.variant.dto';
+import { EditReviewTextDto } from '@gitroom/nestjs-libraries/dtos/reviews/edit.review.text.dto';
+import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
+import { findLinks } from '@gitroom/helpers/utils/strip.links';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -25,6 +28,8 @@ const STATS_HISTORY_LIMIT = 48;
 // a post approved, edited or scheduled on the board is not overwritten by a
 // new plan; only these can be planned again
 const REPLANNABLE_STATUSES: ReviewStatus[] = ['planned', 'flagged', 'revising'];
+// the text can still be edited (again) until the post is approved or scheduled
+const EDITABLE_STATUSES: ReviewStatus[] = [...REPLANNABLE_STATUSES, 'edited'];
 
 type StatsEntry = { capturedAt: string; metrics: Record<string, number> };
 
@@ -32,7 +37,8 @@ type StatsEntry = { capturedAt: string; metrics: Record<string, number> };
 export class ReviewsService {
   constructor(
     private _reviewsRepository: ReviewsRepository,
-    private _postsService: PostsService
+    private _postsService: PostsService,
+    private _integrationManager: IntegrationManager
   ) {}
 
   // Plans a day of posts in one request: each one is saved as a draft post
@@ -224,6 +230,60 @@ export class ReviewsService {
     );
 
     return { postId, selectedVariant: body.variant };
+  }
+
+  // Edits the card's text on the board: the draft post gets the new text and
+  // keeps its id, and the review keeps it as the approved text next to the
+  // untouched original text. A channel that strips links (X with
+  // STRIP_LINKS_FROM_X_POSTS) refuses a text with a link instead of saving it.
+  async editText(orgId: string, postId: string, body: EditReviewTextDto) {
+    const content = body.content.trim();
+    if (!content) {
+      throw new BadRequestException('The text is empty');
+    }
+
+    const review = await this._reviewsRepository.getReviewForEdit(
+      orgId,
+      postId
+    );
+    if (!review) {
+      throw new NotFoundException(`Post ${postId} has no review`);
+    }
+
+    const status = review.status as ReviewStatus;
+    if (!EDITABLE_STATUSES.includes(status)) {
+      throw new BadRequestException(
+        `Post ${postId} is ${status} on the review board, its text can't change`
+      );
+    }
+    if (
+      review.post.state !== 'DRAFT' ||
+      review.post.parentPostId ||
+      review.post.childrenPost.length
+    ) {
+      throw new BadRequestException(
+        `Post ${postId} is not a single draft, edit it in the post editor`
+      );
+    }
+
+    const provider = this._integrationManager.getSocialIntegration(
+      review.post.integration.providerIdentifier
+    );
+    const [link] = provider?.stripLinks?.() ? findLinks(content) : [];
+    if (link) {
+      throw new BadRequestException(
+        `Remove the link ${link}, ${provider.name} posts can't carry links`
+      );
+    }
+
+    await this._reviewsRepository.editText(
+      orgId,
+      postId,
+      content,
+      EDITABLE_STATUSES
+    );
+
+    return { postId, status: 'edited', approvedText: content };
   }
 
   // Public metrics are pushed in by the caller; nothing here calls a

@@ -189,4 +189,67 @@ export class ReviewsRepository {
       }
     });
   }
+
+  // what editing the text needs to check first
+  getReviewForEdit(orgId: string, postId: string) {
+    return this._postReview.model.postReview.findFirst({
+      where: {
+        organizationId: orgId,
+        postId,
+        post: { deletedAt: null },
+      },
+      select: {
+        status: true,
+        post: {
+          select: {
+            state: true,
+            parentPostId: true,
+            integration: {
+              select: {
+                providerIdentifier: true,
+              },
+            },
+            childrenPost: {
+              where: { deletedAt: null },
+              select: { id: true },
+              take: 1,
+            },
+          },
+        },
+      },
+    });
+  }
+
+  // Writes the edited text as the approved text and to the draft post, in one
+  // transaction. The original text is not touched, so the edit can still be
+  // compared with it. Both writes are conditional on the checks the service
+  // made, as in selectVariant.
+  editText(orgId: string, postId: string, content: string, statuses: string[]) {
+    return this._transaction.model.$transaction(async (tx) => {
+      const review = await tx.postReview.updateMany({
+        where: {
+          organizationId: orgId,
+          postId,
+          status: { in: statuses },
+        },
+        data: { approvedText: content, status: 'edited' },
+      });
+      const post = await tx.post.updateMany({
+        where: {
+          organizationId: orgId,
+          id: postId,
+          state: 'DRAFT',
+          deletedAt: null,
+          parentPostId: null,
+          childrenPost: { none: { deletedAt: null } },
+        },
+        data: { content },
+      });
+      if (!review.count || !post.count) {
+        throw new BadRequestException(
+          `Post ${postId} changed while saving the edit, reload the board`
+        );
+      }
+    });
+  }
 }
