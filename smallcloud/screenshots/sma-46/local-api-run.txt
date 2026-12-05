@@ -1,0 +1,40 @@
+# SMA-46 local run of the session review routes (throwaway Postgres/Redis/Temporal on forge, 2026-12-05)
+
+## 1 GET /reviews with no session
+ HTTP 401
+## 2 GET /reviews with the API key instead of a session (the board doesn't take it)
+ HTTP 401
+## 3 GET /reviews for 2026-12-08 ET (session)
+{"date":"2026-12-08","timezone":"America/Toronto","posts":[{"postId":"cmxak6hg00000fwjvtcxkkxvj","slot":"2026-12-08T14:30:00.000Z","sel":"A","variants":["A","B","C"],"status":"planned","state":"DRAFT"},{"postId":"cmxak6hga0001fwjvt0niph6e","slot":"2026-12-08T17:15:00.000Z","sel":"B","variants":["A","B","C"],"status":"planned","state":"DRAFT"},{"postId":"cmxak6hge0002fwjv050mlvaf","slot":"2026-12-08T22:00:00.000Z","sel":"A","variants":["A"],"status":"planned","state":"DRAFT"}]}
+## 4 post 1 before the flip
+cmxak6hg00000fwjvtcxkkxvj|Most teams don't have a scheduling probl|2026-12-08 14:30:00
+A|planned
+## 5 PUT /reviews/P1/variant C
+{"postId":"cmxak6hg00000fwjvtcxkkxvj","selectedVariant":"C"} HTTP 200
+## 6 post 1 after the flip (same id, new text, same date)
+cmxak6hg00000fwjvtcxkkxvj|Six posts a day, three hooks each, revie|2026-12-08 14:30:00
+C|planned
+3
+## 7 variant B on post 3, which only has A
+{"message":"Variant B is empty","error":"Bad Request","statusCode":400} HTTP 400
+## 8 invalid variant D
+{"message":["variant must be one of the following values: A, B, C"],"error":"Bad Request","statusCode":400} HTTP 400
+## 9 unknown post
+{"message":"Post nope has no review","error":"Not Found","statusCode":404} HTTP 404
+## 10 approved review is locked (status set to approved in the DB for this check)
+{"message":"Post cmxak6hg00000fwjvtcxkkxvj is approved on the review board, its variant can't change","error":"Bad Request","statusCode":400} HTTP 400
+## 11 queued post is locked (state set to QUEUE in the DB for this check)
+{"message":"Post cmxak6hg00000fwjvtcxkkxvj is not a single draft, its variant can't change","error":"Bad Request","statusCode":400} HTTP 400
+## 12 post 1 unchanged by 10 and 11
+Six posts a day, three hooks each, revie
+C
+## 13 the public API key can't reach the variant write
+{"message":"Cannot PUT /public/v1/reviews/cmxak6hg00000fwjvtcxkkxvj/variant","error":"Not Found","statusCode":404} HTTP 404
+
+## after review fixes: a flip also sets originalText to the variant's text
+## 14 PUT /reviews/P1/variant B
+{"postId":"cmxak6hg00000fwjvtcxkkxvj","selectedVariant":"B"} HTTP 200
+## 15 post and review after it
+cmxak6hg00000fwjvtcxkkxvj|We cut our daily post review from 40 minutes |B|We cut our daily post review from 40 minutes 
+## 16 queued post is still locked
+{"message":"Post cmxak6hg00000fwjvtcxkkxvj is not a single draft, its variant can't change","error":"Bad Request","statusCode":400} HTTP 400
