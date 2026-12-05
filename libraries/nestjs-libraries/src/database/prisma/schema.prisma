@@ -46,6 +46,7 @@ model Organization {
   webhooks            Webhooks[]
   oauthApp            OAuthApp[]
   oauthAuthorizations OAuthAuthorization[]
+  postReviews         PostReview[]
 
   @@index([apiKey])
   @@index([streakSince])
@@ -495,6 +496,7 @@ model Post {
   submittedForOrder          Orders?                   @relation(fields: [submittedForOrderId], references: [id])
   submittedForOrganization   Organization?             @relation("submittedForOrg", fields: [submittedForOrganizationId], references: [id])
   tags                       TagsPosts[]
+  review                     PostReview?
 
   @@index([group])
   @@index([batchId])
@@ -514,6 +516,38 @@ model Post {
   @@index([updatedAt])
   @@index([releaseURL])
   @@index([integrationId])
+}
+
+// Review board state for one post (SmallCloud). Plain strings rather than
+// enums so upstream schema merges stay clean. JSON is stored as text.
+model PostReview {
+  id              String       @id @default(uuid())
+  postId          String       @unique
+  organizationId  String
+  // {"A": "...", "B": "...", "C": "..."}
+  variants        String
+  selectedVariant String       @default("A")
+  originalText    String
+  approvedText    String?
+  // planned | approved | edited | flagged | scheduled | revising
+  status          String       @default("planned")
+  // JSON array of strings
+  flags           String?
+  rewriteNote     String?
+  // UTC
+  plannedSlot     DateTime
+  // JSON object of public metrics, pushed in by ingest-stats
+  latestStats     String?
+  // JSON array of { capturedAt, metrics }, newest last, capped
+  statsHistory    String?
+  statsUpdatedAt  DateTime?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  post            Post         @relation(fields: [postId], references: [id], onDelete: Cascade)
+  organization    Organization @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId, plannedSlot])
+  @@index([status])
 }
 
 model Notifications {

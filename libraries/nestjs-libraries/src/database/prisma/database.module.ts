@@ -54,6 +54,8 @@ import { ErrorsRepository } from '@gitroom/nestjs-libraries/database/prisma/erro
 import { ErrorsService } from '@gitroom/nestjs-libraries/database/prisma/errors/errors.service';
 import { AdminStatsRepository } from '@gitroom/nestjs-libraries/database/prisma/admin-stats/admin-stats.repository';
 import { AdminStatsService } from '@gitroom/nestjs-libraries/database/prisma/admin-stats/admin-stats.service';
+import { ReviewsRepository } from '@gitroom/nestjs-libraries/database/prisma/reviews/reviews.repository';
+import { ReviewsService } from '@gitroom/nestjs-libraries/database/prisma/reviews/reviews.service';
 
 @Global()
 @Module({
@@ -117,6 +119,8 @@ import { AdminStatsService } from '@gitroom/nestjs-libraries/database/prisma/adm
     ErrorsService,
     AdminStatsRepository,
     AdminStatsService,
+    ReviewsRepository,
+    ReviewsService,
   ],
   get exports() {
     return this.providers;

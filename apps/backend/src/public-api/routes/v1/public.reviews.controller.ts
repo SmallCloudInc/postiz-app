@@ -1,0 +1,47 @@
+import { Body, Controller, Get, Post, Query } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
+import { Organization } from '@prisma/client';
+import * as Sentry from '@sentry/nestjs';
+import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
+import { CheckPolicies } from '@gitroom/backend/services/auth/permissions/permissions.ability';
+import {
+  AuthorizationActions,
+  Sections,
+} from '@gitroom/backend/services/auth/permissions/permission.exception.class';
+import { ReviewsService } from '@gitroom/nestjs-libraries/database/prisma/reviews/reviews.service';
+import { PlanDayDto } from '@gitroom/nestjs-libraries/dtos/reviews/plan.day.dto';
+import { GetReviewDto } from '@gitroom/nestjs-libraries/dtos/reviews/get.review.dto';
+import { IngestStatsDto } from '@gitroom/nestjs-libraries/dtos/reviews/ingest.stats.dto';
+
+// Review board routes for the API key: plan, read and ingest only. Approving
+// and scheduling stay on the session-authenticated routes.
+@ApiTags('Public API')
+@Controller('/public/v1/reviews')
+export class PublicReviewsController {
+  constructor(private _reviewsService: ReviewsService) {}
+
+  @Post('/plan-day')
+  @CheckPolicies([AuthorizationActions.Create, Sections.POSTS_PER_MONTH])
+  planDay(@GetOrgFromRequest() org: Organization, @Body() body: PlanDayDto) {
+    Sentry.metrics.count('public_api-request', 1);
+    return this._reviewsService.planDay(org.id, body);
+  }
+
+  @Get()
+  getReview(
+    @GetOrgFromRequest() org: Organization,
+    @Query() query: GetReviewDto
+  ) {
+    Sentry.metrics.count('public_api-request', 1);
+    return this._reviewsService.getReview(org.id, query);
+  }
+
+  @Post('/ingest-stats')
+  ingestStats(
+    @GetOrgFromRequest() org: Organization,
+    @Body() body: IngestStatsDto
+  ) {
+    Sentry.metrics.count('public_api-request', 1);
+    return this._reviewsService.ingestStats(org.id, body);
+  }
+}
