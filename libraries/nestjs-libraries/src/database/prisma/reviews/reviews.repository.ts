@@ -25,6 +25,7 @@ const reviewSelect = {
       state: true,
       publishDate: true,
       releaseURL: true,
+      releaseId: true,
     },
   },
 };
@@ -194,7 +195,10 @@ export class ReviewsRepository {
         takingOff: true,
         post: {
           select: {
+            state: true,
             publishDate: true,
+            releaseURL: true,
+            releaseId: true,
           },
         },
       },
@@ -242,8 +246,10 @@ export class ReviewsRepository {
         post: {
           select: {
             integrationId: true,
+            state: true,
             publishDate: true,
             releaseURL: true,
+            releaseId: true,
           },
         },
       },

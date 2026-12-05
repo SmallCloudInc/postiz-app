@@ -29,16 +29,27 @@ export class PublicMetrics implements ValidatorConstraintInterface {
         ([key, metric]) =>
           key.length <= 64 &&
           typeof metric === 'number' &&
-          Number.isFinite(metric)
+          Number.isFinite(metric) &&
+          metric >= 0
       )
     );
   }
 
   defaultMessage() {
-    return 'metrics must be an object of 1 to 20 numbers, e.g. { "impressions": 1200, "likes": 40 }';
+    return 'metrics must be an object of 1 to 20 numbers, 0 or more, e.g. { "impressions": 1200, "likes": 40 }';
   }
 }
 
+// One snapshot of a post's metrics, read by the caller (Postiz never calls a
+// provider's API for them). Only the names in ReviewsService STATS_METRICS
+// are stored: impressions, likes, replies, reposts, quotes, bookmarks,
+// profile_clicks and verifiedImpressions; any other name, an alias such as
+// impression_count included, refuses the request with a 422.
+// verifiedImpressions is X's verified Home Timeline figure from the creator
+// dashboard, never the public impressions. Send it in the same snapshot as
+// the public metrics (or re-send them with it): the post's latestStats is
+// its newest snapshot as sent, so a snapshot with verifiedImpressions alone
+// leaves the public numbers out of latestStats.
 export class IngestStatsItemDto {
   @IsDefined()
   @IsString()

@@ -31,7 +31,38 @@ dayjs.extend(timezone);
 const DEFAULT_TIMEZONE = 'America/New_York';
 // slots are stored in UTC; a refusal shows them in Eastern time
 const DISPLAY_TIMEZONE = 'America/Toronto';
+// the newest snapshots kept per post; each window's snapshot is kept too,
+// on top of these
 const STATS_HISTORY_LIMIT = 48;
+// The metric names ingest-stats stores, and nothing else: the public ones
+// read from X, and verifiedImpressions, X's verified Home Timeline figure
+// from the creator dashboard, which only Social can push. Postiz never fills
+// it, and never copies public impressions into it.
+const STATS_METRICS = [
+  'impressions',
+  'likes',
+  'replies',
+  'reposts',
+  'quotes',
+  'bookmarks',
+  'profile_clicks',
+  'verifiedImpressions',
+];
+// names the X API or a client may use for a metric: refused with the name to
+// send instead, never stored under a second key
+const STATS_METRIC_ALIASES: Record<string, string> = {
+  impression_count: 'impressions',
+  like_count: 'likes',
+  reply_count: 'replies',
+  retweet_count: 'reposts',
+  retweets: 'reposts',
+  repost_count: 'reposts',
+  quote_count: 'quotes',
+  bookmark_count: 'bookmarks',
+  user_profile_clicks: 'profile_clicks',
+  profileClicks: 'profile_clicks',
+  verified_impressions: 'verifiedImpressions',
+};
 const HOUR = 3600000;
 // The windows a card shows next to its latest stats: the first snapshot
 // captured at least this long after the post was published, and less than
@@ -454,15 +485,16 @@ export class ReviewsService {
         ...review,
         variants: this.parse(review.variants, {}),
         flags: this.parse(review.flags, []),
-        latestStats: this.parse(review.latestStats, null),
-        statsWindows: this.statsWindows(
+        ...this.stats(
+          this.parse(review.latestStats, null),
+          review.statsUpdatedAt,
           this.parse<StatsEntry[]>(statsHistory, []),
           post.publishDate
         ),
         integrationId: post.integrationId,
         state: post.state,
         publishDate: post.publishDate,
-        releaseURL: post.releaseURL,
+        ...this.release(post),
       })),
     };
   }
@@ -511,7 +543,7 @@ export class ReviewsService {
             '',
           integrationId: post.integrationId,
           publishDate: post.publishDate,
-          releaseURL: post.releaseURL,
+          ...this.release(post),
         };
       })
       .filter((post) => post.latestStats)
@@ -940,8 +972,30 @@ export class ReviewsService {
   }
 
   // Public metrics are pushed in by the caller; nothing here calls a
-  // provider's API.
+  // provider's API. Each snapshot joins the post's history (in UTC; a second
+  // snapshot with the same capturedAt replaces the first), and the newest one
+  // becomes its latest stats. The whole request is checked first: a metric
+  // name outside STATS_METRICS is refused with a 422 listing every problem,
+  // and nothing is stored.
   async ingestStats(orgId: string, body: IngestStatsDto) {
+    const errors = body.stats.flatMap((item, index) =>
+      this.refuseMetrics(item.metrics).map((message) => ({
+        index,
+        postId: item.postId,
+        message,
+      }))
+    );
+    if (errors.length) {
+      throw new UnprocessableEntityException({
+        statusCode: 422,
+        error: 'Unprocessable Entity',
+        message: errors.map(
+          ({ index, message }) => `stats[${index}]: ${message}`
+        ),
+        errors,
+      });
+    }
+
     const postIds = [...new Set(body.stats.map((s) => s.postId))];
     const reviews = await this._reviewsRepository.getReviewsStats(
       orgId,
@@ -961,7 +1015,7 @@ export class ReviewsService {
         )
       : [];
 
-    const updated: string[] = [];
+    const posts: Array<{ postId: string } & Record<string, unknown>> = [];
     for (const review of reviews) {
       const entries: StatsEntry[] = body.stats
         .filter((s) => s.postId === review.postId)
@@ -972,13 +1026,19 @@ export class ReviewsService {
           metrics: s.metrics,
         }));
 
-      const history = [
-        ...this.parse<StatsEntry[]>(review.statsHistory, []),
-        ...entries,
-      ]
-        .sort((a, b) => a.capturedAt.localeCompare(b.capturedAt))
-        .slice(-STATS_HISTORY_LIMIT);
+      const history = this.keepHistory(
+        [...this.parse<StatsEntry[]>(review.statsHistory, []), ...entries],
+        review.post.publishDate
+      );
       const latest = history[history.length - 1];
+      const takingOff =
+        review.takingOff ||
+        this.isTakingOff(
+          review.postId,
+          review.post.publishDate,
+          latest,
+          baseline
+        );
 
       await this._reviewsRepository.updateStats(
         orgId,
@@ -986,20 +1046,113 @@ export class ReviewsService {
         JSON.stringify(latest.metrics),
         JSON.stringify(history),
         new Date(latest.capturedAt),
-        review.takingOff ||
-          this.isTakingOff(
-            review.postId,
-            review.post.publishDate,
-            latest,
-            baseline
-          )
+        takingOff
       );
-      updated.push(review.postId);
+      posts.push({
+        postId: review.postId,
+        state: review.post.state,
+        publishDate: review.post.publishDate,
+        ...this.release(review.post),
+        takingOff,
+        ...this.stats(
+          latest.metrics,
+          new Date(latest.capturedAt),
+          history,
+          review.post.publishDate
+        ),
+      });
     }
 
+    const updated = posts.map((p) => p.postId);
     return {
       updated,
       notFound: postIds.filter((id) => !updated.includes(id)),
+      posts,
+    };
+  }
+
+  // why a snapshot's metric names can't be stored, nothing when they can
+  private refuseMetrics(metrics: Record<string, number>) {
+    const problems: string[] = [];
+    for (const name of Object.keys(metrics || {})) {
+      const canonical = STATS_METRIC_ALIASES[name];
+      if (canonical) {
+        problems.push(`${name} is not a metric name, send it as ${canonical}`);
+      } else if (!STATS_METRICS.includes(name)) {
+        problems.push(
+          `${name} is not a metric name, use one of ${STATS_METRICS.join(', ')}`
+        );
+      }
+    }
+    return problems;
+  }
+
+  // A post's history, oldest first: one snapshot per capturedAt (the one sent
+  // last wins), the newest STATS_HISTORY_LIMIT of them, and each window's
+  // snapshot, so the 1h and 24h windows outlast frequent ingests.
+  private keepHistory(all: StatsEntry[], publishDate: Date) {
+    const byTime = new Map(all.map((entry) => [entry.capturedAt, entry]));
+    const sorted = [...byTime.values()].sort((a, b) =>
+      a.capturedAt.localeCompare(b.capturedAt)
+    );
+    const windows = new Set(
+      Object.values(this.statsWindows(sorted, publishDate))
+        .filter((entry): entry is StatsEntry => !!entry)
+        .map((entry) => entry.capturedAt)
+    );
+    const newest = new Set(
+      sorted.slice(-STATS_HISTORY_LIMIT).map((entry) => entry.capturedAt)
+    );
+    return sorted.filter(
+      (entry) => windows.has(entry.capturedAt) || newest.has(entry.capturedAt)
+    );
+  }
+
+  // A card's stats as the review routes return them: the latest snapshot,
+  // the 1h, 24h and 7d windows and the whole history. Times are stored in
+  // UTC; each one also comes as capturedAtET, shown in DISPLAY_TIMEZONE.
+  private stats(
+    latestStats: Record<string, number> | null,
+    statsUpdatedAt: Date | null,
+    history: StatsEntry[],
+    publishDate: Date
+  ) {
+    const shown = (entry: StatsEntry | null) =>
+      entry && {
+        capturedAt: entry.capturedAt,
+        capturedAtET: this.describeSlot(new Date(entry.capturedAt)),
+        metrics: entry.metrics,
+      };
+    return {
+      latestStats,
+      statsUpdatedAt,
+      statsUpdatedAtET: statsUpdatedAt
+        ? this.describeSlot(statsUpdatedAt)
+        : null,
+      statsWindows: Object.fromEntries(
+        Object.entries(this.statsWindows(history, publishDate)).map(
+          ([window, entry]) => [window, shown(entry)]
+        )
+      ),
+      statsHistory: history.map(shown),
+    };
+  }
+
+  // Where a post was released: its URL and the provider's post id (on X,
+  // the status id), once it is published. A draft, a queued post or one that
+  // failed has neither, and neither does a release still being resolved.
+  private release(post: {
+    state: string;
+    releaseURL: string | null;
+    releaseId: string | null;
+  }) {
+    const published =
+      post.state === 'PUBLISHED' &&
+      !!post.releaseId &&
+      post.releaseId !== 'missing';
+    return {
+      releaseURL: (published && post.releaseURL) || null,
+      releaseId: published ? post.releaseId : null,
     };
   }
 
@@ -1049,7 +1202,10 @@ export class ReviewsService {
   }
 
   // the snapshot of each window after the post was published, or null
-  private statsWindows(history: StatsEntry[], publishDate: Date) {
+  private statsWindows(
+    history: StatsEntry[],
+    publishDate: Date
+  ): Record<string, StatsEntry | null> {
     const published = publishDate.getTime();
     return Object.fromEntries(
       STATS_WINDOWS.map(({ window, after }) => {
@@ -1057,12 +1213,7 @@ export class ReviewsService {
           const age = new Date(e.capturedAt).getTime() - published;
           return age >= after && age < after * 1.5;
         });
-        return [
-          window,
-          entry
-            ? { capturedAt: entry.capturedAt, metrics: entry.metrics }
-            : null,
-        ];
+        return [window, entry || null];
       })
     );
   }
