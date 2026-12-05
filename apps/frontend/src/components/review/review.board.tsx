@@ -125,6 +125,55 @@ export const ReviewBoard: FC = () => {
     [saving, fetch, toaster, mutate, t]
   );
 
+  // resolves with the error to show on the card, or nothing once saved
+  const editText = useCallback(
+    async (post: ReviewPost, content: string): Promise<string | void> => {
+      if (saving) {
+        return;
+      }
+      setSaving(post.postId);
+      try {
+        const response = await fetch(`/reviews/${post.postId}/text`, {
+          method: 'PUT',
+          body: JSON.stringify({ content }),
+        });
+
+        if (!response.ok) {
+          const body = await response.json().catch(() => ({}));
+          return (
+            (Array.isArray(body?.message)
+              ? body.message.join(', ')
+              : body?.message) ||
+            t('review_edit_failed', 'Could not save the text')
+          );
+        }
+
+        const saved = await response.json();
+        mutate(
+          (current) =>
+            current && {
+              ...current,
+              posts: current.posts.map((p) =>
+                p.postId === post.postId
+                  ? {
+                      ...p,
+                      status: saved.status,
+                      approvedText: saved.approvedText,
+                    }
+                  : p
+              ),
+            },
+          { revalidate: false }
+        );
+      } catch (err) {
+        return t('review_edit_failed', 'Could not save the text');
+      } finally {
+        setSaving(null);
+      }
+    },
+    [saving, fetch, mutate, t]
+  );
+
   return (
     <div className="bg-newBgColorInner flex flex-1 flex-col gap-[20px] p-[20px] mobile:p-[12px] overflow-auto">
       <div className="flex flex-wrap items-center gap-x-[16px] gap-y-[8px]">
@@ -188,6 +237,7 @@ export const ReviewBoard: FC = () => {
               saving={saving === post.postId}
               busy={!!saving}
               onSelectVariant={(variant) => selectVariant(post, variant)}
+              onEditText={(content) => editText(post, content)}
             />
           ))}
         </div>

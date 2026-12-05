@@ -966,5 +966,10 @@
   "review_variant_failed": "Could not change the variant",
   "review_unknown_channel": "Channel",
   "review_hook": "Hook",
-  "review_saving": "Saving…"
+  "review_saving": "Saving…",
+  "review_edit": "Edit",
+  "review_save": "Save",
+  "review_cancel": "Cancel",
+  "review_edit_failed": "Could not save the text",
+  "review_original_text": "Original draft"
 }
