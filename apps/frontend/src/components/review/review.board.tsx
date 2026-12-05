@@ -30,6 +30,7 @@ import {
   ApproveDayReport,
   ApproveDayResult,
 } from '@gitroom/frontend/components/review/review.approve.day';
+import { ReviewWinnersList } from '@gitroom/frontend/components/review/review.winners';
 
 dayjs.extend(utc);
 
@@ -519,6 +520,8 @@ export const ReviewBoard: FC = () => {
           onClose={() => setApproved(null)}
         />
       )}
+
+      <ReviewWinnersList date={date} integrations={integrations} />
 
       {isLoading ? (
         <div className="flex flex-1 items-center justify-center">

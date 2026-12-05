@@ -17,6 +17,7 @@ import {
   ReviewStatus,
 } from '@gitroom/nestjs-libraries/dtos/reviews/get.review.dto';
 import { IngestStatsDto } from '@gitroom/nestjs-libraries/dtos/reviews/ingest.stats.dto';
+import { GetReviewWinnersDto } from '@gitroom/nestjs-libraries/dtos/reviews/get.review.winners.dto';
 import { CreatePostDto } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
 import { SelectVariantDto } from '@gitroom/nestjs-libraries/dtos/reviews/select.variant.dto';
 import { ApproveDayDto } from '@gitroom/nestjs-libraries/dtos/reviews/approve.day.dto';
@@ -31,6 +32,36 @@ const DEFAULT_TIMEZONE = 'America/New_York';
 // slots are stored in UTC; a refusal shows them in Eastern time
 const DISPLAY_TIMEZONE = 'America/Toronto';
 const STATS_HISTORY_LIMIT = 48;
+const HOUR = 3600000;
+// The windows a card shows next to its latest stats: the first snapshot
+// captured at least this long after the post was published, and less than
+// half as long again (1h: 1h to 1h30, 24h: 24h to 36h, 7d: 7d to 10d12h).
+// A window with no snapshot in it is null, never zero.
+const STATS_WINDOWS = [
+  { window: '1h', after: HOUR },
+  { window: '24h', after: 24 * HOUR },
+  { window: '7d', after: 7 * 24 * HOUR },
+];
+// Taking off, decided when stats are ingested: the post's newest snapshot is
+// from its first 24 hours, it has at least 500 public impressions, and at
+// least twice the median latest public impressions of the organization's
+// other posts with stats planned in the 30 days before it (at least 3 of
+// them, or nothing is flagged). Once set, later snapshots don't clear it.
+const TAKING_OFF_WITHIN = 24 * HOUR;
+const TAKING_OFF_MIN_IMPRESSIONS = 500;
+const TAKING_OFF_RATIO = 2;
+const TAKING_OFF_BASELINE_DAYS = 30;
+const TAKING_OFF_MIN_BASELINE = 3;
+// the winners list ranks by public impressions, then by these added up
+const ENGAGEMENT_METRICS = [
+  'likes',
+  'replies',
+  'reposts',
+  'quotes',
+  'bookmarks',
+];
+const WINNERS_DEFAULT_DAYS = 7;
+const WINNERS_LIMIT = 5;
 // a post approved, edited or scheduled on the board is not overwritten by a
 // new plan; only these can be planned again
 const REPLANNABLE_STATUSES: ReviewStatus[] = ['planned', 'flagged', 'revising'];
@@ -254,16 +285,84 @@ export class ReviewsService {
     return {
       date,
       timezone: tz,
-      posts: reviews.map(({ post, ...review }) => ({
+      posts: reviews.map(({ post, statsHistory, ...review }) => ({
         ...review,
         variants: this.parse(review.variants, {}),
         flags: this.parse(review.flags, []),
         latestStats: this.parse(review.latestStats, null),
+        statsWindows: this.statsWindows(
+          this.parse<StatsEntry[]>(statsHistory, []),
+          post.publishDate
+        ),
         integrationId: post.integrationId,
         state: post.state,
         publishDate: post.publishDate,
         releaseURL: post.releaseURL,
       })),
+    };
+  }
+
+  // The winners of a period on the board: the posts planned in the `days`
+  // days ending with `date` that have ingested stats, ranked by their latest
+  // public impressions, then by their engagements. Posts without stats are
+  // left out rather than ranked as zero.
+  async getWinners(orgId: string, query: GetReviewWinnersDto) {
+    const tz = this.timezone(query.timezone);
+    const date = query.date || dayjs().tz(tz).format('YYYY-MM-DD');
+    const days = query.days || WINNERS_DEFAULT_DAYS;
+    // each end is a midnight in tz, so a clock change in between is kept
+    const day = (shift: number) =>
+      dayjs.tz(
+        dayjs.utc(date).add(shift, 'day').format('YYYY-MM-DD'),
+        'YYYY-MM-DD',
+        tz
+      );
+    const from = day(1 - days);
+    const to = day(1);
+    if (!dayjs.utc(date, 'YYYY-MM-DD').isValid() || !from.isValid()) {
+      throw new BadRequestException(`Invalid date ${date}`);
+    }
+
+    const reviews = await this._reviewsRepository.getReviewsWithStats(
+      orgId,
+      from.toDate(),
+      to.toDate()
+    );
+
+    const posts = reviews
+      .map(({ post, variants, selectedVariant, approvedText, ...review }) => {
+        const latestStats = this.parse<Record<string, number> | null>(
+          review.latestStats,
+          null
+        );
+        return {
+          ...review,
+          latestStats,
+          impressions: this.metric(latestStats, 'impressions'),
+          engagements: this.engagements(latestStats),
+          text:
+            approvedText ??
+            this.parse<Record<string, string>>(variants, {})[selectedVariant] ??
+            '',
+          integrationId: post.integrationId,
+          publishDate: post.publishDate,
+          releaseURL: post.releaseURL,
+        };
+      })
+      .filter((post) => post.latestStats)
+      .sort(
+        (a, b) =>
+          (b.impressions ?? -1) - (a.impressions ?? -1) ||
+          (b.engagements ?? -1) - (a.engagements ?? -1)
+      )
+      .slice(0, WINNERS_LIMIT);
+
+    return {
+      from: from.format('YYYY-MM-DD'),
+      to: date,
+      days,
+      timezone: tz,
+      posts,
     };
   }
 
@@ -628,6 +727,19 @@ export class ReviewsService {
       postIds
     );
 
+    // the other posts the taking-off rule compares each post with, with the
+    // stats they had before this request
+    const published = reviews.map((r) => r.post.publishDate.getTime());
+    const baseline = reviews.length
+      ? await this._reviewsRepository.getStatsBaseline(
+          orgId,
+          new Date(
+            Math.min(...published) - TAKING_OFF_BASELINE_DAYS * 24 * HOUR
+          ),
+          new Date(Math.max(...published))
+        )
+      : [];
+
     const updated: string[] = [];
     for (const review of reviews) {
       const entries: StatsEntry[] = body.stats
@@ -652,7 +764,14 @@ export class ReviewsService {
         review.postId,
         JSON.stringify(latest.metrics),
         JSON.stringify(history),
-        new Date(latest.capturedAt)
+        new Date(latest.capturedAt),
+        review.takingOff ||
+          this.isTakingOff(
+            review.postId,
+            review.post.publishDate,
+            latest,
+            baseline
+          )
       );
       updated.push(review.postId);
     }
@@ -661,6 +780,84 @@ export class ReviewsService {
       updated,
       notFound: postIds.filter((id) => !updated.includes(id)),
     };
+  }
+
+  // the taking-off rule, see TAKING_OFF_* above
+  private isTakingOff(
+    postId: string,
+    publishDate: Date,
+    latest: StatsEntry,
+    baseline: {
+      postId: string;
+      plannedSlot: Date;
+      latestStats: string | null;
+    }[]
+  ) {
+    const impressions = this.metric(latest.metrics, 'impressions');
+    const age = new Date(latest.capturedAt).getTime() - publishDate.getTime();
+    if (
+      impressions === null ||
+      impressions < TAKING_OFF_MIN_IMPRESSIONS ||
+      age < 0 ||
+      age > TAKING_OFF_WITHIN
+    ) {
+      return false;
+    }
+
+    const since = publishDate.getTime() - TAKING_OFF_BASELINE_DAYS * 24 * HOUR;
+    const others = baseline
+      .filter(
+        (r) =>
+          r.postId !== postId &&
+          r.plannedSlot.getTime() >= since &&
+          r.plannedSlot.getTime() < publishDate.getTime()
+      )
+      .map((r) => this.metric(this.parse(r.latestStats, null), 'impressions'))
+      .filter((value): value is number => value !== null)
+      .sort((a, b) => a - b);
+    if (others.length < TAKING_OFF_MIN_BASELINE) {
+      return false;
+    }
+
+    const middle = Math.floor(others.length / 2);
+    const median =
+      others.length % 2
+        ? others[middle]
+        : (others[middle - 1] + others[middle]) / 2;
+    return impressions >= TAKING_OFF_RATIO * median;
+  }
+
+  // the snapshot of each window after the post was published, or null
+  private statsWindows(history: StatsEntry[], publishDate: Date) {
+    const published = publishDate.getTime();
+    return Object.fromEntries(
+      STATS_WINDOWS.map(({ window, after }) => {
+        const entry = history.find((e) => {
+          const age = new Date(e.capturedAt).getTime() - published;
+          return age >= after && age < after * 1.5;
+        });
+        return [
+          window,
+          entry
+            ? { capturedAt: entry.capturedAt, metrics: entry.metrics }
+            : null,
+        ];
+      })
+    );
+  }
+
+  // a metric as ingested, or null when it wasn't sent
+  private metric(metrics: Record<string, number> | null, name: string) {
+    const value = metrics?.[name];
+    return typeof value === 'number' && Number.isFinite(value) ? value : null;
+  }
+
+  // the engagement metrics that were sent, added up, or null if none was
+  private engagements(metrics: Record<string, number> | null) {
+    const values = ENGAGEMENT_METRICS.map((name) =>
+      this.metric(metrics, name)
+    ).filter((value): value is number => value !== null);
+    return values.length ? values.reduce((sum, value) => sum + value, 0) : null;
   }
 
   private timezone(tz?: string) {

@@ -5,6 +5,12 @@ import clsx from 'clsx';
 import { useDrag } from 'react-dnd';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { PlatformIcon } from '@gitroom/frontend/components/ui/platform.icon.component';
+import {
+  ReviewMetrics,
+  ReviewStats,
+  ReviewStatsWindows,
+  TakingOffBadge,
+} from '@gitroom/frontend/components/review/review.stats';
 
 // The board shows every time on Eastern Time, whatever the user's timezone;
 // the API stores them in UTC.
@@ -35,6 +41,10 @@ export interface ReviewPost {
   integrationId: string;
   state: string;
   publishDate: string;
+  latestStats: ReviewMetrics | null;
+  statsUpdatedAt: string | null;
+  statsWindows?: ReviewStatsWindows;
+  takingOff?: boolean;
 }
 
 interface ReviewIntegration {
@@ -47,6 +57,16 @@ interface ReviewIntegration {
 
 const slotTime = new Intl.DateTimeFormat('en-US', {
   timeZone: REVIEW_TIMEZONE,
+  hour: 'numeric',
+  minute: '2-digit',
+  timeZoneName: 'short',
+});
+
+// when stats were captured, on the board's clock
+export const statsTime = new Intl.DateTimeFormat('en-US', {
+  timeZone: REVIEW_TIMEZONE,
+  month: 'short',
+  day: 'numeric',
   hour: 'numeric',
   minute: '2-digit',
   timeZoneName: 'short',
@@ -109,6 +129,7 @@ export const ReviewCard: FC<{
           {slotTime.format(new Date(post.plannedSlot))}
         </div>
         <div className="flex-1" />
+        {!!post.takingOff && <TakingOffBadge />}
         <div className="inline-flex items-center rounded-full h-[22px] px-[10px] text-[12px] font-bold uppercase tracking-wide bg-newBgColor border border-newTableBorder">
           {post.status}
         </div>
@@ -168,6 +189,16 @@ export const ReviewCard: FC<{
             )}
         </div>
       </div>
+
+      {/* a draft has nothing to measure yet, unless stats came in anyway */}
+      {(post.state !== 'DRAFT' || !!post.latestStats) && (
+        <ReviewStats
+          latestStats={post.latestStats}
+          statsUpdatedAt={post.statsUpdatedAt}
+          statsWindows={post.statsWindows}
+          formatTime={(date) => statsTime.format(date)}
+        />
+      )}
 
       <div className="flex items-center gap-[8px]">
         <div className="text-[13px] text-textItemBlur">

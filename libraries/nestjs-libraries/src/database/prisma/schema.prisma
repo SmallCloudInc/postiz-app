@@ -541,6 +541,8 @@ model PostReview {
   // JSON array of { capturedAt, metrics }, newest last, capped
   statsHistory    String?
   statsUpdatedAt  DateTime?
+  // set by ingest-stats when the post is taking off (ReviewsService)
+  takingOff       Boolean      @default(false)
   createdAt       DateTime     @default(now())
   updatedAt       DateTime     @updatedAt
   post            Post         @relation(fields: [postId], references: [id], onDelete: Cascade)
