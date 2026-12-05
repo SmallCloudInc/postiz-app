@@ -172,6 +172,8 @@ export const ReviewBoard: FC = () => {
   const { data, isLoading, error, mutate } = useReviewDay(date);
   const { data: integrations } = useIntegrationList();
   const [saving, setSaving] = useState<string | null>(null);
+  // the card whose post is loading into the editor
+  const [opening, setOpening] = useState<string | null>(null);
   const [preview, setPreview] = useState<ApproveDayResult | null>(null);
   const [approving, setApproving] = useState(false);
   const [approved, setApproved] = useState<ApproveDayResult | null>(null);
@@ -380,19 +382,28 @@ export const ReviewBoard: FC = () => {
   // schedules it unless the user schedules it there.
   const openEditor = useCallback(
     (postId: string) => async () => {
-      if (saving) {
+      if (saving || opening) {
         return;
       }
-      setSaving(postId);
+      setOpening(postId);
       let data: any;
       try {
-        const post = await (await fetch(`/posts/${postId}`)).json();
-        data = post?.group
-          ? await (await fetch(`/posts/group/${post.group}`)).json()
-          : undefined;
+        // the review doesn't carry the post's group, the post does
+        const post = await fetch(`/posts/${postId}`);
+        const group = post.ok ? (await post.json())?.group : undefined;
+        const response = group ? await fetch(`/posts/group/${group}`) : post;
+        if (!response.ok && response.status !== 404) {
+          throw new Error('Could not load the post');
+        }
+        data = group && response.ok ? await response.json() : undefined;
       } catch (err) {
+        toaster.show(
+          t('review_open_failed', 'Could not open the post, try again'),
+          'warning'
+        );
+        return;
       } finally {
-        setSaving(null);
+        setOpening(null);
       }
       if (!data?.posts?.length) {
         toaster.show(t('post_not_found', 'Post not found'), 'warning');
@@ -431,7 +442,7 @@ export const ReviewBoard: FC = () => {
         title: ``,
       });
     },
-    [saving, fetch, toaster, mutate, modal, integrations, editorSaved, t]
+    [saving, opening, fetch, toaster, mutate, modal, integrations, editorSaved, t]
   );
 
   return (
@@ -539,7 +550,7 @@ export const ReviewBoard: FC = () => {
                         (p: any) => p.id === post.integrationId
                       )}
                       saving={saving === post.postId}
-                      busy={!!saving}
+                      busy={!!saving || !!opening}
                       onSelectVariant={(variant) =>
                         selectVariant(post, variant)
                       }

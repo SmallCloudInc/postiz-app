@@ -243,8 +243,10 @@ export class ReviewsService {
   // strips links (X with STRIP_LINKS_FROM_X_POSTS) has them stripped there;
   // this reads the post back. A text that differs from the card's becomes the
   // approved text next to the untouched original text, and a post the editor
-  // took out of drafts (scheduled or posted) is scheduled on the board too.
-  // Nothing here schedules or approves a post.
+  // took out of drafts (scheduled or posted) is scheduled on the board too; a
+  // scheduled card saved back as a draft can be approved again. The card's
+  // slot follows the date set in the editor, so Approve day schedules the
+  // post at that time. Nothing here schedules or approves a post.
   async recordEditorSave(orgId: string, postId: string) {
     const review = await this._reviewsRepository.getReviewForEditor(
       orgId,
@@ -271,15 +273,25 @@ export class ReviewsService {
         ? 'scheduled'
         : changed
         ? 'edited'
+        : review.status === 'scheduled'
+        ? 'approved'
         : review.status;
+    const moved =
+      review.post.publishDate.getTime() !== review.plannedSlot.getTime();
 
-    if (!changed && status === review.status) {
-      return { postId, status, approvedText: review.approvedText };
+    if (!changed && !moved && status === review.status) {
+      return {
+        postId,
+        status,
+        approvedText: review.approvedText,
+        plannedSlot: review.plannedSlot,
+      };
     }
 
     return this._reviewsRepository.recordEditorSave(orgId, postId, {
       status,
       ...(changed ? { approvedText: text } : {}),
+      ...(moved ? { plannedSlot: review.post.publishDate } : {}),
     });
   }
 

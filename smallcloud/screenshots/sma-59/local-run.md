@@ -87,3 +87,21 @@ POST /reviews/nope/editor-save (session)              404
 PUT  /reviews/<id>/text (session, the removed inline route)  404
 POST /reviews/<id>/editor-save (API key only)          401
 ```
+
+## 9. After the review fixes: the slot follows the editor, and a schedule can be undone
+
+The editor's writes were made in the DB (the date moved, the state set back to
+DRAFT), then `POST /reviews/:postId/editor-save` was called as the board does:
+
+```
+## move 9:30 card to 15:00 ET in the editor (draft save)
+{"postId":"cmxam88490000fwqzf90u1fr0","status":"planned","approvedText":null,"plannedSlot":"2026-12-07T20:00:00.000Z"}
+## scheduled LinkedIn card saved back as a draft, text unchanged
+{"postId":"cmxam884s0002fwqz1vr67vnp","status":"approved","approvedText":"A planned LinkedIn post for Monday. See you Monday.","plannedSlot":"2026-12-07T22:00:00.000Z"}
+## save again, nothing changed
+{"postId":"cmxam88490000fwqzf90u1fr0","status":"planned","approvedText":null,"plannedSlot":"2026-12-07T20:00:00.000Z"}
+## Approve day dry run now uses the new slot
+{"scheduled":[{"postId":"cmxam884o0001fwqzf0ocp1zc","publishDate":"2026-12-07T18:00:00.000Z"},{"postId":"cmxam88490000fwqzf90u1fr0","publishDate":"2026-12-07T20:00:00.000Z"},{"postId":"cmxam884s0002fwqz1vr67vnp","publishDate":"2026-12-07T22:00:00.000Z"}],"refused":[],"alreadyScheduled":[]}
+```
+
+Reopening the moved card in the editor shows 12/07/2026 03:00 PM.

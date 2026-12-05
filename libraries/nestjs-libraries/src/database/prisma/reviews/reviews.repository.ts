@@ -202,10 +202,12 @@ export class ReviewsRepository {
         status: true,
         originalText: true,
         approvedText: true,
+        plannedSlot: true,
         post: {
           select: {
             state: true,
             content: true,
+            publishDate: true,
           },
         },
       },
@@ -314,12 +316,17 @@ export class ReviewsRepository {
   recordEditorSave(
     orgId: string,
     postId: string,
-    data: { status: string; approvedText?: string }
+    data: { status: string; approvedText?: string; plannedSlot?: Date }
   ) {
     return this._postReview.model.postReview.update({
       where: { postId, organizationId: orgId },
       data,
-      select: { postId: true, status: true, approvedText: true },
+      select: {
+        postId: true,
+        status: true,
+        approvedText: true,
+        plannedSlot: true,
+      },
     });
   }
 
