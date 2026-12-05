@@ -534,6 +534,9 @@ model PostReview {
   // JSON array of strings
   flags           String?
   rewriteNote     String?
+  // JSON object { format, notes, source } sent by plan-day, see
+  // REVIEW_CARD_FORMATS; null for a card planned without them
+  card            String?
   // UTC
   plannedSlot     DateTime
   // JSON object of public metrics, pushed in by ingest-stats

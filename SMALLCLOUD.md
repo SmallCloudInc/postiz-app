@@ -66,7 +66,21 @@ The API key can plan, read and ingest stats; approving and scheduling stay on th
 - **Upsert.** A post with `postId` updates that card and keeps the id (planned, flagged and revising cards only).
 - **Replace the day.** `replaceDay: "YYYY-MM-DD"` (in `timezone`): every post in the request must be on that day. The day's `planned` draft cards that are not in the request are removed. Approved, edited, flagged, revising and scheduled cards stay, and are listed in `skipped` with their status and the reason. Sending the same request twice changes nothing the second time.
 - **Remove.** `remove: ["<postId>", ...]` removes planned draft cards (the draft is deleted, its card goes with it). A card that is not `planned`, a post that is not a single draft, an unknown id, or an id that is also in `posts` refuses the request with a 422. `posts` can be empty or left out.
-- The whole request is checked before anything is written. The response is `{ posts, removed: [{ postId, plannedSlot }], skipped: [{ postId, status, state, plannedSlot, reason }] }`, plus `replaceDay` and `timezone` when replacing a day. Nothing is approved, scheduled or published.
+- The whole request is checked before anything is written. The response is `{ boardDate, boardUrl, posts, removed: [{ postId, plannedSlot }], skipped: [{ postId, status, state, plannedSlot, reason }] }`, plus `replaceDay` and `timezone` when replacing a day. Nothing is approved, scheduled or published.
+
+### Board URL
+
+- `boardUrl` is `<FRONTEND_URL>/review?date=YYYY-MM-DD`: the `/review` board on that ET day. It needs a Postiz session (log in first); the API key doesn't open it. There is no board id: the ET date is the board.
+- `GET /public/v1/reviews` returns the `boardUrl` of the `date` it read. With the default timezone (or America/Toronto) that is the same ET day it filtered by. The board always shows ET days, so with another `timezone` it opens the ET day with the same date.
+- `plan-day` returns `boardDate` and `boardUrl` for `replaceDay` (the board on that date), or else the ET day of the earliest slot planned or removed. Each post in `posts` also has the `boardUrl` of its own ET day, for a request that plans more than one day.
+
+### Card fields
+
+- Each post in `plan-day` can have `format`, `notes` and `source`. They are stored on the card (`PostReview.card`), returned in the `plan-day` response, and echoed by `GET /public/v1/reviews` on every card, `null` when not set. Nothing in Postiz acts on them; they are for Social.
+- `format` is one of `build_log`, `how_to`, `wins_list`, `other`; any other value is refused with a 400. To add a format, add it to `REVIEW_CARD_FORMATS` in `libraries/nestjs-libraries/src/dtos/reviews/plan.day.dto.ts`. The column stores it as text, so existing cards need no migration.
+- `notes` (up to 5000 characters) and `source` (up to 2000, e.g. a commit, issue or URL) are freeform.
+- Each plan of a post replaces all three: a field left out of a re-plan is cleared.
+- `settings` is the post's provider settings, as in `POST /public/v1/posts` (for X, e.g. `who_can_reply_post`). Postiz checks the keys it knows for the channel and stores the whole object on the post, unknown keys included. `GET /public/v1/reviews` echoes it as `settings`, every key kept, except `__type`, which Postiz adds itself. Card fields go in `format`, `notes` and `source`, not in `settings`.
 
 ### Deleting a post in Postiz
 
