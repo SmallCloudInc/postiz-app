@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Put, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Put, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Organization } from '@prisma/client';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
@@ -6,6 +6,7 @@ import { ReviewsService } from '@gitroom/nestjs-libraries/database/prisma/review
 import { GetReviewDto } from '@gitroom/nestjs-libraries/dtos/reviews/get.review.dto';
 import { SelectVariantDto } from '@gitroom/nestjs-libraries/dtos/reviews/select.variant.dto';
 import { EditReviewTextDto } from '@gitroom/nestjs-libraries/dtos/reviews/edit.review.text.dto';
+import { ApproveDayDto } from '@gitroom/nestjs-libraries/dtos/reviews/approve.day.dto';
 import { MoveReviewSlotDto } from '@gitroom/nestjs-libraries/dtos/reviews/move.review.slot.dto';
 
 // Review board routes for the signed-in user (the /review page). The API key
@@ -39,6 +40,16 @@ export class ReviewsController {
     @Body() body: EditReviewTextDto
   ) {
     return this._reviewsService.editText(org.id, postId, body);
+  }
+
+  // The human go for a day: schedules its cards at their planned slots. Only
+  // here, never on the API key routes.
+  @Post('/approve-day')
+  approveDay(
+    @GetOrgFromRequest() org: Organization,
+    @Body() body: ApproveDayDto
+  ) {
+    return this._reviewsService.approveDay(org.id, body);
   }
 
   @Put('/:postId/slot')
