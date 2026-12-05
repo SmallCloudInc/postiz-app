@@ -1,6 +1,6 @@
 'use client';
 
-import { FC } from 'react';
+import { FC, useCallback, useState } from 'react';
 import clsx from 'clsx';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { PlatformIcon } from '@gitroom/frontend/components/ui/platform.icon.component';
@@ -15,12 +15,17 @@ export type ReviewVariant = (typeof REVIEW_VARIANTS)[number];
 // statuses whose variant can still change, REPLANNABLE_STATUSES in
 // ReviewsService (which checks it again)
 const VARIANT_STATUSES = ['planned', 'flagged', 'revising'];
+// statuses whose text can still be edited, EDITABLE_STATUSES in
+// ReviewsService (which checks it again)
+const EDIT_STATUSES = [...VARIANT_STATUSES, 'edited'];
 
 export interface ReviewPost {
   postId: string;
   status: string;
   variants: Partial<Record<ReviewVariant, string>>;
   selectedVariant: ReviewVariant;
+  originalText: string;
+  approvedText: string | null;
   plannedSlot: string;
   integrationId: string;
   state: string;
@@ -49,11 +54,42 @@ export const ReviewCard: FC<{
   // any card on the board is saving
   busy: boolean;
   onSelectVariant: (variant: ReviewVariant) => void;
-}> = ({ post, integration, saving, busy, onSelectVariant }) => {
+  // resolves with the error to show, or nothing once saved
+  onEditText: (content: string) => Promise<string | void>;
+}> = ({ post, integration, saving, busy, onSelectVariant, onEditText }) => {
   const t = useT();
-  const text = post.variants[post.selectedVariant] || '';
+  const text = post.approvedText ?? post.variants[post.selectedVariant] ?? '';
   const canChange =
     post.state === 'DRAFT' && VARIANT_STATUSES.includes(post.status);
+  const canEdit = post.state === 'DRAFT' && EDIT_STATUSES.includes(post.status);
+  const [draft, setDraft] = useState<string | null>(null);
+  const [editError, setEditError] = useState<string | null>(null);
+
+  const startEdit = useCallback(() => {
+    setDraft(text);
+    setEditError(null);
+  }, [text]);
+
+  const cancelEdit = useCallback(() => {
+    setDraft(null);
+    setEditError(null);
+  }, []);
+
+  const saveEdit = useCallback(async () => {
+    if (draft === null) {
+      return;
+    }
+    if (draft.trim() === text.trim()) {
+      cancelEdit();
+      return;
+    }
+    const error = await onEditText(draft);
+    if (error) {
+      setEditError(error);
+      return;
+    }
+    cancelEdit();
+  }, [draft, text, onEditText, cancelEdit]);
 
   return (
     <div className="bg-newBgColorInner border border-newTableBorder rounded-[12px] p-[20px] mobile:p-[14px] flex flex-col gap-[16px]">
@@ -95,12 +131,63 @@ export const ReviewCard: FC<{
               </span>
             )}
           </div>
-          <div
-            dir="auto"
-            className="text-[15px] leading-[22px] whitespace-pre-wrap break-words"
-          >
-            {text}
-          </div>
+          {draft === null ? (
+            <div
+              dir="auto"
+              className="text-[15px] leading-[22px] whitespace-pre-wrap break-words"
+            >
+              {text}
+            </div>
+          ) : (
+            <div className="flex flex-col gap-[8px]">
+              <textarea
+                dir="auto"
+                autoFocus
+                value={draft}
+                disabled={saving}
+                onChange={(e) => {
+                  setDraft(e.target.value);
+                  setEditError(null);
+                }}
+                className="bg-newBgColor border border-newTableBorder rounded-[8px] p-[10px] text-[15px] leading-[22px] text-textColor outline-none min-h-[120px] resize-y"
+              />
+              {!!editError && (
+                <div className="text-red-500 text-[13px]">{editError}</div>
+              )}
+              <div className="flex items-center gap-[8px]">
+                <button
+                  type="button"
+                  disabled={saving || busy || !draft.trim()}
+                  onClick={saveEdit}
+                  className="h-[32px] px-[14px] rounded-[8px] bg-btnPrimary text-white text-[14px] font-[600] disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  {t('review_save', 'Save')}
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={cancelEdit}
+                  className="h-[32px] px-[14px] rounded-[8px] border border-newTableBorder hover:bg-newBgColor text-[14px]"
+                >
+                  {t('review_cancel', 'Cancel')}
+                </button>
+              </div>
+            </div>
+          )}
+          {post.approvedText !== null &&
+            post.approvedText !== post.originalText && (
+              <details className="text-[13px] text-textItemBlur">
+                <summary className="cursor-pointer select-none">
+                  {t('review_original_text', 'Original draft')}
+                </summary>
+                <div
+                  dir="auto"
+                  className="mt-[6px] whitespace-pre-wrap break-words"
+                >
+                  {post.originalText}
+                </div>
+              </details>
+            )}
         </div>
       </div>
 
@@ -112,7 +199,8 @@ export const ReviewCard: FC<{
           {REVIEW_VARIANTS.map((variant) => {
             const selected = post.selectedVariant === variant;
             const disabled =
-              !post.variants[variant] || (!selected && (!canChange || busy));
+              !post.variants[variant] ||
+              (!selected && (!canChange || busy || draft !== null));
             return (
               <button
                 key={variant}
@@ -132,6 +220,17 @@ export const ReviewCard: FC<{
             );
           })}
         </div>
+        <div className="flex-1" />
+        {canEdit && draft === null && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={startEdit}
+            className="h-[32px] px-[14px] rounded-[8px] border border-newTableBorder hover:bg-newBgColor text-[14px] disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            {t('review_edit', 'Edit')}
+          </button>
+        )}
         {saving && (
           <div className="text-[13px] text-textItemBlur">
             {t('review_saving', 'Saving…')}
