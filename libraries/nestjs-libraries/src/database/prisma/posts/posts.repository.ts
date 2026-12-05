@@ -589,6 +589,27 @@ export class PostsRepository {
     });
   }
 
+  // what the review stats wake needs from a post: its release and its card
+  getReviewStatsPost(id: string) {
+    return this._post.model.post.findFirst({
+      where: {
+        id,
+        deletedAt: null,
+      },
+      select: {
+        id: true,
+        state: true,
+        releaseId: true,
+        releaseURL: true,
+        review: {
+          select: {
+            id: true,
+          },
+        },
+      },
+    });
+  }
+
   async changeState(id: string, state: State, err?: any, body?: any) {
     const update = await this._post.model.post.update({
       where: {

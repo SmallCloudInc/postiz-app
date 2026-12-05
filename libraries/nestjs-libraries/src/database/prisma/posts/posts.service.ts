@@ -25,6 +25,7 @@ import { CreateGeneratedPostsDto } from '@gitroom/nestjs-libraries/dtos/generato
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import utc from 'dayjs/plugin/utc';
+import timezone from 'dayjs/plugin/timezone';
 import { MediaService } from '@gitroom/nestjs-libraries/database/prisma/media/media.service';
 import { ShortLinkService } from '@gitroom/nestjs-libraries/short-linking/short.link.service';
 import { CreateTagDto } from '@gitroom/nestjs-libraries/dtos/posts/create.tag.dto';
@@ -41,9 +42,14 @@ import { readFileSync } from 'fs';
 import { localMediaFile } from '@gitroom/nestjs-libraries/upload/local.media.file';
 import { OpenaiService } from '@gitroom/nestjs-libraries/openai/openai.service';
 dayjs.extend(utc);
+dayjs.extend(timezone);
 import * as Sentry from '@sentry/nestjs';
 import { TemporalService } from 'nestjs-temporal-core';
-import { TypedSearchAttributes } from '@temporalio/common';
+import {
+  TypedSearchAttributes,
+  WorkflowExecutionAlreadyStartedError,
+} from '@temporalio/common';
+import { Webhook } from 'standardwebhooks';
 import {
   organizationId,
   postId as postIdSearchParam,
@@ -61,6 +67,14 @@ import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validatio
 import { postContentPlainText } from '@gitroom/helpers/utils/sanitize.post.content';
 import { CreatePublicCommentDto } from '@gitroom/nestjs-libraries/dtos/comments/add.comment.dto';
 import { countLength } from '@gitroom/helpers/utils/count.length';
+
+// The review stats wake (SmallCloud): reviewStatsWorkflow POSTs to Social's
+// routine at 1h, 24h and 7d after a post with a review card publishes, so
+// Social can read its public metrics and push them back with ingest-stats.
+// The URL and key are set in env by hand, never stored.
+let reviewStatsUnsetLogged = false;
+// logs that show a time to a human use Eastern time
+const REVIEW_STATS_LOG_TIMEZONE = 'America/Toronto';
 
 type PostWithConditionals = Post & {
   integration?: Integration;
@@ -89,22 +103,26 @@ export class PostsService {
     return this._postRepository.getPostState(id);
   }
 
-  updatePost(id: string, postId: string, releaseURL: string) {
-    return this._postRepository.updatePost(id, postId, releaseURL);
+  async updatePost(id: string, postId: string, releaseURL: string) {
+    const post = await this._postRepository.updatePost(id, postId, releaseURL);
+    await this.startReviewStats(id, new Date());
+    return post;
   }
 
-  updateResolvedRelease(
+  async updateResolvedRelease(
     id: string,
     orgId: string,
     releaseId: string,
     releaseURL: string
   ) {
-    return this._postRepository.updateResolvedRelease(
+    const post = await this._postRepository.updateResolvedRelease(
       id,
       orgId,
       releaseId,
       releaseURL
     );
+    await this.startReviewStats(id, new Date());
+    return post;
   }
 
   async getMissingContent(
@@ -194,12 +212,15 @@ export class PostsService {
       }
     }
 
-    return this._postRepository.updateReleaseId(
+    const updated = await this._postRepository.updateReleaseId(
       postId,
       orgId,
       releaseId,
       releaseURL
     );
+    // published when the post was marked PUBLISHED, before this id came in
+    await this.startReviewStats(postId, post?.updatedAt || new Date());
+    return updated;
   }
 
   async resolveRelease(
@@ -209,6 +230,7 @@ export class PostsService {
       releaseId: string;
       releaseURL: string;
       settings: string;
+      updatedAt?: Date;
       integration: Integration;
     }
   ) {
@@ -242,6 +264,8 @@ export class PostsService {
       resolved.postId,
       resolved.releaseURL
     );
+    // published when the post was marked PUBLISHED, before it was resolved
+    await this.startReviewStats(post.id, post.updatedAt || new Date());
     return {
       releaseId: resolved.postId,
       releaseURL: resolved.releaseURL,
@@ -999,6 +1023,153 @@ export class PostsService {
 
   getPostByForWebhookId(id: string, integrationId: string) {
     return this._postRepository.getPostByForWebhookId(id, integrationId);
+  }
+
+  private reviewStatsConfigured() {
+    if (
+      process.env.SOCIAL_STATS_WEBHOOK_URL &&
+      process.env.SOCIAL_STATS_WEBHOOK_SECRET
+    ) {
+      return true;
+    }
+    if (!reviewStatsUnsetLogged) {
+      reviewStatsUnsetLogged = true;
+      console.log(
+        'Review stats wake is off: SOCIAL_STATS_WEBHOOK_URL or SOCIAL_STATS_WEBHOOK_SECRET is not set'
+      );
+    }
+    return false;
+  }
+
+  // A published post with a review card and a release id that names the
+  // published post: not empty, not 'missing', and part of its release URL
+  // when it has one (a draft's id with a generic URL is not a release yet;
+  // an id connected by hand can come without a URL)
+  private reviewStatsReady(
+    post: Awaited<ReturnType<PostsRepository['getReviewStatsPost']>>
+  ) {
+    return (
+      !!post?.review &&
+      post.state === 'PUBLISHED' &&
+      !!post.releaseId &&
+      post.releaseId !== 'missing' &&
+      (!post.releaseURL || post.releaseURL.includes(post.releaseId))
+    );
+  }
+
+  // Starts reviewStatsWorkflow once a reviewed post is confirmed published.
+  // One run per post (review-stats_<postId>), never restarted once it ran.
+  // No search attributes: startWorkflow terminates every running workflow
+  // with the post's postId, and the timers must outlive a republish of
+  // post_<postId>. Never fails the publish.
+  private async startReviewStats(id: string, publishedAt: Date) {
+    try {
+      if (!this.reviewStatsConfigured()) {
+        return;
+      }
+      const post = await this._postRepository.getReviewStatsPost(id);
+      if (!this.reviewStatsReady(post)) {
+        return;
+      }
+
+      await this._temporalService.client
+        .getRawClient()
+        ?.workflow.start('reviewStatsWorkflow', {
+          workflowId: `review-stats_${id}`,
+          taskQueue: 'main',
+          // running or already ran: WorkflowExecutionAlreadyStartedError
+          workflowIdConflictPolicy: 'FAIL',
+          workflowIdReusePolicy: 'REJECT_DUPLICATE',
+          args: [{ postId: id, publishedAt: publishedAt.toISOString() }],
+        });
+      console.log(
+        `Review stats wake started for post ${id}, published ${dayjs(
+          publishedAt
+        )
+          .tz(REVIEW_STATS_LOG_TIMEZONE)
+          .format('ddd MMM D, YYYY h:mm A')} ET`
+      );
+    } catch (err) {
+      // already running or already ran for this post
+      if (err instanceof WorkflowExecutionAlreadyStartedError) {
+        return;
+      }
+      console.log(`Review stats wake could not start for post ${id}`, err);
+    }
+  }
+
+  // One wake for one window. Throws on a network error or a non-2xx answer
+  // so the activity retries it; the eventId stays the same on every attempt.
+  // A post that is gone, or no longer published with a card, is skipped.
+  async sendReviewStats(
+    postId: string,
+    window: string,
+    publishedAt: string,
+    attempt = 1,
+    attempts = 1
+  ) {
+    const eventId = `review-stats:${postId}:${window}`;
+    if (!this.reviewStatsConfigured()) {
+      console.log(`Review stats wake ${eventId} skipped: not configured`);
+      return;
+    }
+
+    const post = await this._postRepository.getReviewStatsPost(postId);
+    if (!this.reviewStatsReady(post)) {
+      console.log(
+        `Review stats wake ${eventId} skipped: the post is no longer published with a review card`
+      );
+      return;
+    }
+
+    const sentAt = new Date();
+    const body = JSON.stringify({
+      eventId,
+      postId,
+      reviewId: post!.review!.id,
+      window,
+      tweetId: post!.releaseId,
+      releaseUrl: post!.releaseURL,
+      publishedAt,
+      sentAt: sentAt.toISOString(),
+    });
+
+    // Standard Webhooks: a whsec_ key is base64 after the prefix, any other
+    // key is used as its own bytes
+    const secret = process.env.SOCIAL_STATS_WEBHOOK_SECRET!;
+    const signer = secret.startsWith('whsec_')
+      ? new Webhook(secret)
+      : new Webhook(Buffer.from(secret, 'utf8'), { format: 'raw' });
+
+    let status = 'network error';
+    try {
+      // not the SSRF-safe fetch: this URL is set in env by hand and may be
+      // on the tailnet
+      const response = await fetch(process.env.SOCIAL_STATS_WEBHOOK_URL!, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'webhook-id': eventId,
+          'webhook-timestamp': String(Math.floor(sentAt.getTime() / 1000)),
+          'webhook-signature': signer.sign(eventId, sentAt, body),
+        },
+        body,
+        signal: AbortSignal.timeout(30000),
+      });
+      if (response.ok) {
+        return { status: response.status };
+      }
+      status = `HTTP ${response.status}`;
+    } catch (err) {
+      status = `network error: ${(err as Error)?.message}`;
+    }
+
+    console.log(
+      `Review stats wake ${eventId} (post ${postId}, window ${window}) failed on attempt ${attempt} of ${attempts}: ${status}${
+        attempt >= attempts ? ', giving up on this window' : ''
+      }`
+    );
+    throw new Error(`Review stats wake ${eventId} failed: ${status}`);
   }
 
   async startWorkflow(
