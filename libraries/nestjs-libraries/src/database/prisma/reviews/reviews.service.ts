@@ -15,6 +15,7 @@ import {
 } from '@gitroom/nestjs-libraries/dtos/reviews/get.review.dto';
 import { IngestStatsDto } from '@gitroom/nestjs-libraries/dtos/reviews/ingest.stats.dto';
 import { CreatePostDto } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
+import { SelectVariantDto } from '@gitroom/nestjs-libraries/dtos/reviews/select.variant.dto';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -180,6 +181,49 @@ export class ReviewsService {
         releaseURL: post.releaseURL,
       })),
     };
+  }
+
+  // Chooses hook variant A, B or C on the board: the draft post gets that
+  // variant's text and keeps its id. Only a draft whose review can still be
+  // planned again takes it, so an approved, edited or scheduled post isn't
+  // overwritten.
+  async selectVariant(orgId: string, postId: string, body: SelectVariantDto) {
+    const review = await this._reviewsRepository.getReviewForVariant(
+      orgId,
+      postId
+    );
+    if (!review) {
+      throw new NotFoundException(`Post ${postId} has no review`);
+    }
+
+    const status = review.status as ReviewStatus;
+    if (!REPLANNABLE_STATUSES.includes(status)) {
+      throw new BadRequestException(
+        `Post ${postId} is ${status} on the review board, its variant can't change`
+      );
+    }
+    if (review.post.state !== 'DRAFT' || review.post.parentPostId) {
+      throw new BadRequestException(
+        `Post ${postId} is not a single draft, its variant can't change`
+      );
+    }
+
+    const content = this.parse<Record<string, string>>(review.variants, {})[
+      body.variant
+    ];
+    if (!content) {
+      throw new BadRequestException(`Variant ${body.variant} is empty`);
+    }
+
+    await this._reviewsRepository.selectVariant(
+      orgId,
+      postId,
+      body.variant,
+      content,
+      REPLANNABLE_STATUSES
+    );
+
+    return { postId, selectedVariant: body.variant };
   }
 
   // Public metrics are pushed in by the caller; nothing here calls a
