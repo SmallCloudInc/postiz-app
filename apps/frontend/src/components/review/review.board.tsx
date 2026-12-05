@@ -46,8 +46,9 @@ const slotLabel = new Intl.DateTimeFormat('en-US', {
 });
 
 // The start of each hour of the day on the board's clock, in UTC
-// milliseconds: 23 or 25 of them when the clocks change. Eastern Time is a
-// whole number of hours from UTC, so its hours start with the UTC ones.
+// milliseconds: 23 or 25 of them when the clocks change. The board's
+// timezone must be a whole number of hours from UTC, so its hours start with
+// the UTC ones.
 const hoursOfDay = (date: string) => {
   const midnight = dayjs.utc(date).valueOf();
   const hours: number[] = [];
@@ -374,7 +375,6 @@ export const ReviewBoard: FC = () => {
                     const at = new Date(post.plannedSlot).getTime();
                     return at >= hour && at < hour + HOUR;
                   })
-                  .sort((a, b) => a.plannedSlot.localeCompare(b.plannedSlot))
                   .map((post) => (
                     <ReviewCard
                       key={post.postId}
