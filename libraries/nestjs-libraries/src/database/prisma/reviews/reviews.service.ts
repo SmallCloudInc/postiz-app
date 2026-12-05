@@ -17,6 +17,7 @@ import { IngestStatsDto } from '@gitroom/nestjs-libraries/dtos/reviews/ingest.st
 import { CreatePostDto } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
 import { SelectVariantDto } from '@gitroom/nestjs-libraries/dtos/reviews/select.variant.dto';
 import { EditReviewTextDto } from '@gitroom/nestjs-libraries/dtos/reviews/edit.review.text.dto';
+import { ApproveDayDto } from '@gitroom/nestjs-libraries/dtos/reviews/approve.day.dto';
 import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 import { findLinks } from '@gitroom/helpers/utils/strip.links';
 
@@ -30,6 +31,11 @@ const STATS_HISTORY_LIMIT = 48;
 const REPLANNABLE_STATUSES: ReviewStatus[] = ['planned', 'flagged', 'revising'];
 // the text can still be edited (again) until the post is approved or scheduled
 const EDITABLE_STATUSES: ReviewStatus[] = [...REPLANNABLE_STATUSES, 'edited'];
+// approving the day schedules these; flagged and revising cards stay drafts
+const SCHEDULABLE_STATUSES: ReviewStatus[] = ['planned', 'edited', 'approved'];
+// the same window as postiz-drafts.schedule
+const SCHEDULE_MIN_MINUTES = 2;
+const SCHEDULE_MAX_DAYS = 92;
 
 type StatsEntry = { capturedAt: string; metrics: Record<string, number> };
 
@@ -284,6 +290,157 @@ export class ReviewsService {
     );
 
     return { postId, status: 'edited', approvedText: content };
+  }
+
+  // Approve day: the human go for a day on the board. Every single draft card
+  // that is planned, edited or approved is scheduled at its planned slot, with
+  // the guards of postiz-drafts.schedule (a draft, no links, 2 minutes to 92
+  // days ahead), so nothing is published immediately. Each card stands alone:
+  // the result says which ones are now QUEUE and which were refused and why.
+  // A dry run makes the same checks and writes nothing, for the confirm step.
+  async approveDay(orgId: string, body: ApproveDayDto) {
+    const tz = this.timezone(body.timezone);
+    const from = dayjs.tz(body.date, 'YYYY-MM-DD', tz).startOf('day');
+    if (!from.isValid()) {
+      throw new BadRequestException(`Invalid date ${body.date}`);
+    }
+
+    const reviews = await this._reviewsRepository.getReviewsToSchedule(
+      orgId,
+      from.toDate(),
+      from.add(1, 'day').toDate()
+    );
+
+    const scheduled = [];
+    const refused = [];
+    const alreadyScheduled = [];
+    for (const review of reviews) {
+      const status = review.status as ReviewStatus;
+      const { post } = review;
+
+      if (status === 'scheduled') {
+        alreadyScheduled.push({
+          postId: review.postId,
+          state: post.state,
+          publishDate: post.publishDate,
+        });
+        continue;
+      }
+
+      const reason = this.refuseToSchedule(status, post, review.plannedSlot);
+      if (reason) {
+        refused.push({
+          postId: review.postId,
+          status,
+          state: post.state,
+          reason,
+        });
+        continue;
+      }
+
+      if (body.dryRun) {
+        scheduled.push({
+          postId: review.postId,
+          state: post.state,
+          publishDate: review.plannedSlot,
+        });
+        continue;
+      }
+
+      try {
+        await this._reviewsRepository.scheduleReview(
+          orgId,
+          review.postId,
+          review.plannedSlot,
+          SCHEDULABLE_STATUSES
+        );
+      } catch (err) {
+        // changed since it was read, e.g. a second press scheduled it first:
+        // report it as it is now, not as it was
+        const now = await this._reviewsRepository
+          .getReviewState(orgId, review.postId)
+          .catch(() => null);
+        if (now?.status === 'scheduled') {
+          alreadyScheduled.push({
+            postId: review.postId,
+            state: now.post.state,
+            publishDate: now.post.publishDate,
+          });
+        } else {
+          refused.push({
+            postId: review.postId,
+            status: now?.status || status,
+            state: now?.post.state || post.state,
+            reason: 'It changed while scheduling, reload the board',
+          });
+        }
+        continue;
+      }
+
+      // The post is QUEUE from here. startWorkflow only waits for the slot
+      // (the post workflow sleeps until publishDate), and a QUEUE post whose
+      // workflow didn't start is picked up by the missing posts workflow.
+      try {
+        await this._postsService.startWorkflow(
+          post.integration.providerIdentifier.split('-')[0].toLowerCase(),
+          review.postId,
+          orgId,
+          'QUEUE'
+        );
+      } catch (err) {}
+
+      scheduled.push({
+        postId: review.postId,
+        state: 'QUEUE',
+        publishDate: review.plannedSlot,
+      });
+    }
+
+    return {
+      date: body.date,
+      timezone: tz,
+      dryRun: !!body.dryRun,
+      scheduled,
+      refused,
+      alreadyScheduled,
+    };
+  }
+
+  // why a card can't be scheduled, or nothing when it can
+  private refuseToSchedule(
+    status: ReviewStatus,
+    post: {
+      state: string;
+      content: string;
+      parentPostId: string | null;
+      childrenPost: { id: string }[];
+    },
+    plannedSlot: Date
+  ) {
+    if (!SCHEDULABLE_STATUSES.includes(status)) {
+      return `It is ${status} on the review board`;
+    }
+    if (post.state !== 'DRAFT') {
+      return `It is not a draft (${post.state})`;
+    }
+    if (post.parentPostId || post.childrenPost.length) {
+      return 'It is part of a thread, only single posts can be approved here';
+    }
+    const [link] = findLinks(post.content);
+    if (link) {
+      return `It has the link ${link}, remove it first`;
+    }
+    const slot = dayjs(plannedSlot);
+    if (slot.isBefore(dayjs())) {
+      return 'Its slot has passed';
+    }
+    if (slot.isBefore(dayjs().add(SCHEDULE_MIN_MINUTES, 'minute'))) {
+      return `Its slot is less than ${SCHEDULE_MIN_MINUTES} minutes from now`;
+    }
+    if (slot.isAfter(dayjs().add(SCHEDULE_MAX_DAYS, 'day'))) {
+      return `Its slot is more than ${SCHEDULE_MAX_DAYS} days ahead`;
+    }
+    return undefined;
   }
 
   // Public metrics are pushed in by the caller; nothing here calls a

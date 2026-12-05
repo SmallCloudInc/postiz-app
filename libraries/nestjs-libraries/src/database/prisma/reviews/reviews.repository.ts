@@ -220,6 +220,101 @@ export class ReviewsRepository {
     });
   }
 
+  // a day's cards with what approving the day needs to check first
+  getReviewsToSchedule(orgId: string, from: Date, to: Date) {
+    return this._postReview.model.postReview.findMany({
+      where: {
+        organizationId: orgId,
+        plannedSlot: { gte: from, lt: to },
+        post: { deletedAt: null },
+      },
+      orderBy: { plannedSlot: 'asc' },
+      select: {
+        postId: true,
+        status: true,
+        plannedSlot: true,
+        post: {
+          select: {
+            state: true,
+            content: true,
+            publishDate: true,
+            parentPostId: true,
+            integration: {
+              select: {
+                providerIdentifier: true,
+              },
+            },
+            childrenPost: {
+              where: { deletedAt: null },
+              select: { id: true },
+              take: 1,
+            },
+          },
+        },
+      },
+    });
+  }
+
+  // a card's review status and post state as they are now
+  getReviewState(orgId: string, postId: string) {
+    return this._postReview.model.postReview.findFirstOrThrow({
+      where: { organizationId: orgId, postId },
+      select: {
+        status: true,
+        post: {
+          select: {
+            state: true,
+            publishDate: true,
+          },
+        },
+      },
+    });
+  }
+
+  // Schedules a draft at its planned slot and marks its review scheduled, in
+  // one transaction: the post goes from DRAFT to QUEUE as changeDate's
+  // schedule action sets it (date, no release). Both writes are conditional
+  // on the checks the service made, as in selectVariant, so a post changed in
+  // between is left as it was.
+  scheduleReview(
+    orgId: string,
+    postId: string,
+    publishDate: Date,
+    statuses: string[]
+  ) {
+    return this._transaction.model.$transaction(async (tx) => {
+      const review = await tx.postReview.updateMany({
+        where: {
+          organizationId: orgId,
+          postId,
+          status: { in: statuses },
+        },
+        data: { status: 'scheduled' },
+      });
+      const post = await tx.post.updateMany({
+        where: {
+          organizationId: orgId,
+          id: postId,
+          state: 'DRAFT',
+          deletedAt: null,
+          parentPostId: null,
+          childrenPost: { none: { deletedAt: null } },
+        },
+        data: {
+          state: 'QUEUE',
+          publishDate,
+          releaseId: null,
+          releaseURL: null,
+        },
+      });
+      if (!review.count || !post.count) {
+        throw new BadRequestException(
+          `Post ${postId} changed while scheduling, reload the board`
+        );
+      }
+    });
+  }
+
   // Writes the edited text as the approved text and to the draft post, in one
   // transaction. The original text is not touched, so the edit can still be
   // compared with it. Both writes are conditional on the checks the service
