@@ -562,7 +562,14 @@ export class ReviewsService {
   // review's planned slot follows it. The review status doesn't change.
   async moveSlot(orgId: string, postId: string, body: MoveReviewSlotDto) {
     const tz = this.timezone(body.timezone);
-    const plannedSlot = this.toUtc(body.slot, tz);
+    // a slot that can't be read or has passed is refused like plan-day's,
+    // with a 422 that shows it in ET
+    let plannedSlot: Date;
+    try {
+      plannedSlot = this.toUtc(body.slot, tz);
+    } catch (err) {
+      throw new UnprocessableEntityException(this.inputErrors(err).join(', '));
+    }
 
     const review = await this._reviewsRepository.getReviewForSlot(
       orgId,
@@ -583,7 +590,11 @@ export class ReviewsService {
     }
 
     if (dayjs(plannedSlot).isBefore(dayjs())) {
-      throw new BadRequestException(`The slot ${body.slot} has passed`);
+      throw new UnprocessableEntityException(
+        `The slot ${body.slot} is ${this.describeSlot(
+          plannedSlot
+        )}, which has passed`
+      );
     }
     const day = (date: Date) => dayjs(date).tz(tz).format('YYYY-MM-DD');
     if (day(plannedSlot) !== day(review.plannedSlot)) {
