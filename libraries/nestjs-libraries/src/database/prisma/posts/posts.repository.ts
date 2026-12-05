@@ -10,6 +10,7 @@ import {
 } from '@prisma/client';
 import { GetPostsDto } from '@gitroom/nestjs-libraries/dtos/posts/get.posts.dto';
 import { GetPostsListDto } from '@gitroom/nestjs-libraries/dtos/posts/get.posts.list.dto';
+import { PLANNING_REVIEW_STATUSES } from '@gitroom/nestjs-libraries/dtos/reviews/get.review.dto';
 import dayjs from 'dayjs';
 import isoWeek from 'dayjs/plugin/isoWeek';
 import weekOfYear from 'dayjs/plugin/weekOfYear';
@@ -26,6 +27,13 @@ dayjs.extend(isoWeek);
 dayjs.extend(weekOfYear);
 dayjs.extend(isSameOrAfter);
 dayjs.extend(utc);
+
+// drafts still being planned on the review board (SmallCloud); the calendar
+// leaves them out until they are approved or scheduled
+const PLANNED_REVIEW_DRAFT = {
+  state: State.DRAFT,
+  review: { is: { status: { in: PLANNING_REVIEW_STATUSES } } },
+};
 
 @Injectable()
 export class PostsRepository {
@@ -187,7 +195,11 @@ export class PostsRepository {
     }
   }
 
-  async getPosts(orgId: string, query: GetPostsDto) {
+  async getPosts(
+    orgId: string,
+    query: GetPostsDto,
+    hidePlannedReviews = false
+  ) {
     // Use the provided start and end dates directly
     const startDate = dayjs.utc(query.startDate).toDate();
     const endDate = dayjs.utc(query.endDate).toDate();
@@ -225,6 +237,7 @@ export class PostsRepository {
         },
         deletedAt: null,
         parentPostId: null,
+        ...(hidePlannedReviews ? { NOT: PLANNED_REVIEW_DRAFT } : {}),
       },
       select: {
         id: true,
@@ -296,7 +309,11 @@ export class PostsRepository {
     return result;
   }
 
-  async getPostsList(orgId: string, query: GetPostsListDto) {
+  async getPostsList(
+    orgId: string,
+    query: GetPostsListDto,
+    hidePlannedReviews = false
+  ) {
     const page = query.page || 0;
     const limit = query.limit || 20;
     const skip = page * limit;
@@ -339,6 +356,7 @@ export class PostsRepository {
       deletedAt: null as Date | null,
       parentPostId: null as string | null,
       intervalInDays: null as number | null,
+      ...(hidePlannedReviews ? { NOT: PLANNED_REVIEW_DRAFT } : {}),
 
       integration: {
         deletedAt: null as any,

@@ -1,0 +1,53 @@
+# SMA-60 local run (throwaway Postgres/Redis/Temporal on forge, backend on :3960, no orchestrator worker, 2026-12-05)
+
+## 1 the posts: four plan-day drafts (planned, edited, flagged, revising) and one UI draft
+cmxam4bc40000fwk2g75zoren|DRAFT|planned|P1 planned: most teams have a review pro
+cmxam4bca0001fwk2b6fgou92|DRAFT|edited|P2 planned, will be edited.
+sma60-ui-draft|DRAFT|(no review)|U1 a draft made in the Postiz UI (no rev
+cmxam4bce0002fwk27krzeuao|DRAFT|flagged|P3 planned, will be flagged.
+cmxam4bci0003fwk2wkceu12u|DRAFT|revising|P4 planned, will be revising.
+## 2 calendar week (GET /posts, what week/day/month render): only the UI draft
+sma60-ui-draft DRAFT
+## 3 list view (GET /posts/list?state=draft and all): only the UI draft
+sma60-ui-draft DRAFT
+sma60-ui-draft DRAFT
+## 4 public API list (GET /public/v1/posts, postiz-drafts): unchanged, all five
+cmxam4bc40000fwk2g75zoren DRAFT
+cmxam4bca0001fwk2b6fgou92 DRAFT
+cmxam4bce0002fwk27krzeuao DRAFT
+cmxam4bci0003fwk2wkceu12u DRAFT
+sma60-ui-draft DRAFT
+## 5 a hidden post still opens: editor (GET /posts/:id) and preview (GET /public/posts/:id)
+editor  cmxam4bc40000fwk2g75zoren HTTP 200
+preview cmxam4bc40000fwk2g75zoren HTTP 200
+## 6 the board still has all four cards
+cmxam4bc40000fwk2g75zoren planned
+cmxam4bca0001fwk2b6fgou92 edited
+cmxam4bce0002fwk27krzeuao flagged
+cmxam4bci0003fwk2wkceu12u revising
+## 7 P4 approved on the board (status approved, still a draft): it shows on the calendar
+cmxam4bci0003fwk2wkceu12u DRAFT
+sma60-ui-draft DRAFT
+## 8 Approve day: P1, P2, P4 scheduled (QUEUE); P3 flagged stays a hidden draft
+scheduled        cmxam4bc40000fwk2g75zoren 
+scheduled        cmxam4bca0001fwk2b6fgou92 
+scheduled        cmxam4bci0003fwk2wkceu12u 
+refused          cmxam4bce0002fwk27krzeuao It is flagged on the review board
+cmxam4bc40000fwk2g75zoren|QUEUE|scheduled|P1 planned: most teams have a review pro
+cmxam4bca0001fwk2b6fgou92|QUEUE|scheduled|P2 planned, will be edited.
+sma60-ui-draft|DRAFT|(no review)|U1 a draft made in the Postiz UI (no rev
+cmxam4bce0002fwk27krzeuao|DRAFT|flagged|P3 planned, will be flagged.
+cmxam4bci0003fwk2wkceu12u|QUEUE|scheduled|P4 planned, will be revising.
+calendar week:
+cmxam4bc40000fwk2g75zoren QUEUE
+cmxam4bca0001fwk2b6fgou92 QUEUE
+cmxam4bci0003fwk2wkceu12u QUEUE
+sma60-ui-draft DRAFT
+list (all):
+cmxam4bc40000fwk2g75zoren QUEUE
+cmxam4bca0001fwk2b6fgou92 QUEUE
+cmxam4bci0003fwk2wkceu12u QUEUE
+sma60-ui-draft DRAFT
+## 9 nothing was deleted by hiding: post count by state
+QUEUE|3
+DRAFT|2

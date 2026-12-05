@@ -498,16 +498,19 @@ export class PostsService {
     return this._postRepository.getPosts(orgId, query);
   }
 
+  // the calendar (week, day, month); drafts still being planned on the review
+  // board stay off it. getPosts (public API, agent) still returns them.
   async getPostsMinified(orgId: string, query: GetPostsDto) {
     return minifyPosts({
-      posts: (await this._postRepository.getPosts(orgId, query)).map(
+      posts: (await this._postRepository.getPosts(orgId, query, true)).map(
         (post) => ({ ...post, ...this.calendarDetails(post) })
       ),
     });
   }
 
   async getPostsList(orgId: string, query: GetPostsListDto) {
-    const list = await this._postRepository.getPostsList(orgId, query);
+    // the list view hides planned review drafts like the calendar does
+    const list = await this._postRepository.getPostsList(orgId, query, true);
     return minifyPostsList({
       ...list,
       // settings are only read for the details, the list doesn't send them
