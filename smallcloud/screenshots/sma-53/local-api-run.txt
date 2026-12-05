@@ -1,0 +1,33 @@
+## 1 plan Tue Dec 8 ET: a build log 9:30 with notes, source and provider settings (one key X doesn't know), a how-to 13:00, a wins list 20:00 ET (01:00 UTC Dec 9), a post with no card fields 15:00
+{"boardDate":"2026-12-08","boardUrl":"http://localhost:4253/review?date=2026-12-08","posts":[{"postId":"cmxat0j1u0000fw964adt4n5e","status":"planned","selectedVariant":"A","plannedSlot":"2026-12-08T14:30:00.000Z","format":"build_log","notes":"Lead with the screenshot.","source":"SmallCloudInc/postiz-app PR for SMA-53","integrationId":"sma53-x","boardUrl":"http://localhost:4253/review?date=2026-12-08"},{"postId":"cmxat0j230001fw96978v9359","status":"planned","selectedVariant":"A","plannedSlot":"2026-12-08T18:00:00.000Z","format":"how_to","notes":null,"source":null,"integrationId":"sma53-x","boardUrl":"http://localhost:4253/review?date=2026-12-08"},{"postId":"cmxat0j270002fw968k5c2aic","status":"planned","selectedVariant":"A","plannedSlot":"2026-12-09T01:00:00.000Z","format":"wins_list","notes":null,"source":"weekly notes","integrationId":"sma53-x","boardUrl":"http://localhost:4253/review?date=2026-12-08"},{"postId":"cmxat0j2b0003fw961icccps6","status":"planned","selectedVariant":"A","plannedSlot":"2026-12-08T20:00:00.000Z","format":null,"notes":null,"source":null,"integrationId":"sma53-x","boardUrl":"http://localhost:4253/review?date=2026-12-08"}],"removed":[],"skipped":[]}
+HTTP 201
+A=cmxat0j1u0000fw964adt4n5e
+stored card and settings of A: {"format":"build_log","notes":"Lead with the screenshot.","source":"SmallCloudInc/postiz-app PR for SMA-53"}|{"who_can_reply_post":"following","sma53_unknown":"kept","__type":"x"}
+## 2 get_review for Dec 8 ET: boardUrl on 2026-12-08, the 8 PM ET card (01:00 UTC Dec 9) is on it, card fields and settings echoed (__type left out)
+{"date":"2026-12-08","timezone":"America/Toronto","boardUrl":"http://localhost:4253/review?date=2026-12-08","cards":4}
+  {"postId":"cmxat0j1u0000fw964adt4n5e","plannedSlot":"2026-12-08T14:30:00.000Z","format":"build_log","notes":"Lead with the screenshot.","source":"SmallCloudInc/postiz-app PR for SMA-53","settings":{"who_can_reply_post":"following","sma53_unknown":"kept"}}
+  {"postId":"cmxat0j230001fw96978v9359","plannedSlot":"2026-12-08T18:00:00.000Z","format":"how_to","notes":null,"source":null,"settings":{}}
+  {"postId":"cmxat0j2b0003fw961icccps6","plannedSlot":"2026-12-08T20:00:00.000Z","format":null,"notes":null,"source":null,"settings":{}}
+  {"postId":"cmxat0j270002fw968k5c2aic","plannedSlot":"2026-12-09T01:00:00.000Z","format":"wins_list","notes":null,"source":"weekly notes","settings":{}}
+## 2b default timezone (America/New_York, same as ET): same day, same boardUrl
+{"date":"2026-12-08","timezone":"America/New_York","boardUrl":"http://localhost:4253/review?date=2026-12-08","cards":4}
+  {"postId":"cmxat0j1u0000fw964adt4n5e","plannedSlot":"2026-12-08T14:30:00.000Z","format":"build_log","notes":"Lead with the screenshot.","source":"SmallCloudInc/postiz-app PR for SMA-53","settings":{"who_can_reply_post":"following","sma53_unknown":"kept"}}
+  {"postId":"cmxat0j230001fw96978v9359","plannedSlot":"2026-12-08T18:00:00.000Z","format":"how_to","notes":null,"source":null,"settings":{}}
+  {"postId":"cmxat0j2b0003fw961icccps6","plannedSlot":"2026-12-08T20:00:00.000Z","format":null,"notes":null,"source":null,"settings":{}}
+  {"postId":"cmxat0j270002fw968k5c2aic","plannedSlot":"2026-12-09T01:00:00.000Z","format":"wins_list","notes":null,"source":"weekly notes","settings":{}}
+## 2c Dec 9 ET: no cards, boardUrl on 2026-12-09
+{"date":"2026-12-09","timezone":"America/Toronto","boardUrl":"http://localhost:4253/review?date=2026-12-09","cards":0}
+## 3 a format outside the set: refused with a 400, nothing written
+{"message":["posts.0.format must be one of the following values: build_log, how_to, wins_list, other"],"error":"Bad Request","statusCode":400}
+HTTP 400
+## 4 re-plan A with postId: new notes, format and source left out, so they are cleared
+{"boardDate":"2026-12-08","boardUrl":"http://localhost:4253/review?date=2026-12-08","posts":[{"postId":"cmxat0j1u0000fw964adt4n5e","status":"planned","selectedVariant":"A","plannedSlot":"2026-12-08T14:30:00.000Z","format":null,"notes":"Only notes now.","source":null,"integrationId":"sma53-x","boardUrl":"http://localhost:4253/review?date=2026-12-08"}],"removed":[],"skipped":[]}
+HTTP 201
+## 5 replace Dec 8 with A only: boardDate is the day replaced; the other planned cards are removed
+{"replaceDay":"2026-12-08","timezone":"America/Toronto","boardDate":"2026-12-08","boardUrl":"http://localhost:4253/review?date=2026-12-08","posts":[{"postId":"cmxat0j1u0000fw964adt4n5e","status":"planned","selectedVariant":"A","plannedSlot":"2026-12-08T14:30:00.000Z","format":"build_log","notes":null,"source":null,"integrationId":"sma53-x","boardUrl":"http://localhost:4253/review?date=2026-12-08"}],"removed":[{"postId":"cmxat0j230001fw96978v9359","plannedSlot":"2026-12-08T18:00:00.000Z"},{"postId":"cmxat0j2b0003fw961icccps6","plannedSlot":"2026-12-08T20:00:00.000Z"},{"postId":"cmxat0j270002fw968k5c2aic","plannedSlot":"2026-12-09T01:00:00.000Z"}],"skipped":[]}
+HTTP 201
+{"date":"2026-12-08","timezone":"America/Toronto","boardUrl":"http://localhost:4253/review?date=2026-12-08","cards":1}
+  {"postId":"cmxat0j1u0000fw964adt4n5e","plannedSlot":"2026-12-08T14:30:00.000Z","format":"build_log","notes":null,"source":null,"settings":{}}
+## 6 replace Dec 9 in Europe/London with nothing: boardDate is 2026-12-09 (the date replaced), not the ET date of London's midnight (Dec 8)
+{"replaceDay":"2026-12-09","timezone":"Europe/London","boardDate":"2026-12-09","boardUrl":"http://localhost:4253/review?date=2026-12-09","posts":[],"removed":[],"skipped":[]}
+HTTP 201
