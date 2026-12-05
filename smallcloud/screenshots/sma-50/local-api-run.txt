@@ -28,3 +28,7 @@ HTTP 404
 ## 9 sticky: a later P1 snapshot outside 24h keeps the flag
 {"updated":["cmxaqw7aa0004fwoc3dmdffhd"],"notFound":[]}
 {"postId":"cmxaqw7aa0004fwoc3dmdffhd","state":"PUBLISHED","takingOff":true,"latestStats":{"impressions":2600,"likes":90},"statsWindows":{"1h":{"capturedAt":"2026-12-03T15:05:00.000Z","metrics":{"impressions":700,"likes":30,"replies":4,"reposts":6,"quotes":1,"bookmarks":5,"profile_clicks":12}},"24h":{"capturedAt":"2026-12-04T20:00:00.000Z","metrics":{"impressions":2600,"likes":90}},"7d":null}}
+## 10 the history cap (48) keeps each window's snapshot: 50 more P2 snapshots, 10 minutes apart from Dec 5 06:30Z
+{"updated":["cmxaqw7ae0005fwocbwn5ygvl"],"notFound":[]}
+{"latestStats":{"impressions":1349,"likes":31},"windows":{"1h":"2026-12-03T19:10:00.000Z","24h":"2026-12-04T19:00:00.000Z","7d":null}}
+stored history length: 48
