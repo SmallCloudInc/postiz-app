@@ -65,6 +65,9 @@ const WINNERS_LIMIT = 5;
 // a post approved, edited or scheduled on the board is not overwritten by a
 // new plan; only these can be planned again
 const REPLANNABLE_STATUSES: ReviewStatus[] = ['planned', 'flagged', 'revising'];
+// only these cards can be removed by plan-day, one by one or by replacing
+// their day; any other card stays on the board
+const REMOVABLE_STATUSES: ReviewStatus[] = ['planned'];
 // approving the day schedules these; flagged and revising cards stay drafts
 const SCHEDULABLE_STATUSES: ReviewStatus[] = ['planned', 'edited', 'approved'];
 // the same window as postiz-drafts.schedule
@@ -92,13 +95,19 @@ export class ReviewsService {
 
   // Plans a day of posts in one request: each one is saved as a draft post
   // (never queued or scheduled) with its review row. Posts sent with a postId
-  // keep their id. The whole request is checked before anything is written:
-  // when any post fails a check, nothing is planned and the 422 lists every
-  // problem of every post, not only the first one.
+  // keep their id; a post sent without one never duplicates a card already in
+  // its slot on the same channel, the request is refused instead. `remove`
+  // removes planned cards, and `replaceDay` also removes the day's planned
+  // cards that are not in the request; other cards of the day stay and are
+  // listed as skipped. The whole request is checked before anything is
+  // written: when any post fails a check, nothing is planned or removed and
+  // the 422 lists every problem of every post, not only the first one.
   async planDay(orgId: string, body: PlanDayDto) {
+    const posts = body.posts || [];
+    const removeIds = [...new Set(body.remove || [])];
     const errors: PlanDayError[] = [];
     const refuse = (index: number | null, messages: string[]) => {
-      const item = index === null ? undefined : body.posts[index];
+      const item = index === null ? undefined : posts[index];
       for (const message of messages) {
         errors.push({
           index,
@@ -116,20 +125,56 @@ export class ReviewsService {
       refuse(null, this.inputErrors(err));
     }
 
-    const ids = body.posts.map((p) => p.postId).filter(Boolean) as string[];
+    if (!posts.length && !removeIds.length && !body.replaceDay) {
+      refuse(null, ['Nothing to plan, remove or replace']);
+    }
+
+    // the day replaced, from midnight to midnight in the request's timezone
+    let day: { from: Date; to: Date } | undefined;
+    if (body.replaceDay) {
+      const from = dayjs
+        .tz(body.replaceDay, 'YYYY-MM-DD', tz || DEFAULT_TIMEZONE)
+        .startOf('day');
+      if (from.isValid()) {
+        day = { from: from.toDate(), to: from.add(1, 'day').toDate() };
+      } else {
+        refuse(null, [`Invalid replaceDay ${body.replaceDay}`]);
+      }
+    }
+
+    const requested = posts.map((p) => p.postId).filter(Boolean) as string[];
+    const ids = [...new Set([...requested, ...removeIds])];
     const existing = ids.length
       ? await this._reviewsRepository.getPostsToPlan(orgId, ids)
       : [];
 
+    for (const postId of removeIds) {
+      const post = existing.find((p) => p.id === postId);
+      const reason = requested.includes(postId)
+        ? 'It is also in posts'
+        : !post || post.deletedAt
+        ? 'It was not found'
+        : this.refuseToRemove(post.review?.status as ReviewStatus, post);
+      if (reason) {
+        errors.push({
+          index: null,
+          postId,
+          message: `Post ${postId} can't be removed. ${reason}`,
+        });
+      }
+    }
+
+    // each post's slot in UTC, when it can be read
+    const slots: (Date | undefined)[] = [];
     const planned = await Promise.all(
-      body.posts.map(async (item, index) => {
+      posts.map(async (item, index) => {
         const problems: string[] = [];
         const selectedVariant = item.selectedVariant || 'A';
         const content = item.variants[selectedVariant];
         const existingPost = existing.find((p) => p.id === item.postId);
 
         if (item.postId) {
-          const first = body.posts.findIndex((p) => p.postId === item.postId);
+          const first = posts.findIndex((p) => p.postId === item.postId);
           if (first !== index) {
             problems.push(`Post ${item.postId} is also at posts[${first}]`);
           }
@@ -162,6 +207,18 @@ export class ReviewsService {
             )}, which has passed`
           );
         }
+        if (
+          plannedSlot &&
+          day &&
+          (plannedSlot < day.from || plannedSlot >= day.to)
+        ) {
+          problems.push(
+            `The slot ${item.slot} is ${this.describeSlot(
+              plannedSlot
+            )}, not on ${body.replaceDay}, the day being replaced`
+          );
+        }
+        slots[index] = plannedSlot;
 
         // Approve day refuses a post with a link; every variant is checked
         // because the board can switch to any of them before approving
@@ -225,6 +282,80 @@ export class ReviewsService {
       })
     );
 
+    // The cards in the request's slots and on the day it replaces. Replacing
+    // the day removes its planned cards that are not in the request; the
+    // others stay and are listed as skipped, with the reason.
+    const inSlots = slots.filter(Boolean) as Date[];
+    const cards =
+      inSlots.length || day
+        ? await this._reviewsRepository.getCardsToPlanAround(
+            orgId,
+            inSlots,
+            day
+          )
+        : [];
+    const toRemove = new Set(removeIds);
+    const skipped = [];
+    for (const card of cards) {
+      if (
+        !day ||
+        card.plannedSlot < day.from ||
+        card.plannedSlot >= day.to ||
+        requested.includes(card.postId) ||
+        toRemove.has(card.postId)
+      ) {
+        continue;
+      }
+      const reason = this.refuseToRemove(
+        card.status as ReviewStatus,
+        card.post
+      );
+      if (reason) {
+        skipped.push({
+          postId: card.postId,
+          status: card.status,
+          state: card.post.state,
+          plannedSlot: card.plannedSlot,
+          reason,
+        });
+      } else {
+        toRemove.add(card.postId);
+      }
+    }
+
+    // One card per slot and channel: a card already in a post's slot on the
+    // same channel, in the request or on the board, refuses it rather than
+    // being duplicated (a post without a postId is a new card, one with a
+    // postId may be moved there). Cards removed by this request don't count.
+    posts.forEach((item, index) => {
+      const slot = slots[index];
+      if (!slot) {
+        return;
+      }
+      const sameSlot = (integrationId: string, other?: Date) =>
+        integrationId === item.integrationId &&
+        other?.getTime() === slot.getTime();
+
+      const first = posts.findIndex((p, i) =>
+        sameSlot(p.integrationId, slots[i])
+      );
+      if (first !== index) {
+        refuse(index, [
+          `posts[${first}] is in the same slot on the same channel`,
+        ]);
+      }
+
+      const card = cards.find(
+        (c) =>
+          !requested.includes(c.postId) &&
+          !toRemove.has(c.postId) &&
+          sameSlot(c.post.integrationId, c.plannedSlot)
+      );
+      if (card) {
+        refuse(index, [this.slotTaken(item.slot, slot, card, item.postId)]);
+      }
+    });
+
     if (errors.length) {
       errors.sort((a, b) => (a.index ?? -1) - (b.index ?? -1));
       throw new UnprocessableEntityException({
@@ -235,6 +366,35 @@ export class ReviewsService {
         ),
         errors,
       });
+    }
+
+    // removed first, so the slots they free can be planned again
+    const removed = [];
+    for (const postId of toRemove) {
+      const post = existing.find((p) => p.id === postId);
+      const card = cards.find((c) => c.postId === postId);
+      const plannedSlot = (card?.plannedSlot || post?.review?.plannedSlot)!;
+      try {
+        await this._reviewsRepository.removePlanned(
+          orgId,
+          postId,
+          REMOVABLE_STATUSES
+        );
+      } catch (err) {
+        // a refused conditional write means it changed since it was read
+        if (!(err instanceof BadRequestException)) {
+          throw err;
+        }
+        skipped.push({
+          postId,
+          status: card?.status || post?.review?.status,
+          state: card?.post.state || post?.state,
+          plannedSlot,
+          reason: 'It changed while removing it, reload the board',
+        });
+        continue;
+      }
+      removed.push({ postId, plannedSlot });
     }
 
     const result = [];
@@ -264,7 +424,12 @@ export class ReviewsService {
       result.push({ ...review, integrationId: created.integration });
     }
 
-    return { posts: result };
+    return {
+      ...(day ? { replaceDay: body.replaceDay, timezone: tz } : {}),
+      posts: result,
+      removed,
+      skipped,
+    };
   }
 
   async getReview(orgId: string, query: GetReviewDto) {
@@ -616,6 +781,62 @@ export class ReviewsService {
       return `Post ${postId} is ${status} on the review board and can't be planned again`;
     }
     return undefined;
+  }
+
+  // why a card can't be removed by plan-day, or nothing when it can
+  private refuseToRemove(
+    status: ReviewStatus | undefined,
+    post: {
+      state: string;
+      parentPostId: string | null;
+      childrenPost: { id: string }[];
+    }
+  ) {
+    if (!status) {
+      return 'It has no card on the review board';
+    }
+    if (!REMOVABLE_STATUSES.includes(status)) {
+      return `It is ${status} on the review board`;
+    }
+    if (post.state !== 'DRAFT') {
+      return `It is not a draft (${post.state})`;
+    }
+    if (post.parentPostId || post.childrenPost.length) {
+      return 'It is part of a thread, only single posts can be removed here';
+    }
+    return undefined;
+  }
+
+  // the refusal of a post in a slot that already has a card on its channel,
+  // with what the caller can do instead
+  private slotTaken(
+    slot: string,
+    plannedSlot: Date,
+    card: {
+      postId: string;
+      status: string;
+      post: {
+        state: string;
+        parentPostId: string | null;
+        childrenPost: { id: string }[];
+      };
+    },
+    postId?: string
+  ) {
+    const status = card.status as ReviewStatus;
+    const taken = `The slot ${slot} is ${this.describeSlot(
+      plannedSlot
+    )}, which already has the card ${card.postId} (${status}) on this channel`;
+    if (postId) {
+      return `${taken}: choose another slot for ${postId}`;
+    }
+    if (!this.refuseToRemove(status, card.post)) {
+      return `${taken}: pass postId ${card.postId} to update that card, or replaceDay to replace the day`;
+    }
+    if (REPLANNABLE_STATUSES.includes(status)) {
+      return `${taken}: pass postId ${card.postId} to update that card`;
+    }
+    return `${taken}, which stays on the board`;
   }
 
   // why a card can't be scheduled, or nothing when it can
