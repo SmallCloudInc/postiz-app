@@ -1,0 +1,132 @@
+# SMA-54 local run (throwaway Postgres/Redis/Temporal on forge, backend on :3954, no orchestrator worker, 2026-12-05T16:29Z)
+
+## 0 before: 4 posts, 4 reviews
+## 1 five posts, every one with problems except posts[3]:
+##   [0] X, slot in the past (Dec 4 9:00 ET) and a link in A and B
+##   [1] a post that is QUEUE/scheduled, variant C selected but not sent
+##   [2] an integration that doesn't exist and a slot that isn't a date
+##   [3] fine on its own
+##   [4] the same postId as [1]
+{
+  "statusCode": 422,
+  "error": "Unprocessable Entity",
+  "message": [
+    "posts[0]: The slot 2026-12-04T09:00:00 is Fri Dec 4, 2026 9:00 AM ET (14:00 UTC), which has passed",
+    "posts[0]: Variant A has the link https://example.com/a, remove it first",
+    "posts[0]: Variant B has the link www.example.org, remove it first",
+    "posts[1]: Post cmxammwgp0001fw7vg6g9cci2 is not a draft (QUEUE), only drafts can be planned again",
+    "posts[1]: Variant C is selected but empty",
+    "posts[2]: Invalid slot tomorrow at 9",
+    "posts[2]: Integration with id nope not found",
+    "posts[4]: Post cmxammwgp0001fw7vg6g9cci2 is also at posts[1]",
+    "posts[4]: Post cmxammwgp0001fw7vg6g9cci2 is not a draft (QUEUE), only drafts can be planned again"
+  ],
+  "errors": [
+    {
+      "index": 0,
+      "slot": "2026-12-04T09:00:00",
+      "message": "The slot 2026-12-04T09:00:00 is Fri Dec 4, 2026 9:00 AM ET (14:00 UTC), which has passed"
+    },
+    {
+      "index": 0,
+      "slot": "2026-12-04T09:00:00",
+      "message": "Variant A has the link https://example.com/a, remove it first"
+    },
+    {
+      "index": 0,
+      "slot": "2026-12-04T09:00:00",
+      "message": "Variant B has the link www.example.org, remove it first"
+    },
+    {
+      "index": 1,
+      "postId": "cmxammwgp0001fw7vg6g9cci2",
+      "slot": "2026-12-09T10:00:00",
+      "message": "Post cmxammwgp0001fw7vg6g9cci2 is not a draft (QUEUE), only drafts can be planned again"
+    },
+    {
+      "index": 1,
+      "postId": "cmxammwgp0001fw7vg6g9cci2",
+      "slot": "2026-12-09T10:00:00",
+      "message": "Variant C is selected but empty"
+    },
+    {
+      "index": 2,
+      "slot": "tomorrow at 9",
+      "message": "Invalid slot tomorrow at 9"
+    },
+    {
+      "index": 2,
+      "slot": "tomorrow at 9",
+      "message": "Integration with id nope not found"
+    },
+    {
+      "index": 4,
+      "postId": "cmxammwgp0001fw7vg6g9cci2",
+      "slot": "2026-12-09T12:00:00Z",
+      "message": "Post cmxammwgp0001fw7vg6g9cci2 is also at posts[1]"
+    },
+    {
+      "index": 4,
+      "postId": "cmxammwgp0001fw7vg6g9cci2",
+      "slot": "2026-12-09T12:00:00Z",
+      "message": "Post cmxammwgp0001fw7vg6g9cci2 is not a draft (QUEUE), only drafts can be planned again"
+    }
+  ]
+}
+HTTP 422
+## after the refusal (nothing written, [3] included): 4 posts, 4 reviews
+## 2 unknown timezone and a past UTC slot: both listed
+{
+  "statusCode": 422,
+  "error": "Unprocessable Entity",
+  "message": [
+    "Unknown timezone Mars/Base",
+    "posts[0]: The slot 2026-12-01T15:00:00Z is Tue Dec 1, 2026 10:00 AM ET (15:00 UTC), which has passed"
+  ],
+  "errors": [
+    {
+      "index": null,
+      "message": "Unknown timezone Mars/Base"
+    },
+    {
+      "index": 0,
+      "slot": "2026-12-01T15:00:00Z",
+      "message": "The slot 2026-12-01T15:00:00Z is Tue Dec 1, 2026 10:00 AM ET (15:00 UTC), which has passed"
+    }
+  ]
+}
+HTTP 422
+## 3 a request that doesn't match the DTO (no slot) is still the global ValidationPipe's 400, listing every field
+{
+  "message": [
+    "posts.0.slot should not be null or undefined",
+    "posts.0.slot must be a string",
+    "posts.0.variants.A should not be null or undefined",
+    "posts.0.variants.A must be longer than or equal to 1 characters",
+    "posts.0.variants.A must be a string"
+  ],
+  "error": "Bad Request",
+  "statusCode": 400
+}
+HTTP 400
+## 4 the same day, fixed: planned as before (201)
+{
+  "posts": [
+    {
+      "postId": "cmxamod1a0000fwyqork2fvnu",
+      "status": "planned",
+      "selectedVariant": "A",
+      "plannedSlot": "2026-12-09T14:00:00.000Z",
+      "integrationId": "sma54-x"
+    },
+    {
+      "postId": "cmxamod1j0001fwyq4qububwk",
+      "status": "planned",
+      "selectedVariant": "A",
+      "plannedSlot": "2026-12-09T16:00:00.000Z",
+      "integrationId": "sma54-linkedin"
+    }
+  ]
+}
+HTTP 201
+## after: 6 posts, 6 reviews
