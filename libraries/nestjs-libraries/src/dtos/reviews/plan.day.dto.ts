@@ -8,10 +8,23 @@ import {
   IsOptional,
   IsString,
   Matches,
+  MaxLength,
   MinLength,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+
+// The kind of post a card is, so edits can be grouped by format later. A
+// closed set: plan-day refuses any other value. To add one, add it here; the
+// card column stores it as text, so existing cards need no migration.
+export const REVIEW_CARD_FORMATS = [
+  'build_log',
+  'how_to',
+  'wins_list',
+  'other',
+] as const;
+
+export type ReviewCardFormat = (typeof REVIEW_CARD_FORMATS)[number];
 
 export class PlanDayVariantsDto {
   @IsDefined()
@@ -57,10 +70,29 @@ export class PlanDayPostDto {
   @IsIn(['A', 'B', 'C'])
   selectedVariant?: 'A' | 'B' | 'C';
 
-  // provider settings for the post, as in POST /public/v1/posts
+  // provider settings for the post, as in POST /public/v1/posts. Stored on
+  // the post as they are and echoed by GET /public/v1/reviews.
   @IsOptional()
   @IsObject()
   settings?: Record<string, unknown>;
+
+  // Stored on the card, replaced by each plan of the post: a field left out
+  // is cleared. Nothing in Postiz reads them, they are for Social.
+  @IsOptional()
+  @IsIn(REVIEW_CARD_FORMATS)
+  format?: ReviewCardFormat;
+
+  // freeform, e.g. why this post or what to watch when reviewing it
+  @IsOptional()
+  @IsString()
+  @MaxLength(5000)
+  notes?: string;
+
+  // freeform, where the post comes from, e.g. a commit, an issue or a URL
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  source?: string;
 }
 
 export class PlanDayDto {

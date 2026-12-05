@@ -13,6 +13,7 @@ const reviewSelect = {
   approvedText: true,
   flags: true,
   rewriteNote: true,
+  card: true,
   plannedSlot: true,
   latestStats: true,
   statsHistory: true,
@@ -26,6 +27,7 @@ const reviewSelect = {
       publishDate: true,
       releaseURL: true,
       releaseId: true,
+      settings: true,
     },
   },
 };
@@ -145,6 +147,7 @@ export class ReviewsRepository {
       selectedVariant: string;
       originalText: string;
       plannedSlot: Date;
+      card: string | null;
     }
   ) {
     // a re-plan starts the review again
@@ -165,6 +168,7 @@ export class ReviewsRepository {
         status: true,
         selectedVariant: true,
         plannedSlot: true,
+        card: true,
       },
     });
   }

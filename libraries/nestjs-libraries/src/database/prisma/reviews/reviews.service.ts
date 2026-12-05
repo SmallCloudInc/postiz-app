@@ -11,7 +11,11 @@ import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
 import { ReviewsRepository } from '@gitroom/nestjs-libraries/database/prisma/reviews/reviews.repository';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
-import { PlanDayDto } from '@gitroom/nestjs-libraries/dtos/reviews/plan.day.dto';
+import {
+  PlanDayDto,
+  PlanDayPostDto,
+  ReviewCardFormat,
+} from '@gitroom/nestjs-libraries/dtos/reviews/plan.day.dto';
 import {
   GetReviewDto,
   ReviewStatus,
@@ -106,6 +110,12 @@ const SCHEDULE_MIN_MINUTES = 2;
 const SCHEDULE_MAX_DAYS = 92;
 
 type StatsEntry = { capturedAt: string; metrics: Record<string, number> };
+// what the card column holds, each field only when plan-day sent it
+type ReviewCard = {
+  format?: ReviewCardFormat;
+  notes?: string;
+  source?: string;
+};
 // one problem in a plan-day request; index is the post's place in posts, or
 // null for the request itself (the timezone)
 type PlanDayError = {
@@ -304,6 +314,7 @@ export class ReviewsService {
           post,
           selectedVariant,
           plannedSlot,
+          card: this.toCard(item),
           variants: JSON.stringify({
             A: item.variants.A,
             ...(item.variants.B ? { B: item.variants.B } : {}),
@@ -449,14 +460,30 @@ export class ReviewsService {
           selectedVariant: plan.selectedVariant,
           originalText: plan.post.posts[0].value[0].content,
           plannedSlot: plan.plannedSlot,
+          card: plan.card,
         }
       );
 
-      result.push({ ...review, integrationId: created.integration });
+      const { card, ...planned } = review;
+      result.push({
+        ...planned,
+        ...this.fromCard(card),
+        integrationId: created.integration,
+        boardUrl: this.boardUrl(this.boardDate(review.plannedSlot)),
+      });
     }
+
+    // the board of the day replaced, or else of the ET day of the first slot
+    // planned or removed; each post has the board of its own day
+    const [first] = [...result, ...removed]
+      .map((p) => p.plannedSlot)
+      .sort((a, b) => a.getTime() - b.getTime());
+    const boardDate =
+      (day && body.replaceDay) || (first ? this.boardDate(first) : undefined);
 
     return {
       ...(day ? { replaceDay: body.replaceDay, timezone: tz } : {}),
+      ...(boardDate ? { boardDate, boardUrl: this.boardUrl(boardDate) } : {}),
       posts: result,
       removed,
       skipped,
@@ -481,10 +508,13 @@ export class ReviewsService {
     return {
       date,
       timezone: tz,
-      posts: reviews.map(({ post, statsHistory, ...review }) => ({
+      boardUrl: this.boardUrl(date),
+      posts: reviews.map(({ post, statsHistory, card, ...review }) => ({
         ...review,
         variants: this.parse(review.variants, {}),
         flags: this.parse(review.flags, []),
+        ...this.fromCard(card),
+        settings: this.providerSettings(post.settings),
         ...this.stats(
           this.parse(review.latestStats, null),
           review.statsUpdatedAt,
@@ -1230,6 +1260,45 @@ export class ReviewsService {
       this.metric(metrics, name)
     ).filter((value): value is number => value !== null);
     return values.length ? values.reduce((sum, value) => sum + value, 0) : null;
+  }
+
+  // the card fields a post was planned with as JSON, null when it has none
+  private toCard(item: PlanDayPostDto) {
+    const card: ReviewCard = {
+      ...(item.format ? { format: item.format } : {}),
+      ...(item.notes ? { notes: item.notes } : {}),
+      ...(item.source ? { source: item.source } : {}),
+    };
+    return Object.keys(card).length ? JSON.stringify(card) : null;
+  }
+
+  private fromCard(value: string | null) {
+    const card = this.parse<ReviewCard>(value, {});
+    return {
+      format: card.format ?? null,
+      notes: card.notes ?? null,
+      source: card.source ?? null,
+    };
+  }
+
+  // the post's provider settings as plan-day stored them, every key kept but
+  // __type, which Postiz adds itself
+  private providerSettings(value: string | null) {
+    const { __type, ...settings } = this.parse<Record<string, unknown>>(
+      value,
+      {}
+    );
+    return settings;
+  }
+
+  // the board's day of a slot: the board shows days in ET
+  private boardDate(slot: Date) {
+    return dayjs(slot).tz(DISPLAY_TIMEZONE).format('YYYY-MM-DD');
+  }
+
+  // the /review board on a day in ET, opened with a Postiz session
+  private boardUrl(date: string) {
+    return `${process.env.FRONTEND_URL}/review?date=${date}`;
   }
 
   private timezone(tz?: string) {
