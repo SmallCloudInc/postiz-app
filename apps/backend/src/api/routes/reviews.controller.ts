@@ -6,6 +6,7 @@ import { ReviewsService } from '@gitroom/nestjs-libraries/database/prisma/review
 import { GetReviewDto } from '@gitroom/nestjs-libraries/dtos/reviews/get.review.dto';
 import { SelectVariantDto } from '@gitroom/nestjs-libraries/dtos/reviews/select.variant.dto';
 import { EditReviewTextDto } from '@gitroom/nestjs-libraries/dtos/reviews/edit.review.text.dto';
+import { MoveReviewSlotDto } from '@gitroom/nestjs-libraries/dtos/reviews/move.review.slot.dto';
 
 // Review board routes for the signed-in user (the /review page). The API key
 // routes are in PublicReviewsController.
@@ -38,5 +39,14 @@ export class ReviewsController {
     @Body() body: EditReviewTextDto
   ) {
     return this._reviewsService.editText(org.id, postId, body);
+  }
+
+  @Put('/:postId/slot')
+  moveSlot(
+    @GetOrgFromRequest() org: Organization,
+    @Param('postId') postId: string,
+    @Body() body: MoveReviewSlotDto
+  ) {
+    return this._reviewsService.moveSlot(org.id, postId, body);
   }
 }
