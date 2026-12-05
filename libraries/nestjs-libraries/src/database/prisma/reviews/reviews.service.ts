@@ -1,8 +1,10 @@
 import {
   BadRequestException,
   Injectable,
+  HttpException,
   Logger,
   NotFoundException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
@@ -26,6 +28,8 @@ dayjs.extend(utc);
 dayjs.extend(timezone);
 
 const DEFAULT_TIMEZONE = 'America/New_York';
+// slots are stored in UTC; a refusal shows them in Eastern time
+const DISPLAY_TIMEZONE = 'America/Toronto';
 const STATS_HISTORY_LIMIT = 48;
 // a post approved, edited or scheduled on the board is not overwritten by a
 // new plan; only these can be planned again
@@ -37,6 +41,14 @@ const SCHEDULE_MIN_MINUTES = 2;
 const SCHEDULE_MAX_DAYS = 92;
 
 type StatsEntry = { capturedAt: string; metrics: Record<string, number> };
+// one problem in a plan-day request; index is the post's place in posts, or
+// null for the request itself (the timezone)
+type PlanDayError = {
+  index: number | null;
+  postId?: string;
+  slot?: string;
+  message: string;
+};
 
 @Injectable()
 export class ReviewsService {
@@ -49,79 +61,124 @@ export class ReviewsService {
 
   // Plans a day of posts in one request: each one is saved as a draft post
   // (never queued or scheduled) with its review row. Posts sent with a postId
-  // keep their id.
+  // keep their id. The whole request is checked before anything is written:
+  // when any post fails a check, nothing is planned and the 422 lists every
+  // problem of every post, not only the first one.
   async planDay(orgId: string, body: PlanDayDto) {
-    const tz = this.timezone(body.timezone);
+    const errors: PlanDayError[] = [];
+    const refuse = (index: number | null, messages: string[]) => {
+      const item = index === null ? undefined : body.posts[index];
+      for (const message of messages) {
+        errors.push({
+          index,
+          ...(item?.postId ? { postId: item.postId } : {}),
+          ...(item ? { slot: item.slot } : {}),
+          message,
+        });
+      }
+    };
 
-    const ids = body.posts.map((p) => p.postId).filter(Boolean) as string[];
-    if (new Set(ids).size !== ids.length) {
-      throw new BadRequestException('A postId appears more than once');
+    let tz: string | undefined;
+    try {
+      tz = this.timezone(body.timezone);
+    } catch (err) {
+      refuse(null, this.inputErrors(err));
     }
 
+    const ids = body.posts.map((p) => p.postId).filter(Boolean) as string[];
     const existing = ids.length
       ? await this._reviewsRepository.getPostsToPlan(orgId, ids)
       : [];
 
-    for (const id of ids) {
-      const post = existing.find((p) => p.id === id);
-      if (!post || post.deletedAt) {
-        throw new NotFoundException(`Post ${id} not found`);
-      }
-      if (post.parentPostId) {
-        throw new BadRequestException(
-          `Post ${id} is part of a thread, only single posts can be planned`
-        );
-      }
-      if (post.state !== 'DRAFT') {
-        throw new BadRequestException(
-          `Post ${id} is not a draft (${post.state}), only drafts can be planned again`
-        );
-      }
-      const status = post.review?.status as ReviewStatus | undefined;
-      if (status && !REPLANNABLE_STATUSES.includes(status)) {
-        throw new BadRequestException(
-          `Post ${id} is ${status} on the review board and can't be planned again`
-        );
-      }
-    }
-
-    // validate and map everything before writing anything
     const planned = await Promise.all(
-      body.posts.map(async (item) => {
+      body.posts.map(async (item, index) => {
+        const problems: string[] = [];
         const selectedVariant = item.selectedVariant || 'A';
         const content = item.variants[selectedVariant];
+        const existingPost = existing.find((p) => p.id === item.postId);
+
+        if (item.postId) {
+          const first = body.posts.findIndex((p) => p.postId === item.postId);
+          if (first !== index) {
+            problems.push(`Post ${item.postId} is also at posts[${first}]`);
+          }
+          const reason = this.refuseToPlan(item.postId, existingPost);
+          if (reason) {
+            problems.push(reason);
+          }
+        }
+
         if (!content) {
-          throw new BadRequestException(
-            `Variant ${selectedVariant} is selected but empty`
+          problems.push(`Variant ${selectedVariant} is selected but empty`);
+        }
+
+        // with an unknown timezone (refused above) a slot without an offset
+        // is still checked as a date, but not as past or future
+        let plannedSlot: Date | undefined;
+        try {
+          plannedSlot = this.toUtc(item.slot, tz || DEFAULT_TIMEZONE);
+        } catch (err) {
+          problems.push(...this.inputErrors(err));
+        }
+        if (
+          plannedSlot &&
+          (tz || this.hasOffset(item.slot)) &&
+          dayjs(plannedSlot).isBefore(dayjs())
+        ) {
+          problems.push(
+            `The slot ${item.slot} is ${this.describeSlot(
+              plannedSlot
+            )}, which has passed`
           );
         }
 
-        const plannedSlot = this.toUtc(item.slot, tz);
-        const group = existing.find((p) => p.id === item.postId)?.group;
+        // Approve day refuses a post with a link; every variant is checked
+        // because the board can switch to any of them before approving
+        for (const variant of ['A', 'B', 'C'] as const) {
+          const [link] = findLinks(item.variants[variant]);
+          if (link) {
+            problems.push(
+              `Variant ${variant} has the link ${link}, remove it first`
+            );
+          }
+        }
 
-        const post = await this._postsService.mapTypeToPost(
-          {
-            type: 'draft',
-            shortLink: false,
-            date: plannedSlot.toISOString(),
-            tags: [],
-            posts: [
-              {
-                integration: { id: item.integrationId },
-                ...(group ? { group } : {}),
-                value: [
-                  {
-                    ...(item.postId ? { id: item.postId } : {}),
-                    content,
-                    image: [],
-                  },
-                ],
-                settings: (item.settings || {}) as any,
-              },
-            ],
-          } as CreatePostDto,
-          orgId
-        );
+        let post: CreatePostDto | undefined;
+        try {
+          post = await this._postsService.mapTypeToPost(
+            {
+              type: 'draft',
+              shortLink: false,
+              // a slot that can't be read is already refused; any date lets
+              // the integration and its settings be checked too
+              date: (plannedSlot || new Date()).toISOString(),
+              tags: [],
+              posts: [
+                {
+                  integration: { id: item.integrationId },
+                  ...(existingPost?.group ? { group: existingPost.group } : {}),
+                  value: [
+                    {
+                      ...(item.postId ? { id: item.postId } : {}),
+                      // an empty selected variant is refused above
+                      content: content || item.variants.A,
+                      image: [],
+                    },
+                  ],
+                  settings: (item.settings || {}) as any,
+                },
+              ],
+            } as CreatePostDto,
+            orgId
+          );
+        } catch (err) {
+          problems.push(...this.inputErrors(err));
+        }
+
+        refuse(index, problems);
+        if (problems.length || !post || !plannedSlot) {
+          return undefined;
+        }
 
         return {
           item,
@@ -137,8 +194,23 @@ export class ReviewsService {
       })
     );
 
+    if (errors.length) {
+      errors.sort((a, b) => (a.index ?? -1) - (b.index ?? -1));
+      throw new UnprocessableEntityException({
+        statusCode: 422,
+        error: 'Unprocessable Entity',
+        message: errors.map(({ index, message }) =>
+          index === null ? message : `posts[${index}]: ${message}`
+        ),
+        errors,
+      });
+    }
+
     const result = [];
     for (const plan of planned) {
+      if (!plan) {
+        continue;
+      }
       // one createPost per post, so each one gets its own batch and group
       const [created] = await this._postsService.createPost(
         orgId,
@@ -421,6 +493,32 @@ export class ReviewsService {
     };
   }
 
+  // why an existing post can't be planned again, or nothing when it can
+  private refuseToPlan(
+    postId: string,
+    post?: {
+      state: string;
+      deletedAt: Date | null;
+      parentPostId: string | null;
+      review: { status: string } | null;
+    }
+  ) {
+    if (!post || post.deletedAt) {
+      return `Post ${postId} not found`;
+    }
+    if (post.parentPostId) {
+      return `Post ${postId} is part of a thread, only single posts can be planned`;
+    }
+    if (post.state !== 'DRAFT') {
+      return `Post ${postId} is not a draft (${post.state}), only drafts can be planned again`;
+    }
+    const status = post.review?.status as ReviewStatus | undefined;
+    if (status && !REPLANNABLE_STATUSES.includes(status)) {
+      return `Post ${postId} is ${status} on the review board and can't be planned again`;
+    }
+    return undefined;
+  }
+
   // why a card can't be scheduled, or nothing when it can
   private refuseToSchedule(
     status: ReviewStatus,
@@ -464,7 +562,14 @@ export class ReviewsService {
   // review's planned slot follows it. The review status doesn't change.
   async moveSlot(orgId: string, postId: string, body: MoveReviewSlotDto) {
     const tz = this.timezone(body.timezone);
-    const plannedSlot = this.toUtc(body.slot, tz);
+    // a slot that can't be read or has passed is refused like plan-day's,
+    // with a 422 that shows it in ET
+    let plannedSlot: Date;
+    try {
+      plannedSlot = this.toUtc(body.slot, tz);
+    } catch (err) {
+      throw new UnprocessableEntityException(this.inputErrors(err).join(', '));
+    }
 
     const review = await this._reviewsRepository.getReviewForSlot(
       orgId,
@@ -485,7 +590,11 @@ export class ReviewsService {
     }
 
     if (dayjs(plannedSlot).isBefore(dayjs())) {
-      throw new BadRequestException(`The slot ${body.slot} has passed`);
+      throw new UnprocessableEntityException(
+        `The slot ${body.slot} is ${this.describeSlot(
+          plannedSlot
+        )}, which has passed`
+      );
     }
     const day = (date: Date) => dayjs(date).tz(tz).format('YYYY-MM-DD');
     if (day(plannedSlot) !== day(review.plannedSlot)) {
@@ -566,17 +675,46 @@ export class ReviewsService {
 
   // a slot with an offset (or Z) is taken as is, one without is read in tz
   private toUtc(slot: string, tz: string) {
-    // the timezone plugin throws on a slot it can't read
-    if (!dayjs(slot).isValid()) {
+    // an ISO 8601 date and time; dayjs alone reads "tomorrow at 9" as 2001,
+    // and the timezone plugin throws on a slot it can't read
+    if (
+      !/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(slot) ||
+      !dayjs(slot).isValid()
+    ) {
       throw new BadRequestException(`Invalid slot ${slot}`);
     }
-    const parsed = /([zZ]|[+-]\d{2}:?\d{2})$/.test(slot)
-      ? dayjs.utc(slot)
-      : dayjs.tz(slot, tz);
+    const parsed = this.hasOffset(slot) ? dayjs.utc(slot) : dayjs.tz(slot, tz);
     if (!parsed.isValid()) {
       throw new BadRequestException(`Invalid slot ${slot}`);
     }
     return parsed.utc().toDate();
+  }
+
+  private hasOffset(slot: string) {
+    return /([zZ]|[+-]\d{2}:?\d{2})$/.test(slot);
+  }
+
+  // e.g. "Fri Dec 4, 2026 9:00 AM ET (14:00 UTC)"
+  private describeSlot(slot: Date) {
+    return `${dayjs(slot)
+      .tz(DISPLAY_TIMEZONE)
+      .format('ddd MMM D, YYYY h:mm A')} ET (${dayjs(slot)
+      .utc()
+      .format('HH:mm')} UTC)`;
+  }
+
+  // the messages of a refusal for bad input (a 4xx), so they can be listed
+  // with the others; a server failure is rethrown as it is
+  private inputErrors(err: unknown): string[] {
+    if (!(err instanceof HttpException) || err.getStatus() >= 500) {
+      throw err;
+    }
+    const response = err.getResponse();
+    const message =
+      typeof response === 'string'
+        ? response
+        : (response as { message?: string | string[] }).message;
+    return ([] as string[]).concat(message || err.message);
   }
 
   private parse<T>(value: string | null, fallback: T): T {
