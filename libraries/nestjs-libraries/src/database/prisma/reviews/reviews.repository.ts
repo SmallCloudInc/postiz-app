@@ -1,5 +1,8 @@
-import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
-import { Injectable } from '@nestjs/common';
+import {
+  PrismaRepository,
+  PrismaTransaction,
+} from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
+import { BadRequestException, Injectable } from '@nestjs/common';
 
 const reviewSelect = {
   postId: true,
@@ -28,7 +31,8 @@ const reviewSelect = {
 export class ReviewsRepository {
   constructor(
     private _postReview: PrismaRepository<'postReview'>,
-    private _post: PrismaRepository<'post'>
+    private _post: PrismaRepository<'post'>,
+    private _transaction: PrismaTransaction
   ) {}
 
   // the posts a plan-day request wants to re-plan, with their review status
@@ -123,6 +127,66 @@ export class ReviewsRepository {
       where: { postId, organizationId: orgId },
       data: { latestStats, statsHistory, statsUpdatedAt },
       select: { postId: true },
+    });
+  }
+
+  // what choosing a variant needs to check first
+  getReviewForVariant(orgId: string, postId: string) {
+    return this._postReview.model.postReview.findFirst({
+      where: {
+        organizationId: orgId,
+        postId,
+        post: { deletedAt: null },
+      },
+      select: {
+        variants: true,
+        status: true,
+        post: {
+          select: {
+            state: true,
+            parentPostId: true,
+          },
+        },
+      },
+    });
+  }
+
+  // Writes the variant to the review and its text to the draft post, in one
+  // transaction. Both writes are conditional on the checks the service made,
+  // so a post scheduled or a review approved in between is left alone and
+  // nothing is written. The variant's text becomes the original text, so a
+  // later edit is still told apart from it.
+  selectVariant(
+    orgId: string,
+    postId: string,
+    variant: string,
+    content: string,
+    statuses: string[]
+  ) {
+    return this._transaction.model.$transaction(async (tx) => {
+      const review = await tx.postReview.updateMany({
+        where: {
+          organizationId: orgId,
+          postId,
+          status: { in: statuses },
+        },
+        data: { selectedVariant: variant, originalText: content },
+      });
+      const post = await tx.post.updateMany({
+        where: {
+          organizationId: orgId,
+          id: postId,
+          state: 'DRAFT',
+          deletedAt: null,
+          parentPostId: null,
+        },
+        data: { content },
+      });
+      if (!review.count || !post.count) {
+        throw new BadRequestException(
+          `Post ${postId} changed while choosing the variant, reload the board`
+        );
+      }
     });
   }
 }
