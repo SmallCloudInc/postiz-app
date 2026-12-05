@@ -751,23 +751,12 @@ export class ReviewsService {
           metrics: s.metrics,
         }));
 
-      const all = [
+      const history = [
         ...this.parse<StatsEntry[]>(review.statsHistory, []),
         ...entries,
-      ].sort((a, b) => a.capturedAt.localeCompare(b.capturedAt));
-      // the cap keeps the newest snapshots and each window's snapshot, so
-      // the 1h and 24h windows outlast frequent ingests
-      const windows = new Set(
-        Object.values(this.statsWindows(all, review.post.publishDate))
-          .filter((entry): entry is StatsEntry => !!entry)
-          .map((entry) => entry.capturedAt)
-      );
-      const newest = all
-        .filter((entry) => !windows.has(entry.capturedAt))
-        .slice(-(STATS_HISTORY_LIMIT - windows.size));
-      const history = all.filter(
-        (entry) => windows.has(entry.capturedAt) || newest.includes(entry)
-      );
+      ]
+        .sort((a, b) => a.capturedAt.localeCompare(b.capturedAt))
+        .slice(-STATS_HISTORY_LIMIT);
       const latest = history[history.length - 1];
 
       await this._reviewsRepository.updateStats(
