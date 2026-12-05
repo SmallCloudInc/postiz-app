@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import dayjs from 'dayjs';
@@ -41,6 +42,8 @@ type StatsEntry = { capturedAt: string; metrics: Record<string, number> };
 
 @Injectable()
 export class ReviewsService {
+  private readonly _logger = new Logger(ReviewsService.name);
+
   constructor(
     private _reviewsRepository: ReviewsRepository,
     private _postsService: PostsService,
@@ -333,6 +336,7 @@ export class ReviewsService {
           postId: review.postId,
           status,
           state: post.state,
+          publishDate: review.plannedSlot,
           reason,
         });
         continue;
@@ -355,8 +359,16 @@ export class ReviewsService {
           SCHEDULABLE_STATUSES
         );
       } catch (err) {
-        // changed since it was read, e.g. a second press scheduled it first:
-        // report it as it is now, not as it was
+        // A refused conditional write means it changed since it was read
+        // (e.g. a second press scheduled it first); anything else failed.
+        // Either way it is reported as it is now, not as it was.
+        const changed = err instanceof BadRequestException;
+        if (!changed) {
+          this._logger.error(
+            `Approve day could not schedule post ${review.postId}`,
+            err instanceof Error ? err.stack : String(err)
+          );
+        }
         const now = await this._reviewsRepository
           .getReviewState(orgId, review.postId)
           .catch(() => null);
@@ -371,7 +383,10 @@ export class ReviewsService {
             postId: review.postId,
             status: now?.status || status,
             state: now?.post.state || post.state,
-            reason: 'It changed while scheduling, reload the board',
+            publishDate: now?.post.publishDate || review.plannedSlot,
+            reason: changed
+              ? 'It changed while scheduling, reload the board'
+              : 'Could not schedule it, try again',
           });
         }
         continue;

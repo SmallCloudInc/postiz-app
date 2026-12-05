@@ -119,9 +119,8 @@ export const ReviewBoard: FC = () => {
         );
       } finally {
         setApproving(false);
-        if (!dryRun) {
-          mutate();
-        }
+        // after a dry run too, so a card planned since the board loaded shows
+        mutate();
       }
     },
     [approving, saving, date, fetch, toaster, mutate, t]

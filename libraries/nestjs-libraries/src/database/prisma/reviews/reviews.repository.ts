@@ -272,9 +272,11 @@ export class ReviewsRepository {
   }
 
   // Schedules a draft at its planned slot and marks its review scheduled, in
-  // one transaction: the post goes from DRAFT to QUEUE as changeDate's
-  // schedule action sets it (date, no release). Both writes are conditional
-  // on the checks the service made, as in selectVariant, so a post changed in
+  // one transaction. Unlike PostsRepository.changeDate, which keeps a draft a
+  // draft, the post goes straight from DRAFT to QUEUE (with the date and no
+  // release, as changeDate's schedule action sets them), in a conditional
+  // write like PostsRepository.publishNow. Both writes are conditional on the
+  // checks the service made, as in selectVariant, so a post changed in
   // between is left as it was.
   scheduleReview(
     orgId: string,

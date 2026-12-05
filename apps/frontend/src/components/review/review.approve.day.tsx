@@ -9,13 +9,25 @@ import {
 
 export interface ApproveDayResult {
   scheduled: { postId: string; state: string; publishDate: string }[];
-  refused: { postId: string; status: string; state: string; reason: string }[];
+  refused: {
+    postId: string;
+    status: string;
+    state: string;
+    publishDate: string;
+    reason: string;
+  }[];
   alreadyScheduled: { postId: string; state: string; publishDate: string }[];
 }
 
 interface ReviewIntegration {
   id: string;
   name: string;
+}
+
+interface SectionItem {
+  postId: string;
+  publishDate: string;
+  note?: string;
 }
 
 const slotTime = new Intl.DateTimeFormat('en-US', {
@@ -25,31 +37,61 @@ const slotTime = new Intl.DateTimeFormat('en-US', {
   timeZoneName: 'short',
 });
 
-const PostLine: FC<{
-  post?: ReviewPost;
-  integration?: ReviewIntegration;
-  date: string;
-  note?: string;
-}> = ({ post, integration, date, note }) => {
+const formatSlot = (date?: string) => {
+  const parsed = date ? new Date(date) : null;
+  return parsed && !isNaN(parsed.getTime()) ? slotTime.format(parsed) : '';
+};
+
+// One list of cards in the confirm step or the report: each with its ET
+// time, channel and text, and why it was refused when it was. A card that
+// isn't on the loaded board still shows with its id.
+const PostSection: FC<{
+  title?: string;
+  items: SectionItem[];
+  posts: ReviewPost[];
+  integrations?: ReviewIntegration[];
+}> = ({ title, items, posts, integrations }) => {
   const t = useT();
-  const text = post
-    ? post.approvedText ?? post.variants[post.selectedVariant] ?? ''
-    : '';
+  if (!items.length) {
+    return null;
+  }
+
   return (
-    <li className="flex gap-[12px] text-[14px]">
-      <div className="w-[90px] shrink-0 font-[600]">
-        {slotTime.format(new Date(date))}
-      </div>
-      <div className="flex-1 min-w-0 flex flex-col">
-        <div className="truncate">
-          <span className="font-[600]">
-            {integration?.name || t('review_unknown_channel', 'Channel')}
-          </span>
-          {!!text && <span className="text-textItemBlur"> · {text}</span>}
-        </div>
-        {!!note && <div className="text-[13px] text-red-500">{note}</div>}
-      </div>
-    </li>
+    <div className="flex flex-col gap-[8px]">
+      {!!title && <div className="text-[13px] text-textItemBlur">{title}</div>}
+      <ul className="flex flex-col gap-[8px]">
+        {items.map((item) => {
+          const post = posts.find((p) => p.postId === item.postId);
+          const integration = integrations?.find(
+            (p) => p.id === post?.integrationId
+          );
+          const text = post
+            ? post.approvedText ?? post.variants[post.selectedVariant] ?? ''
+            : item.postId;
+          return (
+            <li key={item.postId} className="flex gap-[12px] text-[14px]">
+              <div className="w-[90px] shrink-0 font-[600]">
+                {formatSlot(item.publishDate)}
+              </div>
+              <div className="flex-1 min-w-0 flex flex-col">
+                <div className="truncate">
+                  <span className="font-[600]">
+                    {integration?.name ||
+                      t('review_unknown_channel', 'Channel')}
+                  </span>
+                  {!!text && (
+                    <span className="text-textItemBlur"> · {text}</span>
+                  )}
+                </div>
+                {!!item.note && (
+                  <div className="text-[13px] text-red-500">{item.note}</div>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 };
 
@@ -66,18 +108,6 @@ export const ApproveDayConfirm: FC<{
 }> = ({ preview, posts, integrations, approving, onConfirm, onCancel }) => {
   const t = useT();
   const going = preview.scheduled.length;
-  const line = (postId: string, date: string, note?: string) => {
-    const post = posts.find((p) => p.postId === postId);
-    return (
-      <PostLine
-        key={postId}
-        post={post}
-        integration={integrations?.find((p) => p.id === post?.integrationId)}
-        date={date || post?.plannedSlot || ''}
-        note={note}
-      />
-    );
-  };
 
   return (
     <div className="border border-newTableBorder rounded-[12px] p-[20px] mobile:p-[14px] flex flex-col gap-[14px]">
@@ -93,33 +123,23 @@ export const ApproveDayConfirm: FC<{
               'No card on this day can be scheduled'
             )}
       </div>
-      {!!going && (
-        <ul className="flex flex-col gap-[8px]">
-          {preview.scheduled.map((p) => line(p.postId, p.publishDate))}
-        </ul>
-      )}
-      {!!preview.refused.length && (
-        <div className="flex flex-col gap-[8px]">
-          <div className="text-[13px] text-textItemBlur">
-            {t('review_approve_day_staying', 'These stay drafts:')}
-          </div>
-          <ul className="flex flex-col gap-[8px]">
-            {preview.refused.map((p) => line(p.postId, '', p.reason))}
-          </ul>
-        </div>
-      )}
-      {!!preview.alreadyScheduled.length && (
-        <div className="flex flex-col gap-[8px]">
-          <div className="text-[13px] text-textItemBlur">
-            {t('review_approve_day_before', 'Scheduled before, unchanged:')}
-          </div>
-          <ul className="flex flex-col gap-[8px]">
-            {preview.alreadyScheduled.map((p) =>
-              line(p.postId, p.publishDate, p.state)
-            )}
-          </ul>
-        </div>
-      )}
+      <PostSection
+        items={preview.scheduled}
+        posts={posts}
+        integrations={integrations}
+      />
+      <PostSection
+        title={t('review_approve_day_staying', 'These stay drafts:')}
+        items={preview.refused.map((p) => ({ ...p, note: p.reason }))}
+        posts={posts}
+        integrations={integrations}
+      />
+      <PostSection
+        title={t('review_approve_day_before', 'Scheduled before, unchanged:')}
+        items={preview.alreadyScheduled.map((p) => ({ ...p, note: p.state }))}
+        posts={posts}
+        integrations={integrations}
+      />
       <div className="text-[13px] text-textItemBlur">
         {t(
           'review_approve_day_note',
@@ -161,18 +181,6 @@ export const ApproveDayReport: FC<{
   onClose: () => void;
 }> = ({ result, posts, integrations, onClose }) => {
   const t = useT();
-  const line = (postId: string, date: string, note?: string) => {
-    const post = posts.find((p) => p.postId === postId);
-    return (
-      <PostLine
-        key={postId}
-        post={post}
-        integration={integrations?.find((p) => p.id === post?.integrationId)}
-        date={date}
-        note={note}
-      />
-    );
-  };
 
   return (
     <div className="border border-newTableBorder rounded-[12px] p-[20px] mobile:p-[14px] flex flex-col gap-[14px]">
@@ -195,45 +203,27 @@ export const ApproveDayReport: FC<{
           {t('review_close', 'Close')}
         </button>
       </div>
-      {!!result.scheduled.length && (
-        <div className="flex flex-col gap-[8px]">
-          <div className="text-[13px] text-textItemBlur">
-            {t('review_approve_day_queued', 'Scheduled (QUEUE):')}
-          </div>
-          <ul className="flex flex-col gap-[8px]">
-            {result.scheduled.map((p) => line(p.postId, p.publishDate))}
-          </ul>
-        </div>
-      )}
-      {!!result.refused.length && (
-        <div className="flex flex-col gap-[8px]">
-          <div className="text-[13px] text-textItemBlur">
-            {t('review_approve_day_refused', 'Refused, still drafts:')}
-          </div>
-          <ul className="flex flex-col gap-[8px]">
-            {result.refused.map((p) => {
-              const post = posts.find((c) => c.postId === p.postId);
-              return line(
-                p.postId,
-                post?.plannedSlot || '',
-                `${p.reason} (${p.state})`
-              );
-            })}
-          </ul>
-        </div>
-      )}
-      {!!result.alreadyScheduled.length && (
-        <div className="flex flex-col gap-[8px]">
-          <div className="text-[13px] text-textItemBlur">
-            {t('review_approve_day_before', 'Scheduled before, unchanged:')}
-          </div>
-          <ul className="flex flex-col gap-[8px]">
-            {result.alreadyScheduled.map((p) =>
-              line(p.postId, p.publishDate, p.state)
-            )}
-          </ul>
-        </div>
-      )}
+      <PostSection
+        title={t('review_approve_day_queued', 'Scheduled (QUEUE):')}
+        items={result.scheduled}
+        posts={posts}
+        integrations={integrations}
+      />
+      <PostSection
+        title={t('review_approve_day_refused', 'Refused, still drafts:')}
+        items={result.refused.map((p) => ({
+          ...p,
+          note: `${p.reason} (${p.state})`,
+        }))}
+        posts={posts}
+        integrations={integrations}
+      />
+      <PostSection
+        title={t('review_approve_day_before', 'Scheduled before, unchanged:')}
+        items={result.alreadyScheduled.map((p) => ({ ...p, note: p.state }))}
+        posts={posts}
+        integrations={integrations}
+      />
     </div>
   );
 };
