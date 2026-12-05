@@ -22,18 +22,20 @@ for x in "$P1 2026-12-03T14:00:00Z PUBLISHED 1996001000000000001 https://twitter
   set -- $x
   rid=$([ "$4" = NULL ] && echo NULL || echo "'$4'"); url=$([ "$5" = NULL ] && echo NULL || echo "'$5'")
   $P "update \"Post\" set \"publishDate\"='$2', state='$3', \"releaseId\"=$rid, \"releaseURL\"=$url where id='$1';
-      update \"PostReview\" set \"plannedSlot\"='$2', status='scheduled' where \"postId\"='$1';" >/dev/null
+      update \"PostReview\" set \"plannedSlot\"='$2', status='scheduled', \"latestStats\"=null, \"statsHistory\"=null, \"statsUpdatedAt\"=null, \"takingOff\"=false where \"postId\"='$1';" >/dev/null
 done
 $P "update \"PostReview\" set status='planned' where \"postId\"='$P4';" >/dev/null
 
 echo "## 1 get_review before any stats: release fields only on P1 and P2"
 board
 
-echo "## 2 aliases, an unknown name and a negative count: one 422 listing every problem"
+echo "## 2 aliases and an unknown name: one 422 listing every problem"
 ingest "{\"stats\":[
  {\"postId\":\"$P1\",\"metrics\":{\"impressions\":700,\"likes\":30}},
  {\"postId\":\"$P1\",\"metrics\":{\"impression_count\":700,\"retweets\":4}},
- {\"postId\":\"$P2\",\"metrics\":{\"impressions\":400,\"saves\":3,\"likes\":-1}}]}"
+ {\"postId\":\"$P2\",\"metrics\":{\"impressions\":400,\"saves\":3}}]}"
+echo "## 2b a negative count is refused by the request check (400)"
+ingest "{\"stats\":[{\"postId\":\"$P2\",\"metrics\":{\"impressions\":400,\"likes\":-1}}]}"
 echo "## 3 nothing was stored, not even the valid first item"
 board | grep "$P1"
 
@@ -53,7 +55,7 @@ board | grep "$P1"
 echo "## 7 P2: public metrics, then a verifiedImpressions figure pushed on its own; public impressions are never copied into it"
 ingest "{\"stats\":[
  {\"postId\":\"$P2\",\"metrics\":{\"impressions\":1200,\"likes\":30,\"replies\":5,\"reposts\":7,\"quotes\":2,\"bookmarks\":4,\"profile_clicks\":15},\"capturedAt\":\"2026-12-03T19:10:00Z\"},
- {\"postId\":\"$P2\",\"metrics\":{\"verifiedImpressions\":4200},\"capturedAt\":\"2026-12-04T19:00:00Z\"}]}" | head -1 | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const j=JSON.parse(s);console.log(JSON.stringify({updated:j.updated,notFound:j.notFound,timezone:j.timezone}));for(const p of j.posts)console.log(JSON.stringify(p))})"
+ {\"postId\":\"$P2\",\"metrics\":{\"verifiedImpressions\":4200},\"capturedAt\":\"2026-12-04T19:00:00Z\"}]}" | head -1 | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const j=JSON.parse(s);console.log(JSON.stringify({updated:j.updated,notFound:j.notFound}));for(const p of j.posts)console.log(JSON.stringify(p))})"
 
 echo "## 8 P3 (release unresolved) and P4 (draft) take stats; neither has release fields; an unknown post is notFound"
 ingest "{\"stats\":[

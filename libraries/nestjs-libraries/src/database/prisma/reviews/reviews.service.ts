@@ -320,7 +320,12 @@ export class ReviewsService {
         ...review,
         variants: this.parse(review.variants, {}),
         flags: this.parse(review.flags, []),
-        ...this.stats(review, statsHistory, post.publishDate),
+        ...this.stats(
+          this.parse(review.latestStats, null),
+          review.statsUpdatedAt,
+          this.parse<StatsEntry[]>(statsHistory, []),
+          post.publishDate
+        ),
         integrationId: post.integrationId,
         state: post.state,
         publishDate: post.publishDate,
@@ -789,7 +794,7 @@ export class ReviewsService {
         )
       : [];
 
-    const posts = [];
+    const posts: Array<{ postId: string } & Record<string, unknown>> = [];
     for (const review of reviews) {
       const entries: StatsEntry[] = body.stats
         .filter((s) => s.postId === review.postId)
@@ -829,11 +834,9 @@ export class ReviewsService {
         ...this.release(review.post),
         takingOff,
         ...this.stats(
-          {
-            latestStats: JSON.stringify(latest.metrics),
-            statsUpdatedAt: new Date(latest.capturedAt),
-          },
-          JSON.stringify(history),
+          latest.metrics,
+          new Date(latest.capturedAt),
+          history,
           review.post.publishDate
         ),
       });
@@ -843,26 +846,21 @@ export class ReviewsService {
     return {
       updated,
       notFound: postIds.filter((id) => !updated.includes(id)),
-      timezone: DISPLAY_TIMEZONE,
       posts,
     };
   }
 
-  // why a snapshot's metrics can't be stored, nothing when they can
+  // why a snapshot's metric names can't be stored, nothing when they can
   private refuseMetrics(metrics: Record<string, number>) {
     const problems: string[] = [];
-    for (const [name, value] of Object.entries(metrics || {})) {
+    for (const name of Object.keys(metrics || {})) {
       const canonical = STATS_METRIC_ALIASES[name];
       if (canonical) {
         problems.push(`${name} is not a metric name, send it as ${canonical}`);
       } else if (!STATS_METRICS.includes(name)) {
         problems.push(
-          `${name} is not a metric name, use one of ${STATS_METRICS.join(
-            ', '
-          )}`
+          `${name} is not a metric name, use one of ${STATS_METRICS.join(', ')}`
         );
-      } else if (value < 0) {
-        problems.push(`${name} can't be negative`);
       }
     }
     return problems;
@@ -891,13 +889,13 @@ export class ReviewsService {
 
   // A card's stats as the review routes return them: the latest snapshot,
   // the 1h, 24h and 7d windows and the whole history. Times are stored in
-  // UTC; each one also comes as capturedAtET, shown in America/Toronto.
+  // UTC; each one also comes as capturedAtET, shown in DISPLAY_TIMEZONE.
   private stats(
-    review: { latestStats: string | null; statsUpdatedAt: Date | null },
-    statsHistory: string | null,
+    latestStats: Record<string, number> | null,
+    statsUpdatedAt: Date | null,
+    history: StatsEntry[],
     publishDate: Date
   ) {
-    const history = this.parse<StatsEntry[]>(statsHistory, []);
     const shown = (entry: StatsEntry | null) =>
       entry && {
         capturedAt: entry.capturedAt,
@@ -905,13 +903,10 @@ export class ReviewsService {
         metrics: entry.metrics,
       };
     return {
-      latestStats: this.parse<Record<string, number> | null>(
-        review.latestStats,
-        null
-      ),
-      statsUpdatedAt: review.statsUpdatedAt,
-      statsUpdatedAtET: review.statsUpdatedAt
-        ? this.describeSlot(review.statsUpdatedAt)
+      latestStats,
+      statsUpdatedAt,
+      statsUpdatedAtET: statsUpdatedAt
+        ? this.describeSlot(statsUpdatedAt)
         : null,
       statsWindows: Object.fromEntries(
         Object.entries(this.statsWindows(history, publishDate)).map(
@@ -922,8 +917,8 @@ export class ReviewsService {
     };
   }
 
-  // Where a post was released: its URL and the provider's post id (the X
-  // status id), once it is published. A draft, a queued post or one that
+  // Where a post was released: its URL and the provider's post id (on X,
+  // the status id), once it is published. A draft, a queued post or one that
   // failed has neither, and neither does a release still being resolved.
   private release(post: {
     state: string;
