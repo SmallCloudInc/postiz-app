@@ -7,6 +7,7 @@ import { GetReviewDto } from '@gitroom/nestjs-libraries/dtos/reviews/get.review.
 import { SelectVariantDto } from '@gitroom/nestjs-libraries/dtos/reviews/select.variant.dto';
 import { EditReviewTextDto } from '@gitroom/nestjs-libraries/dtos/reviews/edit.review.text.dto';
 import { ApproveDayDto } from '@gitroom/nestjs-libraries/dtos/reviews/approve.day.dto';
+import { MoveReviewSlotDto } from '@gitroom/nestjs-libraries/dtos/reviews/move.review.slot.dto';
 
 // Review board routes for the signed-in user (the /review page). The API key
 // routes are in PublicReviewsController.
@@ -49,5 +50,14 @@ export class ReviewsController {
     @Body() body: ApproveDayDto
   ) {
     return this._reviewsService.approveDay(org.id, body);
+  }
+
+  @Put('/:postId/slot')
+  moveSlot(
+    @GetOrgFromRequest() org: Organization,
+    @Param('postId') postId: string,
+    @Body() body: MoveReviewSlotDto
+  ) {
+    return this._reviewsService.moveSlot(org.id, postId, body);
   }
 }

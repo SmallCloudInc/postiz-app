@@ -985,5 +985,8 @@
   "review_approve_day_queued": "Scheduled (QUEUE):",
   "review_approve_day_refused": "Refused, still drafts:",
   "review_approve_day_before": "Scheduled before, unchanged:",
-  "review_approve_day_failed": "Could not approve the day"
+  "review_approve_day_failed": "Could not approve the day",
+  "review_drag_to_move": "Drag to another time",
+  "review_move_failed": "Could not move the post",
+  "review_drop_here": "Drop here"
 }

@@ -349,4 +349,39 @@ export class ReviewsRepository {
       }
     });
   }
+
+  // what moving the card to another slot needs to check first
+  getReviewForSlot(orgId: string, postId: string) {
+    return this._postReview.model.postReview.findFirst({
+      where: {
+        organizationId: orgId,
+        postId,
+        post: { deletedAt: null },
+      },
+      select: {
+        status: true,
+        plannedSlot: true,
+        post: {
+          select: {
+            state: true,
+            parentPostId: true,
+            childrenPost: {
+              where: { deletedAt: null },
+              select: { id: true },
+              take: 1,
+            },
+          },
+        },
+      },
+    });
+  }
+
+  // the status is left as it is, moving a card doesn't approve it
+  updatePlannedSlot(orgId: string, postId: string, plannedSlot: Date) {
+    return this._postReview.model.postReview.update({
+      where: { postId, organizationId: orgId },
+      data: { plannedSlot },
+      select: { postId: true, status: true, plannedSlot: true },
+    });
+  }
 }
