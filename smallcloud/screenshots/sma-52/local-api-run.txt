@@ -1,0 +1,79 @@
+# SMA-52 local run of Approve day (throwaway Postgres/Redis/Temporal on forge, no orchestrator worker, STRIP_LINKS_FROM_X_POSTS=true, 2026-12-05)
+
+## 1 plan-day (API key): six posts on 2026-12-08 ET
+## 2 set up the cards: P2 edited inline, P3 edited with a link (LinkedIn allows it), P4 flagged, P5 thread reply, P6 approved
+{"postId":"cmxalmkyo0001fwjq0whaa9ff","status":"edited","approvedText":"P2 edited inline on the board."} HTTP 200
+{"postId":"cmxalmkyv0002fwjqwqm9bmve","status":"edited","approvedText":"P3 LinkedIn: read it at https://example.com/board"} HTTP 200
+cmxalmkyd0000fwjqjy6kwspt|DRAFT|2026-12-08 09:30 ET|planned|P1 planned, untouched: most teams have a
+cmxalmkyo0001fwjq0whaa9ff|DRAFT|2026-12-08 13:00 ET|edited|P2 edited inline on the board.
+cmxalmkyv0002fwjqwqm9bmve|DRAFT|2026-12-08 17:00 ET|edited|P3 LinkedIn: read it at https://example.
+cmxalmkz00003fwjqz8fj0owd|DRAFT|2026-12-08 18:00 ET|flagged|P4 will be flagged.
+cmxalmkz50004fwjq96mhtca2|DRAFT|2026-12-08 19:00 ET|planned|P5 gets a thread reply.
+cmxalmkz90005fwjqelpugmpx|DRAFT|2026-12-08 20:00 ET|approved|P6 approved.
+## 3 the API key can't approve: no public route, and the session route refuses it
+{"message":"Cannot POST /public/v1/reviews/approve-day","error":"Not Found","statusCode":404} HTTP 404
+ HTTP 401
+ HTTP 401
+nothing changed:
+DRAFT|7
+## 4 bad input
+{"message":["date should not be null or undefined","date must match /^\\d{4}-\\d{2}-\\d{2}$/ regular expression"],"error":"Bad Request","statusCode":400} HTTP 400
+{"message":"Unknown timezone Mars/Base","error":"Bad Request","statusCode":400} HTTP 400
+## 4b dry run (the confirm step): the same verdicts, nothing written
+scheduled        {"postId":"cmxalmkyd0000fwjqjy6kwspt","state":"DRAFT","publishDate":"2026-12-08T14:30:00.000Z"}
+scheduled        {"postId":"cmxalmkyo0001fwjq0whaa9ff","state":"DRAFT","publishDate":"2026-12-08T18:00:00.000Z"}
+scheduled        {"postId":"cmxalmkz90005fwjqelpugmpx","state":"DRAFT","publishDate":"2026-12-09T01:00:00.000Z"}
+refused          {"postId":"cmxalmkyv0002fwjqwqm9bmve","status":"edited","state":"DRAFT","publishDate":"2026-12-08T22:00:00.000Z","reason":"It has the link https://example.com/board, remove it first"}
+refused          {"postId":"cmxalmkz00003fwjqz8fj0owd","status":"flagged","state":"DRAFT","publishDate":"2026-12-08T23:00:00.000Z","reason":"It is flagged on the review board"}
+refused          {"postId":"cmxalmkz50004fwjq96mhtca2","status":"planned","state":"DRAFT","publishDate":"2026-12-09T00:00:00.000Z","reason":"It is part of a thread, only single posts can be approved here"}
+DRAFT|7
+approved|1
+edited|2
+flagged|1
+planned|2
+## 5 Approve day (session), twice at the same time
+first:
+scheduled        {"postId":"cmxalmkyd0000fwjqjy6kwspt","state":"QUEUE","publishDate":"2026-12-08T14:30:00.000Z"}
+scheduled        {"postId":"cmxalmkz90005fwjqelpugmpx","state":"QUEUE","publishDate":"2026-12-09T01:00:00.000Z"}
+refused          {"postId":"cmxalmkyv0002fwjqwqm9bmve","status":"edited","state":"DRAFT","publishDate":"2026-12-08T22:00:00.000Z","reason":"It has the link https://example.com/board, remove it first"}
+refused          {"postId":"cmxalmkz00003fwjqz8fj0owd","status":"flagged","state":"DRAFT","publishDate":"2026-12-08T23:00:00.000Z","reason":"It is flagged on the review board"}
+refused          {"postId":"cmxalmkz50004fwjq96mhtca2","status":"planned","state":"DRAFT","publishDate":"2026-12-09T00:00:00.000Z","reason":"It is part of a thread, only single posts can be approved here"}
+alreadyScheduled {"postId":"cmxalmkyo0001fwjq0whaa9ff","state":"QUEUE","publishDate":"2026-12-08T18:00:00.000Z"}
+second:
+scheduled        {"postId":"cmxalmkyo0001fwjq0whaa9ff","state":"QUEUE","publishDate":"2026-12-08T18:00:00.000Z"}
+refused          {"postId":"cmxalmkyv0002fwjqwqm9bmve","status":"edited","state":"DRAFT","publishDate":"2026-12-08T22:00:00.000Z","reason":"It has the link https://example.com/board, remove it first"}
+refused          {"postId":"cmxalmkz00003fwjqz8fj0owd","status":"flagged","state":"DRAFT","publishDate":"2026-12-08T23:00:00.000Z","reason":"It is flagged on the review board"}
+refused          {"postId":"cmxalmkz50004fwjq96mhtca2","status":"planned","state":"DRAFT","publishDate":"2026-12-09T00:00:00.000Z","reason":"It is part of a thread, only single posts can be approved here"}
+alreadyScheduled {"postId":"cmxalmkyd0000fwjqjy6kwspt","state":"QUEUE","publishDate":"2026-12-08T14:30:00.000Z"}
+alreadyScheduled {"postId":"cmxalmkz90005fwjqelpugmpx","state":"QUEUE","publishDate":"2026-12-09T01:00:00.000Z"}
+## 6 the posts after it: P1, P2, P6 QUEUE at their slots, the others still DRAFT
+cmxalmkyd0000fwjqjy6kwspt|QUEUE|2026-12-08 09:30 ET|scheduled|P1 planned, untouched: most teams have a
+cmxalmkyo0001fwjq0whaa9ff|QUEUE|2026-12-08 13:00 ET|scheduled|P2 edited inline on the board.
+cmxalmkyv0002fwjqwqm9bmve|DRAFT|2026-12-08 17:00 ET|edited|P3 LinkedIn: read it at https://example.
+cmxalmkz00003fwjqz8fj0owd|DRAFT|2026-12-08 18:00 ET|flagged|P4 will be flagged.
+cmxalmkz50004fwjq96mhtca2|DRAFT|2026-12-08 19:00 ET|planned|P5 gets a thread reply.
+cmxalmkz90005fwjqelpugmpx|QUEUE|2026-12-08 20:00 ET|scheduled|P6 approved.
+## 7 a workflow waits for each QUEUE post (no worker runs here, nothing published)
+cmxalmkyd0000fwjqjy6kwspt: WORKFLOW_EXECUTION_STATUS_RUNNING
+cmxalmkyo0001fwjq0whaa9ff: WORKFLOW_EXECUTION_STATUS_RUNNING
+cmxalmkz90005fwjqelpugmpx: WORKFLOW_EXECUTION_STATUS_RUNNING
+cmxalmkyv0002fwjqwqm9bmve: no workflow
+## 8 press again later: the scheduled ones are reported as before, unchanged
+refused          {"postId":"cmxalmkyv0002fwjqwqm9bmve","status":"edited","state":"DRAFT","publishDate":"2026-12-08T22:00:00.000Z","reason":"It has the link https://example.com/board, remove it first"}
+refused          {"postId":"cmxalmkz00003fwjqz8fj0owd","status":"flagged","state":"DRAFT","publishDate":"2026-12-08T23:00:00.000Z","reason":"It is flagged on the review board"}
+refused          {"postId":"cmxalmkz50004fwjq96mhtca2","status":"planned","state":"DRAFT","publishDate":"2026-12-09T00:00:00.000Z","reason":"It is part of a thread, only single posts can be approved here"}
+alreadyScheduled {"postId":"cmxalmkyd0000fwjqjy6kwspt","state":"QUEUE","publishDate":"2026-12-08T14:30:00.000Z"}
+alreadyScheduled {"postId":"cmxalmkyo0001fwjq0whaa9ff","state":"QUEUE","publishDate":"2026-12-08T18:00:00.000Z"}
+alreadyScheduled {"postId":"cmxalmkz90005fwjqelpugmpx","state":"QUEUE","publishDate":"2026-12-09T01:00:00.000Z"}
+## 9 today: a card 1 minute away and one already past are refused
+refused          {"postId":"cmxalmlqb0007fwjqglrd5hnh","status":"planned","state":"DRAFT","publishDate":"2026-12-05T15:00:15.472Z","reason":"Its slot has passed"}
+refused          {"postId":"cmxalmlq60006fwjqiht8mjg3","status":"planned","state":"DRAFT","publishDate":"2026-12-05T16:01:15.454Z","reason":"Its slot is less than 2 minutes from now"}
+## 10 a day more than 92 days ahead is refused
+refused          {"postId":"cmxalmlrb0008fwjq80ffz2f0","status":"planned","state":"DRAFT","publishDate":"2027-03-15T14:00:00.000Z","reason":"Its slot is more than 92 days ahead"}
+## 11 states at the end
+QUEUE|3
+DRAFT|7
+edited|1
+flagged|1
+planned|4
+scheduled|3
