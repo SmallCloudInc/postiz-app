@@ -19,6 +19,7 @@ import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/in
 import { WebhooksService } from '@gitroom/nestjs-libraries/database/prisma/webhooks/webhooks.service';
 import { getSsrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 import { TypedSearchAttributes } from '@temporalio/common';
+import { Context } from '@temporalio/activity';
 import {
   organizationId,
   postId as postIdSearchParam,
@@ -157,6 +158,20 @@ export class PostActivity {
   @ActivityMethod()
   async updatePost(id: string, postId: string, releaseURL: string) {
     await this._postService.updatePost(id, postId, releaseURL);
+  }
+
+  // One review stats wake (reviewStatsWorkflow); retried by the workflow's
+  // retry policy, which this reads to log the last attempt
+  @ActivityMethod()
+  async sendReviewStats(postId: string, window: string, publishedAt: string) {
+    const { attempt, retryPolicy } = Context.current().info;
+    await this._postService.sendReviewStats(
+      postId,
+      window,
+      publishedAt,
+      attempt,
+      retryPolicy?.maximumAttempts || attempt
+    );
   }
 
   @ActivityMethod()

@@ -85,3 +85,14 @@ The API key can plan, read and ingest stats; approving and scheduling stay on th
 ### Deleting a post in Postiz
 
 Deleting a draft (calendar, `DELETE /public/v1/posts/:id`, or with its channel) removes its card. A deleted post that was scheduled or published keeps its card row for its stats, but every review read leaves out the cards of deleted posts, so it no longer shows in `GET /public/v1/reviews` or on `/review`.
+
+### Stats wake (1h, 24h, 7d after publishing)
+
+When a post with a review card is confirmed published with a real release id, Postiz wakes Social at 1h, 24h and 7d after it published, so Social can read its public metrics and push them back with `ingest-stats`. Postiz never reads metrics, calls X, or calls `ingest-stats` itself.
+
+- **Env** (set by hand on the running instance, never stored): `SOCIAL_STATS_WEBHOOK_URL` (any URL, tailnet included: this is not the SSRF-guarded `Webhooks` path) and `SOCIAL_STATS_WEBHOOK_SECRET`. Either unset: no wake, one log line, publishing is unaffected.
+- **Start.** `PostsService.startReviewStats`, from `updatePost` (the confirmed publish), `updateReleaseId` (a `missing` release connected later) and `updateResolvedRelease`. It needs a card, `PUBLISHED`, and a release id that is not empty, not `missing`, and part of the release URL when there is one (so an X article saved as a draft, `https://x.com/i/articles`, is skipped; a provider whose release URL doesn't contain its id, such as Instagram's shortcode links, would be skipped too, which is fine while only X posts have cards). Thread replies have no card. A failed start is logged and never fails the publish.
+- **Workflow.** `reviewStatsWorkflow`, id `review-stats_<postId>`, started once (`REJECT_DUPLICATE`: a republish or a later confirmation does not start a second run). It has no `postId` search attribute, so terminating or restarting `post_<postId>` leaves it running. Durable sleeps: a window that came due while the worker or Temporal was down goes out as soon as they are back, late, in order.
+- **Request.** `POST` JSON `{ eventId, postId, reviewId, window, tweetId, releaseUrl, publishedAt, sentAt }`, `eventId` = `review-stats:<postId>:<window>` (the same on every retry), times in UTC. `publishedAt` is when the publish was confirmed; for a release connected later, the post's `updatedAt` before that update (when it was marked `PUBLISHED`, unless the post was edited since; Post has no published timestamp). Signed with Standard Webhooks (`webhook-id`, `webhook-timestamp`, `webhook-signature: v1,<base64 HMAC-SHA256>`) by the `standardwebhooks` package: a `whsec_` key is base64 after the prefix, any other key is used as its own bytes.
+- **Retries.** A non-2xx or network error is retried 5 times (2s, doubling, capped at 2 minutes), then logged with the post, window, `eventId` and last status, and abandoned. The next window still runs.
+- Posts published before this shipped get no wake (no backfill).
