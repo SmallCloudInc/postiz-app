@@ -44,6 +44,7 @@ export class PostsRepository {
     private _tags: PrismaRepository<'tags'>,
     private _tagsPosts: PrismaRepository<'tagsPosts'>,
     private _errors: PrismaRepository<'errors'>,
+    private _postReview: PrismaRepository<'postReview'>,
     private _encryptionService: EncryptionService
   ) {}
 
@@ -433,6 +434,16 @@ export class PostsRepository {
       },
       data: {
         deletedAt: new Date(),
+      },
+    });
+
+    // A deleted draft takes its review board card with it. The card of a
+    // post that was scheduled or published is kept for its stats; every
+    // review board read leaves out the cards of deleted posts.
+    await this._postReview.model.postReview.deleteMany({
+      where: {
+        organizationId: orgId,
+        post: { group, state: 'DRAFT' },
       },
     });
 
