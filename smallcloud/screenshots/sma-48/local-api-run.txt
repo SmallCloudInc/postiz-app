@@ -1,0 +1,50 @@
+# SMA-48 local run of the inline edit route (throwaway Postgres/Redis/Temporal on forge, STRIP_LINKS_FROM_X_POSTS=true, 2026-12-05)
+
+## 1 plan-day (API key): two X posts and one LinkedIn post on 2026-12-08 ET
+[{"postId":"cmxaklidh0003fwcqhq9r5leg","status":"planned","sel":"A"},{"postId":"cmxaklido0004fwcquqj4zwfa","status":"planned","sel":"A"},{"postId":"cmxaklidt0005fwcqblc70an5","status":"planned","sel":"A"}]
+posts in DB: 3
+## 2 flip P1 to hook B (SMA-46 route), so the original text is hook B
+{"postId":"cmxaklidh0003fwcqhq9r5leg","selectedVariant":"B"} HTTP 200
+cmxaklidh0003fwcqhq9r5leg|We cut our daily post review from 40 minutes to 5.|planned|B|We cut our daily post review from 40 minutes to 5.|<null>
+## 3 edit P1 inline (session)
+{"postId":"cmxaklidh0003fwcqhq9r5leg","status":"edited","approvedText":"We cut our daily post review from 40 minutes to 5. Here is the board we use."} HTTP 200
+## 4 P1 after the edit: same id, new content, original kept, approved set, status edited
+cmxaklidh0003fwcqhq9r5leg|We cut our daily post review from 40 minutes to 5. Here is the board we use.|edited|B|We cut our daily post review from 40 minutes to 5.|We cut our daily post review from 40 minutes to 5. Here is the board we use.
+posts in DB: 3 (was 3)
+## 5 edit P1 again with a scheme'd link: refused, names the link
+{"message":"Remove the link https://example.com/review-board, X posts can't carry links","error":"Bad Request","statusCode":400} HTTP 400
+## 6 a bare domain is a link on X too
+{"message":"Remove the link postiz.com, X posts can't carry links","error":"Bad Request","statusCode":400} HTTP 400
+## 7 P1 and P2 unchanged by 5 and 6
+cmxaklidh0003fwcqhq9r5leg|We cut our daily post review from 40 minutes to 5. Here is the board we use.|edited|B|We cut our daily post review from 40 minutes to 5.|We cut our daily post review from 40 minutes to 5. Here is the board we use.
+cmxaklido0004fwcquqj4zwfa|Drafts are cheap. Review is where the time goes.|planned|A|Drafts are cheap. Review is where the time goes.|<null>
+## 8 edit P1 a second time (edited stays editable), original still kept
+{"postId":"cmxaklidh0003fwcqhq9r5leg","status":"edited","approvedText":"We cut our daily review from 40 minutes to 5 minutes."} HTTP 200
+cmxaklidh0003fwcqhq9r5leg|We cut our daily review from 40 minutes to 5 minutes.|edited|B|We cut our daily post review from 40 minutes to 5.|We cut our daily review from 40 minutes to 5 minutes.
+## 9 an edited post can't flip its hook any more
+{"message":"Post cmxaklidh0003fwcqhq9r5leg is edited on the review board, its variant can't change","error":"Bad Request","statusCode":400} HTTP 400
+## 10 LinkedIn doesn't strip links, so a link saves there
+{"postId":"cmxaklidt0005fwcqblc70an5","status":"edited","approvedText":"Our review board is live: https://example.com/board"} HTTP 200
+## 11 empty / whitespace-only text
+{"message":"The text is empty","error":"Bad Request","statusCode":400} HTTP 400
+{"message":["content should not be null or undefined","content must be longer than or equal to 1 characters","content must be a string"],"error":"Bad Request","statusCode":400} HTTP 400
+## 12 unknown post
+{"message":"Post nope has no review","error":"Not Found","statusCode":404} HTTP 404
+## 13 approved review is locked (status set to approved in the DB for this check)
+{"message":"Post cmxaklido0004fwcquqj4zwfa is approved on the review board, its text can't change","error":"Bad Request","statusCode":400} HTTP 400
+## 14 queued post is locked (state set to QUEUE in the DB for this check)
+{"message":"Post cmxaklido0004fwcquqj4zwfa is not a single draft, edit it in the post editor","error":"Bad Request","statusCode":400} HTTP 400
+## 15 a post with a thread reply is locked (open it in the post editor)
+{"message":"Post cmxaklido0004fwcquqj4zwfa is not a single draft, edit it in the post editor","error":"Bad Request","statusCode":400} HTTP 400
+P2 after 11-15:
+cmxaklido0004fwcquqj4zwfa|Drafts are cheap. Review is where the time goes.|planned|A|Drafts are cheap. Review is where the time goes.|<null>
+## 16 no session / API key only: 401, and no public edit route
+ HTTP 401
+ HTTP 401
+{"message":"Cannot PUT /public/v1/reviews/cmxaklido0004fwcquqj4zwfa/text","error":"Not Found","statusCode":404} HTTP 404
+## 17 get-review (API key, the get_review route) returns original and approved text
+{"postId":"cmxaklidh0003fwcqhq9r5leg","status":"edited","state":"DRAFT","originalText":"We cut our daily post review from 40 minutes to 5.","approvedText":"We cut our daily review from 40 minutes to 5 minutes."}
+{"postId":"cmxaklido0004fwcquqj4zwfa","status":"planned","state":"DRAFT","originalText":"Drafts are cheap. Review is where the time goes.","approvedText":null}
+{"postId":"cmxaklidt0005fwcqblc70an5","status":"edited","state":"DRAFT","originalText":"Our review board is live.","approvedText":"Our review board is live: https://example.com/board"}
+## 18 nothing was scheduled
+DRAFT|3
