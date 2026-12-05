@@ -102,22 +102,29 @@ export class ReviewsService {
           if (first !== index) {
             problems.push(`Post ${item.postId} is also at posts[${first}]`);
           }
-          problems.push(...this.refuseToPlan(item.postId, existingPost));
+          const reason = this.refuseToPlan(item.postId, existingPost);
+          if (reason) {
+            problems.push(reason);
+          }
         }
 
         if (!content) {
           problems.push(`Variant ${selectedVariant} is selected but empty`);
         }
 
+        // with an unknown timezone (refused above) a slot without an offset
+        // is still checked as a date, but not as past or future
         let plannedSlot: Date | undefined;
-        if (tz || this.hasOffset(item.slot)) {
-          try {
-            plannedSlot = this.toUtc(item.slot, tz || DEFAULT_TIMEZONE);
-          } catch (err) {
-            problems.push(...this.inputErrors(err));
-          }
+        try {
+          plannedSlot = this.toUtc(item.slot, tz || DEFAULT_TIMEZONE);
+        } catch (err) {
+          problems.push(...this.inputErrors(err));
         }
-        if (plannedSlot && dayjs(plannedSlot).isBefore(dayjs())) {
+        if (
+          plannedSlot &&
+          (tz || this.hasOffset(item.slot)) &&
+          dayjs(plannedSlot).isBefore(dayjs())
+        ) {
           problems.push(
             `The slot ${item.slot} is ${this.describeSlot(
               plannedSlot
@@ -125,7 +132,8 @@ export class ReviewsService {
           );
         }
 
-        // the same rule as Approve day, which refuses a post with a link
+        // Approve day refuses a post with a link; every variant is checked
+        // because the board can switch to any of them before approving
         for (const variant of ['A', 'B', 'C'] as const) {
           const [link] = findLinks(item.variants[variant]);
           if (link) {
@@ -485,7 +493,7 @@ export class ReviewsService {
     };
   }
 
-  // why an existing post can't be planned again, nothing when it can
+  // why an existing post can't be planned again, or nothing when it can
   private refuseToPlan(
     postId: string,
     post?: {
@@ -496,25 +504,19 @@ export class ReviewsService {
     }
   ) {
     if (!post || post.deletedAt) {
-      return [`Post ${postId} not found`];
+      return `Post ${postId} not found`;
     }
     if (post.parentPostId) {
-      return [
-        `Post ${postId} is part of a thread, only single posts can be planned`,
-      ];
+      return `Post ${postId} is part of a thread, only single posts can be planned`;
     }
     if (post.state !== 'DRAFT') {
-      return [
-        `Post ${postId} is not a draft (${post.state}), only drafts can be planned again`,
-      ];
+      return `Post ${postId} is not a draft (${post.state}), only drafts can be planned again`;
     }
     const status = post.review?.status as ReviewStatus | undefined;
     if (status && !REPLANNABLE_STATUSES.includes(status)) {
-      return [
-        `Post ${postId} is ${status} on the review board and can't be planned again`,
-      ];
+      return `Post ${postId} is ${status} on the review board and can't be planned again`;
     }
-    return [];
+    return undefined;
   }
 
   // why a card can't be scheduled, or nothing when it can
