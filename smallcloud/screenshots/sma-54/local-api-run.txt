@@ -136,3 +136,20 @@ HTTP 400
 }
 HTTP 201
 ## after: 8 posts, 8 reviews
+
+# move-slot run (2026-12-05T16:34Z, same throwaway backend)
+
+## 5 move-slot: a slot that isn't a date is a 422
+PUT {"slot":"tomorrow at 9"}
+{"message":"Invalid slot tomorrow at 9","error":"Unprocessable Entity","statusCode":422} HTTP 422
+## 6 move-slot: a past slot is a 422 and shows the slot in ET and UTC
+PUT {"slot":"2026-12-04T09:00:00"}
+{"message":"The slot 2026-12-04T09:00:00 is Fri Dec 4, 2026 9:00 AM ET (14:00 UTC), which has passed","error":"Unprocessable Entity","statusCode":422} HTTP 422
+PUT {"slot":"2026-12-01T15:00:00Z"}
+{"message":"The slot 2026-12-01T15:00:00Z is Tue Dec 1, 2026 10:00 AM ET (15:00 UTC), which has passed","error":"Unprocessable Entity","statusCode":422} HTTP 422
+## 7 move-slot: another day is still the 400 it was (not slot validation)
+PUT {"slot":"2026-12-10T10:00:00"}
+{"message":"Post cmxamuhyk0000fwut5a65cms6 can only move to another slot on 2026-12-09","error":"Bad Request","statusCode":400} HTTP 400
+## 8 move-slot: a slot later on the same day still moves (200)
+PUT {"slot":"2026-12-09T14:15:00"}
+{"postId":"cmxamuhyk0000fwut5a65cms6","status":"planned","plannedSlot":"2026-12-09T19:15:00.000Z"} HTTP 200
