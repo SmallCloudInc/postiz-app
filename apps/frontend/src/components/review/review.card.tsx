@@ -199,7 +199,8 @@ export const ReviewCard: FC<{
           {REVIEW_VARIANTS.map((variant) => {
             const selected = post.selectedVariant === variant;
             const disabled =
-              !post.variants[variant] || (!selected && (!canChange || busy));
+              !post.variants[variant] ||
+              (!selected && (!canChange || busy || draft !== null));
             return (
               <button
                 key={variant}

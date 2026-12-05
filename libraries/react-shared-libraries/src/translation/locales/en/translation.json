@@ -971,5 +971,6 @@
   "review_save": "Save",
   "review_cancel": "Cancel",
   "review_edit_failed": "Could not save the text",
+  "review_edit_busy": "Another card is saving, try again",
   "review_original_text": "Original draft"
 }

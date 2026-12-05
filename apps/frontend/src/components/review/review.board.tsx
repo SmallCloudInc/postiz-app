@@ -129,7 +129,7 @@ export const ReviewBoard: FC = () => {
   const editText = useCallback(
     async (post: ReviewPost, content: string): Promise<string | void> => {
       if (saving) {
-        return;
+        return t('review_edit_busy', 'Another card is saving, try again');
       }
       setSaving(post.postId);
       try {
@@ -140,6 +140,7 @@ export const ReviewBoard: FC = () => {
 
         if (!response.ok) {
           const body = await response.json().catch(() => ({}));
+          mutate();
           return (
             (Array.isArray(body?.message)
               ? body.message.join(', ')
