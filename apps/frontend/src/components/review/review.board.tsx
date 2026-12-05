@@ -1,6 +1,8 @@
 'use client';
 
-import { FC, useCallback, useMemo, useState } from 'react';
+import { FC, ReactNode, useCallback, useMemo, useState } from 'react';
+import clsx from 'clsx';
+import { useDrop } from 'react-dnd';
 import useSWR from 'swr';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
@@ -9,9 +11,12 @@ import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { LoadingComponent } from '@gitroom/frontend/components/layout/loading';
 import { useIntegrationList } from '@gitroom/frontend/components/launches/helpers/use.integration.list';
+import { DNDProvider } from '@gitroom/frontend/components/launches/helpers/dnd.provider';
 import {
+  REVIEW_CARD_DRAG,
   REVIEW_TIMEZONE,
   ReviewCard,
+  ReviewCardDragItem,
   ReviewPost,
   ReviewVariant,
 } from '@gitroom/frontend/components/review/review.card';
@@ -24,14 +29,95 @@ interface ReviewDay {
   posts: ReviewPost[];
 }
 
-// today's date on the board's clock, YYYY-MM-DD
-const todayInReviewTimezone = () =>
-  new Intl.DateTimeFormat('en-CA', {
-    timeZone: REVIEW_TIMEZONE,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date());
+const HOUR = 3600000;
+
+// a date on the board's clock, YYYY-MM-DD
+const reviewDate = new Intl.DateTimeFormat('en-CA', {
+  timeZone: REVIEW_TIMEZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+const todayInReviewTimezone = () => reviewDate.format(new Date());
+
+const slotLabel = new Intl.DateTimeFormat('en-US', {
+  timeZone: REVIEW_TIMEZONE,
+  hour: 'numeric',
+});
+
+// The start of each hour of the day on the board's clock, in UTC
+// milliseconds: 23 or 25 of them when the clocks change. Eastern Time is a
+// whole number of hours from UTC, so its hours start with the UTC ones.
+const hoursOfDay = (date: string) => {
+  const midnight = dayjs.utc(date).valueOf();
+  const hours: number[] = [];
+  for (let at = midnight - 14 * HOUR; at < midnight + 38 * HOUR; at += HOUR) {
+    if (reviewDate.format(at) === date) {
+      hours.push(at);
+    }
+  }
+  return hours;
+};
+
+// the card keeps its minutes in the hour it is dropped on
+const slotInHour = (hour: number, plannedSlot: string) =>
+  new Date(hour + (new Date(plannedSlot).getTime() % HOUR));
+
+// one hour of the board, a card dropped on it moves there
+const ReviewSlot: FC<{
+  hour: number;
+  onMove: (postId: string, slot: Date) => void;
+  children: ReactNode;
+}> = ({ hour, onMove, children }) => {
+  const t = useT();
+  const [{ over, canDrop }, dropRef] = useDrop(
+    () => ({
+      accept: REVIEW_CARD_DRAG,
+      canDrop: (item: ReviewCardDragItem) => {
+        const from = new Date(item.plannedSlot).getTime();
+        return (
+          (from < hour || from >= hour + HOUR) &&
+          slotInHour(hour, item.plannedSlot).getTime() > Date.now()
+        );
+      },
+      drop: (item: ReviewCardDragItem) => {
+        onMove(item.postId, slotInHour(hour, item.plannedSlot));
+      },
+      collect: (monitor) => ({
+        over: monitor.isOver(),
+        canDrop: monitor.canDrop(),
+      }),
+    }),
+    [hour, onMove]
+  );
+
+  return (
+    <div
+      // @ts-expect-error react-dnd's connector isn't typed as a ref
+      ref={dropRef}
+      className={clsx(
+        'flex gap-[12px] rounded-[12px] p-[6px] border border-dashed',
+        canDrop && over
+          ? 'border-btnPrimary bg-newBgColor'
+          : canDrop
+          ? 'border-newTableBorder'
+          : 'border-transparent'
+      )}
+    >
+      <div className="w-[56px] shrink-0 pt-[8px] text-[13px] text-textItemBlur">
+        {slotLabel.format(hour)}
+      </div>
+      <div className="flex-1 min-w-0 grid grid-cols-1 xl:grid-cols-2 gap-[12px] items-start min-h-[34px]">
+        {children}
+        {canDrop && over && (
+          <div className="self-center text-[13px] text-textItemBlur">
+            {t('review_drop_here', 'Drop here')}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
 
 // a YYYY-MM-DD date moved by whole days, without any timezone in the way
 const shiftDate = (date: string, days: number) =>
@@ -124,6 +210,58 @@ export const ReviewBoard: FC = () => {
     },
     [saving, fetch, toaster, mutate, t]
   );
+
+  // moves the card at once, and back if the server refuses
+  const moveSlot = useCallback(
+    async (postId: string, slot: Date) => {
+      if (saving) {
+        return;
+      }
+      setSaving(postId);
+      const plannedSlot = slot.toISOString();
+      mutate(
+        (current) =>
+          current && {
+            ...current,
+            posts: current.posts.map((p) =>
+              p.postId === postId
+                ? { ...p, plannedSlot, publishDate: plannedSlot }
+                : p
+            ),
+          },
+        { revalidate: false }
+      );
+      try {
+        const response = await fetch(`/reviews/${postId}/slot`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            slot: plannedSlot,
+            timezone: REVIEW_TIMEZONE,
+          }),
+        });
+
+        if (!response.ok) {
+          const body = await response.json().catch(() => ({}));
+          toaster.show(
+            body?.message || t('review_move_failed', 'Could not move the post'),
+            'warning'
+          );
+          mutate();
+        }
+      } catch (err) {
+        toaster.show(
+          t('review_move_failed', 'Could not move the post'),
+          'warning'
+        );
+        mutate();
+      } finally {
+        setSaving(null);
+      }
+    },
+    [saving, fetch, toaster, mutate, t]
+  );
+
+  const hours = useMemo(() => hoursOfDay(date), [date]);
 
   // resolves with the error to show on the card, or nothing once saved
   const editText = useCallback(
@@ -227,21 +365,35 @@ export const ReviewBoard: FC = () => {
           {t('review_nothing_planned', 'Nothing is planned for this day')}
         </div>
       ) : (
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-[12px] items-start">
-          {data.posts.map((post) => (
-            <ReviewCard
-              key={post.postId}
-              post={post}
-              integration={integrations?.find(
-                (p: any) => p.id === post.integrationId
-              )}
-              saving={saving === post.postId}
-              busy={!!saving}
-              onSelectVariant={(variant) => selectVariant(post, variant)}
-              onEditText={(content) => editText(post, content)}
-            />
-          ))}
-        </div>
+        <DNDProvider>
+          <div className="flex flex-col gap-[4px]">
+            {hours.map((hour) => (
+              <ReviewSlot key={hour} hour={hour} onMove={moveSlot}>
+                {data.posts
+                  .filter((post) => {
+                    const at = new Date(post.plannedSlot).getTime();
+                    return at >= hour && at < hour + HOUR;
+                  })
+                  .sort((a, b) => a.plannedSlot.localeCompare(b.plannedSlot))
+                  .map((post) => (
+                    <ReviewCard
+                      key={post.postId}
+                      post={post}
+                      integration={integrations?.find(
+                        (p: any) => p.id === post.integrationId
+                      )}
+                      saving={saving === post.postId}
+                      busy={!!saving}
+                      onSelectVariant={(variant) =>
+                        selectVariant(post, variant)
+                      }
+                      onEditText={(content) => editText(post, content)}
+                    />
+                  ))}
+              </ReviewSlot>
+            ))}
+          </div>
+        </DNDProvider>
       )}
     </div>
   );

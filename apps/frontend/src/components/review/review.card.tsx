@@ -2,6 +2,7 @@
 
 import { FC, useCallback, useState } from 'react';
 import clsx from 'clsx';
+import { useDrag } from 'react-dnd';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { PlatformIcon } from '@gitroom/frontend/components/ui/platform.icon.component';
 
@@ -18,6 +19,13 @@ const VARIANT_STATUSES = ['planned', 'flagged', 'revising'];
 // statuses whose text can still be edited, EDITABLE_STATUSES in
 // ReviewsService (which checks it again)
 const EDIT_STATUSES = [...VARIANT_STATUSES, 'edited'];
+
+// the drag type of a card, the board's slots accept it
+export const REVIEW_CARD_DRAG = 'review-card';
+export interface ReviewCardDragItem {
+  postId: string;
+  plannedSlot: string;
+}
 
 export interface ReviewPost {
   postId: string;
@@ -64,6 +72,20 @@ export const ReviewCard: FC<{
   const canEdit = post.state === 'DRAFT' && EDIT_STATUSES.includes(post.status);
   const [draft, setDraft] = useState<string | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
+  // single drafts only, ReviewsService.moveSlot checks it again
+  const canMove = post.state === 'DRAFT' && !busy && draft === null;
+
+  const [{ dragging }, dragRef, previewRef] = useDrag(
+    () => ({
+      type: REVIEW_CARD_DRAG,
+      item: { postId: post.postId, plannedSlot: post.plannedSlot },
+      canDrag: canMove,
+      collect: (monitor) => ({
+        dragging: monitor.isDragging(),
+      }),
+    }),
+    [post.postId, post.plannedSlot, canMove]
+  );
 
   const startEdit = useCallback(() => {
     setDraft(text);
@@ -92,8 +114,29 @@ export const ReviewCard: FC<{
   }, [draft, text, onEditText, cancelEdit]);
 
   return (
-    <div className="bg-newBgColorInner border border-newTableBorder rounded-[12px] p-[20px] mobile:p-[14px] flex flex-col gap-[16px]">
+    <div
+      // @ts-expect-error react-dnd's connector isn't typed as a ref
+      ref={previewRef}
+      className={clsx(
+        'bg-newBgColorInner border border-newTableBorder rounded-[12px] p-[20px] mobile:p-[14px] flex flex-col gap-[16px]',
+        dragging && 'opacity-40'
+      )}
+    >
       <div className="flex items-center gap-[8px] text-[14px]">
+        {post.state === 'DRAFT' && (
+          <div
+            // @ts-expect-error react-dnd's connector isn't typed as a ref
+            ref={dragRef}
+            title={t('review_drag_to_move', 'Drag to another time')}
+            aria-label={t('review_drag_to_move', 'Drag to another time')}
+            className={clsx(
+              'select-none text-textItemBlur leading-none tracking-[-2px]',
+              canMove ? 'cursor-grab' : 'opacity-40 cursor-not-allowed'
+            )}
+          >
+            ⋮⋮
+          </div>
+        )}
         <div className="font-[600]">
           {slotTime.format(new Date(post.plannedSlot))}
         </div>
