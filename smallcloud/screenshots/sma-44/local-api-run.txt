@@ -1,0 +1,31 @@
+# SMA-44 local API run (throwaway Postgres/Redis/Temporal on forge, 2026-12-05)
+
+## 1 no API key
+{"msg":"No API Key found"} HTTP 401
+## 2 plan-day: ET slot without offset + UTC slot
+{"posts":[{"postId":"cmxajucuh0000fwpq8u9v8gc0","status":"planned","selectedVariant":"B","plannedSlot":"2026-12-08T14:30:00.000Z","integrationId":"cmxajsfgb0001fw0hcojv6ucj"},{"postId":"cmxajucut0001fwpq8beyiwxi","status":"planned","selectedVariant":"A","plannedSlot":"2026-12-08T20:00:00.000Z","integrationId":"cmxajsfgb0001fw0hcojv6ucj"}]}
+## 3 get-review for 2026-12-08 ET
+[{"postId":"cmxajucuh0000fwpq8u9v8gc0","status":"planned","slot":"2026-12-08T14:30:00.000Z","sel":"B","variants":{"A":"Hook A one","B":"Hook B one","C":"Hook C one"},"original":"Hook B one","state":"DRAFT","publishDate":"2026-12-08T14:30:00.000Z","stats":null,"statsAt":null},{"postId":"cmxajucut0001fwpq8beyiwxi","status":"planned","slot":"2026-12-08T20:00:00.000Z","sel":"A","variants":{"A":"Hook A two"},"original":"Hook A two","state":"DRAFT","publishDate":"2026-12-08T20:00:00.000Z","stats":null,"statsAt":null}]
+## 4 re-plan the first post (same id, new slot with -05:00, variant C)
+{"posts":[{"postId":"cmxajucuh0000fwpq8u9v8gc0","status":"planned","selectedVariant":"C","plannedSlot":"2026-12-08T15:00:00.000Z","integrationId":"cmxajsfgb0001fw0hcojv6ucj"}]}
+## 5 ingest-stats: two readings for P1 (sent newest first), one unknown id
+{"updated":["cmxajucuh0000fwpq8u9v8gc0"],"notFound":["nope"]}
+## 6 bad metrics / empty postId
+{"message":["stats.0.postId should not be empty","stats.0.metrics must be an object of 1 to 20 numbers, e.g. { \"impressions\": 1200, \"likes\": 40 }"],"error":"Bad Request","statusCode":400}
+## 7 get-review status=planned after re-plan + stats
+[{"postId":"cmxajucuh0000fwpq8u9v8gc0","status":"planned","slot":"2026-12-08T15:00:00.000Z","sel":"C","variants":{"A":"New A","C":"New C"},"original":"New C","state":"DRAFT","publishDate":"2026-12-08T15:00:00.000Z","stats":{"impressions":250,"likes":9},"statsAt":"2026-12-08T18:00:00.000Z"},{"postId":"cmxajucut0001fwpq8beyiwxi","status":"planned","slot":"2026-12-08T20:00:00.000Z","sel":"A","variants":{"A":"Hook A two"},"original":"Hook A two","state":"DRAFT","publishDate":"2026-12-08T20:00:00.000Z","stats":null,"statsAt":null}]
+## 8 variant selected but empty
+{"message":"Variant B is selected but empty","error":"Bad Request","statusCode":400}
+## 9 bad timezone
+{"message":"Unknown timezone Mars/Base","error":"Bad Request","statusCode":400}
+
+## 10 re-plan an approved review
+{"message":"Post cmxajucuh0000fwpq8u9v8gc0 is approved on the review board and can't be planned again","error":"Bad Request","statusCode":400}
+## 11 re-plan a queued post
+{"message":"Post cmxajucuh0000fwpq8u9v8gc0 is queue, only drafts can be planned again","error":"Bad Request","statusCode":400}  (message since reworded to: is not a draft (QUEUE))
+## 12 unknown postId
+{"message":"Post nope not found","error":"Not Found","statusCode":404}
+## 13 wrong API key
+{"msg":"Invalid API key"}
+
+Posts after plan + re-plan: 2, reviews: 2 (re-plan kept the id, created nothing new).
