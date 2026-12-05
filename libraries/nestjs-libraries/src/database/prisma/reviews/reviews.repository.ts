@@ -37,7 +37,8 @@ export class ReviewsRepository {
     private _transaction: PrismaTransaction
   ) {}
 
-  // the posts a plan-day request wants to re-plan, with their review status
+  // the posts a plan-day request wants to re-plan or remove, with their
+  // review status
   getPostsToPlan(orgId: string, ids: string[]) {
     return this._post.model.post.findMany({
       where: {
@@ -50,12 +51,88 @@ export class ReviewsRepository {
         state: true,
         deletedAt: true,
         parentPostId: true,
+        childrenPost: {
+          where: { deletedAt: null },
+          select: { id: true },
+          take: 1,
+        },
         review: {
           select: {
             status: true,
+            plannedSlot: true,
           },
         },
       },
+    });
+  }
+
+  // the cards a plan-day request could collide with: those in its slots, and
+  // every card of the day it replaces
+  getCardsToPlanAround(
+    orgId: string,
+    slots: Date[],
+    day?: { from: Date; to: Date }
+  ) {
+    return this._postReview.model.postReview.findMany({
+      where: {
+        organizationId: orgId,
+        OR: [
+          { plannedSlot: { in: slots } },
+          ...(day ? [{ plannedSlot: { gte: day.from, lt: day.to } }] : []),
+        ],
+        post: { deletedAt: null },
+      },
+      orderBy: { plannedSlot: 'asc' },
+      select: {
+        postId: true,
+        status: true,
+        plannedSlot: true,
+        post: {
+          select: {
+            integrationId: true,
+            state: true,
+            parentPostId: true,
+            childrenPost: {
+              where: { deletedAt: null },
+              select: { id: true },
+              take: 1,
+            },
+          },
+        },
+      },
+    });
+  }
+
+  // Removes a planned card: its draft post is deleted (deletedAt, like
+  // PostsRepository.deletePost) and the card goes with it, in one
+  // transaction. Both writes are conditional on the checks the service made,
+  // as in scheduleReview, so a card approved or a post scheduled in between
+  // is left as it was.
+  removePlanned(orgId: string, postId: string, statuses: string[]) {
+    return this._transaction.model.$transaction(async (tx) => {
+      const review = await tx.postReview.deleteMany({
+        where: {
+          organizationId: orgId,
+          postId,
+          status: { in: statuses },
+        },
+      });
+      const post = await tx.post.updateMany({
+        where: {
+          organizationId: orgId,
+          id: postId,
+          state: 'DRAFT',
+          deletedAt: null,
+          parentPostId: null,
+          childrenPost: { none: { deletedAt: null } },
+        },
+        data: { deletedAt: new Date() },
+      });
+      if (!review.count || !post.count) {
+        throw new BadRequestException(
+          `Post ${postId} changed while removing it, reload the board`
+        );
+      }
     });
   }
 

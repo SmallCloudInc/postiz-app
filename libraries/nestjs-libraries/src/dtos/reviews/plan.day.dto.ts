@@ -1,6 +1,5 @@
 import {
   ArrayMaxSize,
-  ArrayMinSize,
   IsArray,
   IsDefined,
   IsIn,
@@ -8,6 +7,7 @@ import {
   IsObject,
   IsOptional,
   IsString,
+  Matches,
   MinLength,
   ValidateNested,
 } from 'class-validator';
@@ -29,7 +29,9 @@ export class PlanDayVariantsDto {
 }
 
 export class PlanDayPostDto {
-  // set to re-plan a post planned before; its id is kept
+  // set to re-plan a post planned before; its id is kept. Without it a new
+  // card is created, and a card already planned in the same slot on the same
+  // channel refuses the request instead of being duplicated.
   @IsOptional()
   @IsString()
   @IsNotEmpty()
@@ -67,11 +69,30 @@ export class PlanDayDto {
   @IsString()
   timezone?: string;
 
-  @IsDefined()
+  // Can be empty, or left out, when the request only removes cards or
+  // replaces a day with fewer cards.
+  @IsOptional()
   @IsArray()
-  @ArrayMinSize(1)
   @ArrayMaxSize(50)
   @Type(() => PlanDayPostDto)
   @ValidateNested({ each: true })
-  posts: PlanDayPostDto[];
+  posts?: PlanDayPostDto[];
+
+  // Replace the day: a date (YYYY-MM-DD) in `timezone`. Every post in the
+  // request must be on that day; the day's planned draft cards that are not
+  // in the request are removed. Cards that are approved, edited, flagged,
+  // revising or scheduled are never removed, they are listed as skipped.
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  replaceDay?: string;
+
+  // ids of planned draft cards to remove: the draft is deleted and its card
+  // goes with it. A card that is not planned, or a post that is not a draft,
+  // refuses the request.
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsString({ each: true })
+  @IsNotEmpty({ each: true })
+  remove?: string[];
 }
