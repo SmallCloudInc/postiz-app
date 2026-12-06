@@ -5,6 +5,7 @@ import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { DeskPage } from '@gitroom/frontend/components/desk/desk.shell';
 import { DeskEmptyState } from '@gitroom/frontend/components/desk/ui/feedback';
 import { DeskKbd } from '@gitroom/frontend/components/desk/ui/kbd';
+import { StatsOverdueBanner } from '@gitroom/frontend/components/review/review.stats.overdue';
 
 export type DeskPlaceholderPage =
   | 'research'
@@ -41,6 +42,7 @@ export const DeskPlaceholder: FC<{ page: DeskPlaceholderPage }> = ({ page }) => 
   const { title, description } = copy[page];
   return (
     <DeskPage title={title}>
+      {page === 'insights' && <StatsOverdueBanner className="mb-[16px]" />}
       <DeskEmptyState
         title={t('desk_coming_soon', '{{page}} is on its way', { page: title })}
         description={description}

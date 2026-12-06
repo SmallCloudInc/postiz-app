@@ -1,6 +1,13 @@
 'use client';
 
-import { FC, ReactNode, useCallback, useMemo, useState } from 'react';
+import {
+  FC,
+  ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import clsx from 'clsx';
 import { useDrop } from 'react-dnd';
 import useSWR from 'swr';
@@ -34,6 +41,7 @@ import {
   ApproveDayResult,
 } from '@gitroom/frontend/components/review/review.approve.day';
 import { ReviewWinnersList } from '@gitroom/frontend/components/review/review.winners';
+import { StatsOverdueBanner } from '@gitroom/frontend/components/review/review.stats.overdue';
 import {
   isShownReply,
   ReviewReply,
@@ -188,6 +196,13 @@ export const ReviewBoard: FC = () => {
   const [preview, setPreview] = useState<ApproveDayResult | null>(null);
   const [approving, setApproving] = useState(false);
   const [approved, setApproved] = useState<ApproveDayResult | null>(null);
+
+  // a link to another day (the overdue banner) keeps this component mounted:
+  // a confirm step must never outlive the day it previewed
+  useEffect(() => {
+    setPreview(null);
+    setApproved(null);
+  }, [date]);
 
   const changeDate = useCallback((next: string) => {
     if (!isReviewDate(next)) {
@@ -692,6 +707,8 @@ export const ReviewBoard: FC = () => {
           {t('review_times_in_et', 'Times are Eastern Time (America/Toronto).')}
         </div>
       </div>
+
+      <StatsOverdueBanner />
 
       {!!preview && (
         <ApproveDayConfirm
