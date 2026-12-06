@@ -1,5 +1,6 @@
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { Injectable } from '@nestjs/common';
+import { MediaLibraryQueryDto } from '@gitroom/nestjs-libraries/dtos/media/get.media.dto';
 import { SaveMediaInformationDto } from '@gitroom/nestjs-libraries/dtos/media/save.media.information.dto';
 
 @Injectable()
@@ -119,7 +120,12 @@ export class MediaRepository {
     });
   }
 
-  async getMedia(org: string, page: number, search?: string) {
+  async getMedia(
+    org: string,
+    page: number,
+    search?: string,
+    filter?: Pick<MediaLibraryQueryDto, 'kind' | 'source'>
+  ) {
     const pageNum = (page || 1) - 1;
     const trimmedSearch = search?.trim();
     const searchFilter = trimmedSearch
@@ -130,25 +136,31 @@ export class MediaRepository {
           },
         }
       : {};
-    const query = {
-      where: {
-        organization: {
-          id: org,
-        },
-        deletedAt: null,
-        status: { not: 'processing' },
-        ...searchFilter,
-      },
+    const videoPath = { endsWith: '.mp4', mode: 'insensitive' as const };
+    const kindFilter =
+      filter?.kind === 'video'
+        ? { path: videoPath }
+        : filter?.kind === 'image'
+        ? { NOT: { path: videoPath } }
+        : {};
+    const sourceFilter =
+      filter?.source === 'generated'
+        ? { originalName: null }
+        : filter?.source === 'uploaded'
+        ? { originalName: { not: null } }
+        : {};
+    const where = {
+      organizationId: org,
+      deletedAt: null as null,
+      // still being normalized: it shows up once the workflow releases it
+      status: { not: 'processing' },
+      // search and source can both test originalName, so they are ANDed
+      AND: [searchFilter, kindFilter, sourceFilter],
     };
-    const pages = Math.ceil((await this._media.model.media.count(query)) / 18);
+    const total = await this._media.model.media.count({ where });
+    const pages = Math.ceil(total / 18);
     const results = await this._media.model.media.findMany({
-      where: {
-        organizationId: org,
-        deletedAt: null,
-        // still being normalized: it shows up once the workflow releases it
-        status: { not: 'processing' },
-        ...searchFilter,
-      },
+      where,
       orderBy: {
         createdAt: 'desc',
       },
@@ -168,6 +180,7 @@ export class MediaRepository {
 
     return {
       pages,
+      total,
       results,
     };
   }
