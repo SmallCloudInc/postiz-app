@@ -128,12 +128,18 @@ export class MediaRepository {
   ) {
     const pageNum = (page || 1) - 1;
     const trimmedSearch = search?.trim();
+    // matches the name a library shows: the original name, or the stored
+    // name for files that have none (added by agents or the AI generator)
+    const nameContains = {
+      contains: trimmedSearch,
+      mode: 'insensitive' as const,
+    };
     const searchFilter = trimmedSearch
       ? {
-          originalName: {
-            contains: trimmedSearch,
-            mode: 'insensitive' as const,
-          },
+          OR: [
+            { originalName: nameContains },
+            { originalName: null, name: nameContains },
+          ],
         }
       : {};
     const videoPath = { endsWith: '.mp4', mode: 'insensitive' as const };

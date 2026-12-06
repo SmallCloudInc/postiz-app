@@ -1,0 +1,13 @@
+# SMA-99 API checks, 2026-12-06T14:47:01Z (session cookie, sma99 stack)
+# fced32 = start of the generated video's stored name (no original name)
+# ffa10f = start of team-call.mp4's stored name (not shown, so not matched)
+GET /media?page=1                             -> total 8 | 7433d8e0e785edb1058a916764cad8998.png, fced32d2aae510c12c6345a88d3ae4925.mp4, 586683a561b2b72810732984fa54977e3.png, demo.mp4, launch-hero.png, team-call.mp4, desk-notes.jpg, board.png
+GET /media?page=1&search=board                -> total 1 | board.png
+GET /media?page=1&search=fced32               -> total 1 | fced32d2aae510c12c6345a88d3ae4925.mp4
+GET /media?page=1&search=ffa10f               -> total 0 | 
+GET /media?page=1&search=MP4                  -> total 3 | fced32d2aae510c12c6345a88d3ae4925.mp4, demo.mp4, team-call.mp4
+GET /media?page=1&search=png&source=generated -> total 2 | 7433d8e0e785edb1058a916764cad8998.png, 586683a561b2b72810732984fa54977e3.png
+GET /media?page=1&search=fced32&kind=image    -> total 0 | 
+GET /media?page=1&kind=video&source=generated -> total 1 | fced32d2aae510c12c6345a88d3ae4925.mp4
+GET /media?page=1&kind=video&source=uploaded  -> total 2 | demo.mp4, team-call.mp4
+GET /media?page=1&search=zzz                  -> total 0 | 
