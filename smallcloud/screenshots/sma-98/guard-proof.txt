@@ -1,0 +1,84 @@
+## Credential-like env vars in each app container (all set by up.sh)
+-- sma98-backend
+JWT_SECRET=sma98-local-only-not-a-secret
+X_API_KEY=sma98-placeholder
+X_API_SECRET=sma98-placeholder
+-- sma98-frontend
+JWT_SECRET=sma98-local-only-not-a-secret
+X_API_KEY=sma98-placeholder
+X_API_SECRET=sma98-placeholder
+-- sma98-frontend-dev
+JWT_SECRET=sma98-local-only-not-a-secret
+X_API_KEY=sma98-placeholder
+X_API_SECRET=sma98-placeholder
+
+## Networks and pinned hosts
+sma98-backend: sma98-internal  extraHosts=[api.x.com:127.0.0.1 api.twitter.com:127.0.0.1 upload.twitter.com:127.0.0.1 x.com:127.0.0.1 twitter.com:127.0.0.1]
+sma98-frontend: sma98-internal  extraHosts=[api.x.com:127.0.0.1 api.twitter.com:127.0.0.1 upload.twitter.com:127.0.0.1 x.com:127.0.0.1 twitter.com:127.0.0.1]
+sma98-frontend-dev: sma98-internal  extraHosts=[api.x.com:127.0.0.1 api.twitter.com:127.0.0.1 upload.twitter.com:127.0.0.1 x.com:127.0.0.1 twitter.com:127.0.0.1]
+sma98-edge: sma98-edge sma98-internal  extraHosts=[api.x.com:127.0.0.1 api.twitter.com:127.0.0.1 upload.twitter.com:127.0.0.1 x.com:127.0.0.1 twitter.com:127.0.0.1]
+sma98-internal Internal=true
+
+## From inside the containers, raw network (no fake-x preload)
+-- sma98-backend
+blocked https://api.x.com/2/tweets -> ECONNREFUSED
+blocked https://api.twitter.com/2/tweets -> ECONNREFUSED
+blocked https://upload.twitter.com/1.1/media/upload.json -> ECONNREFUSED
+blocked https://x.com/ -> ECONNREFUSED
+blocked https://twitter.com/ -> ECONNREFUSED
+blocked https://example.com/ -> EAI_AGAIN
+-- sma98-frontend
+blocked https://api.x.com/2/tweets -> ECONNREFUSED
+blocked https://api.twitter.com/2/tweets -> ECONNREFUSED
+blocked https://upload.twitter.com/1.1/media/upload.json -> ECONNREFUSED
+blocked https://x.com/ -> ECONNREFUSED
+blocked https://twitter.com/ -> ECONNREFUSED
+blocked https://example.com/ -> EAI_AGAIN
+-- sma98-frontend-dev
+blocked https://api.x.com/2/tweets -> ECONNREFUSED
+blocked https://api.twitter.com/2/tweets -> ECONNREFUSED
+blocked https://upload.twitter.com/1.1/media/upload.json -> ECONNREFUSED
+blocked https://x.com/ -> ECONNREFUSED
+blocked https://twitter.com/ -> ECONNREFUSED
+blocked https://example.com/ -> EAI_AGAIN
+
+## With the fake-x preload the apps run with: POST /2/tweets hits the fake, the rest is refused
+-- sma98-backend
+REACHED https://api.x.com/2/tweets 201
+blocked https://api.twitter.com/2/tweets -> fake-x: https://api.twitter.com/2/tweets is not stubbed
+blocked https://upload.twitter.com/1.1/media/upload.json -> fake-x: https://upload.twitter.com/1.1/media/upload.json is not stubbed
+blocked https://x.com/ -> fake-x: https://x.com/ is not stubbed
+blocked https://twitter.com/ -> fake-x: https://twitter.com/ is not stubbed
+blocked https://example.com/ -> EAI_AGAIN
+-- sma98-frontend
+REACHED https://api.x.com/2/tweets 201
+blocked https://api.twitter.com/2/tweets -> fake-x: https://api.twitter.com/2/tweets is not stubbed
+blocked https://upload.twitter.com/1.1/media/upload.json -> fake-x: https://upload.twitter.com/1.1/media/upload.json is not stubbed
+blocked https://x.com/ -> fake-x: https://x.com/ is not stubbed
+blocked https://twitter.com/ -> fake-x: https://twitter.com/ is not stubbed
+blocked https://example.com/ -> EAI_AGAIN
+-- sma98-frontend-dev
+REACHED https://api.x.com/2/tweets 201
+blocked https://api.twitter.com/2/tweets -> fake-x: https://api.twitter.com/2/tweets is not stubbed
+blocked https://upload.twitter.com/1.1/media/upload.json -> fake-x: https://upload.twitter.com/1.1/media/upload.json is not stubbed
+blocked https://x.com/ -> fake-x: https://x.com/ is not stubbed
+blocked https://twitter.com/ -> fake-x: https://twitter.com/ is not stubbed
+blocked https://example.com/ -> EAI_AGAIN
+-- fake X log of these probes:
+{"at":"2026-12-06T14:07:57.832Z","pid":116,"call":"POST /2/tweets","body":{},"answered":"1996079000000000001"}
+{"at":"2026-12-06T14:07:57.856Z","pid":116,"call":"POST https://api.twitter.com/2/tweets","refused":true}
+{"at":"2026-12-06T14:07:57.856Z","pid":116,"call":"POST https://upload.twitter.com/1.1/media/upload.json","refused":true}
+{"at":"2026-12-06T14:07:57.856Z","pid":116,"call":"POST https://x.com/","refused":true}
+{"at":"2026-12-06T14:07:57.857Z","pid":116,"call":"POST https://twitter.com/","refused":true}
+{"at":"2026-12-06T14:07:57.964Z","pid":43,"call":"POST /2/tweets","body":{},"answered":"1996079000000000001"}
+{"at":"2026-12-06T14:07:57.988Z","pid":43,"call":"POST https://api.twitter.com/2/tweets","refused":true}
+{"at":"2026-12-06T14:07:57.988Z","pid":43,"call":"POST https://upload.twitter.com/1.1/media/upload.json","refused":true}
+{"at":"2026-12-06T14:07:57.988Z","pid":43,"call":"POST https://x.com/","refused":true}
+{"at":"2026-12-06T14:07:57.989Z","pid":43,"call":"POST https://twitter.com/","refused":true}
+
+## Channels in the sma98 database
+   id    | providerIdentifier | profile  |   token   
+---------+--------------------+----------+-----------
+ sma98-x | x                  | viper_fx | fake:fake
+(1 row)
+
