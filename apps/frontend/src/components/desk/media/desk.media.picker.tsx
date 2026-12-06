@@ -33,7 +33,10 @@ export const DeskMediaPicker: FC<{
   max?: number;
   // one line under the selection count, such as "up to 4 images or 1 video on X"
   limitHint?: string;
-}> = ({ open, onClose, onSelect, max = 4, limitHint }) => {
+  // the add button and the upload hint, when it isn't for a post
+  addLabel?: string;
+  dropHint?: string;
+}> = ({ open, onClose, onSelect, max = 4, limitHint, addLabel, dropHint }) => {
   const t = useT();
   const [tab, setTab] = useState<PickerTab>('library');
   const [picked, setPicked] = useState<DeskMediaItem[]>([]);
@@ -99,7 +102,9 @@ export const DeskMediaPicker: FC<{
           <div className="ms-auto flex items-center gap-[8px]">
             <DeskButton onClick={onClose}>{t('desk_cancel', 'Cancel')}</DeskButton>
             <DeskButton variant="primary" disabled={!picked.length} onClick={confirm}>
-              {picked.length
+              {addLabel
+                ? addLabel
+                : picked.length
                 ? t('desk_media_picker_add_count', 'Add {{count}} to post', { count: picked.length })
                 : t('desk_media_picker_add', 'Add to post')}
             </DeskButton>
@@ -181,7 +186,8 @@ export const DeskMediaPicker: FC<{
               {t('desk_media_picker_drop', 'Drop images or an MP4 here')}
             </div>
             <div className="text-[13px] font-[500] text-desk-muted">
-              {t('desk_media_picker_drop_hint', 'They go into your media library and are picked for this post.')}
+              {dropHint ||
+                t('desk_media_picker_drop_hint', 'They go into your media library and are picked for this post.')}
             </div>
             {upload.uploading ? (
               <div className="w-[240px]">

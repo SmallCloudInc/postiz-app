@@ -71,11 +71,11 @@ export const DeskShell: FC<{ children: ReactNode }> = ({ children }) => {
     group: 'editor',
     allowInInputs: true,
   });
-  // on Queue, n is "next free slot" for the selected post
+  // on Queue, n is "next free slot" for the selected post; on Ideas, New idea
   useDeskShortcut('n', newDraft, {
     description: t('desk_shortcut_new_draft', 'New draft'),
     group: 'list',
-    enabled: pathname !== '/queue',
+    enabled: pathname !== '/queue' && pathname !== '/ideas',
   });
 
   const state = useMemo(
