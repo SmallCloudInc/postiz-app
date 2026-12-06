@@ -5,6 +5,7 @@ import {
   FC,
   MutableRefObject,
   ReactNode,
+  useCallback,
   useContext,
   useEffect,
   useRef,
@@ -35,20 +36,33 @@ export interface DeskShortcutOptions {
   byCharacter?: boolean;
 }
 
-// True while a desk dialog (palette, cheat sheet) is open: shortcuts stay
-// registered, so the sheet can list them, but their keys do nothing.
-const BlockedContext = createContext<MutableRefObject<boolean>>({ current: false });
+// How many desk dialogs are open (palette, cheat sheet, confirms, pickers,
+// any DeskDialog). While one is, shortcuts stay registered, so the sheet can
+// list them, but their keys do nothing and reach the dialog instead.
+const OpenDialogsContext = createContext<MutableRefObject<number>>({ current: 0 });
 
-export const useDeskShortcutsBlocked = () => useContext(BlockedContext);
+// Counts the calling dialog as open while `open` is true (DeskDialog).
+export const useDeskDialogBlocksShortcuts = (open: boolean) => {
+  const openDialogs = useContext(OpenDialogsContext);
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    openDialogs.current += 1;
+    return () => {
+      openDialogs.current -= 1;
+    };
+  }, [open, openDialogs]);
+};
 
 export const DeskShortcutsProvider: FC<{ children: ReactNode }> = ({
   children,
 }) => {
-  const blocked = useRef(false);
+  const openDialogs = useRef(0);
   return (
-    <BlockedContext.Provider value={blocked}>
+    <OpenDialogsContext.Provider value={openDialogs}>
       <HotkeysProvider initiallyActiveScopes={['global']}>{children}</HotkeysProvider>
-    </BlockedContext.Provider>
+    </OpenDialogsContext.Provider>
   );
 };
 
@@ -66,11 +80,20 @@ export const useDeskShortcut = (
     byCharacter = false,
   }: DeskShortcutOptions = {}
 ) => {
-  const blocked = useDeskShortcutsBlocked();
+  const openDialogs = useContext(OpenDialogsContext);
+  // Behind a dialog, a plain key (Esc, a letter, ?) is left alone so the
+  // dialog gets it: not handled, and its default not prevented. ⌘/Ctrl
+  // combos are still swallowed, so ⌘K doesn't open the browser's search.
+  // Stable, since useHotkeys re-registers when an option changes.
+  const ignoreBehindDialog = useCallback(
+    (e: KeyboardEvent) => !!openDialogs.current && !e.metaKey && !e.ctrlKey,
+    [openDialogs]
+  );
   return useHotkeys(
     keys,
     () => {
-      if (!blocked.current) {
+      // sequences (g, then q) skip ignoreEventWhen, so check here too
+      if (!openDialogs.current) {
         handler();
       }
     },
@@ -82,6 +105,7 @@ export const useDeskShortcut = (
       enableOnFormTags: allowInInputs,
       enableOnContentEditable: allowInInputs,
       preventDefault: true,
+      ignoreEventWhen: ignoreBehindDialog,
       useKey: byCharacter,
       ignoreModifiers: byCharacter,
     },

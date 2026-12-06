@@ -7,10 +7,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { DeskRail, useDeskPages } from '@gitroom/frontend/components/desk/desk.rail';
 import { DeskIconButton } from '@gitroom/frontend/components/desk/ui/icon.button';
-import {
-  useDeskShortcut,
-  useDeskShortcutsBlocked,
-} from '@gitroom/frontend/components/desk/shortcuts/desk.shortcuts';
+import { useDeskShortcut } from '@gitroom/frontend/components/desk/shortcuts/desk.shortcuts';
 import { DeskCommandPalette } from '@gitroom/frontend/components/desk/shortcuts/desk.command.palette';
 import { DeskShortcutsSheet } from '@gitroom/frontend/components/desk/shortcuts/desk.shortcuts.sheet';
 import {
@@ -55,13 +52,6 @@ export const DeskShell: FC<{ children: ReactNode }> = ({ children }) => {
   const openPalette = useCallback(() => setPaletteOpen(true), []);
   const openShortcuts = useCallback(() => setShortcutsOpen(true), []);
   const newDraft = useCallback(() => router.push('/write'), [router]);
-  // While the palette or the sheet is open, shortcuts do nothing, so keys
-  // never act on the page behind the dialog.
-  const blocked = useDeskShortcutsBlocked();
-  useEffect(() => {
-    blocked.current = paletteOpen || shortcutsOpen;
-  }, [blocked, paletteOpen, shortcutsOpen]);
-
   useDeskShortcut('mod+k', openPalette, {
     description: t('desk_shortcut_palette', 'Command palette'),
     allowInInputs: true,
@@ -78,10 +68,12 @@ export const DeskShell: FC<{ children: ReactNode }> = ({ children }) => {
   });
   useDeskShortcut('mod+period', toggleFocus, {
     description: t('desk_shortcut_focus', 'Focus mode'),
+    group: 'editor',
     allowInInputs: true,
   });
   useDeskShortcut('n', newDraft, {
     description: t('desk_shortcut_new_draft', 'New draft'),
+    group: 'list',
   });
 
   const state = useMemo(

@@ -33,10 +33,8 @@ export const DeskShortcutsSheet: FC<{ open: boolean; onClose: () => void }> = ({
     >
       <div className="grid grid-cols-1 md:grid-cols-3 gap-x-[32px] gap-y-[20px] pt-[4px]">
         {columns.map((group) => {
+          // all three columns always show, as in Paper
           const items = registry.filter((s) => group.groups.includes(s.group));
-          if (!items.length) {
-            return null;
-          }
           return (
             <section key={group.id} aria-label={group.label} className="flex flex-col">
               <h3 className="pb-[6px] text-[12px] font-[700] tracking-[0.04em] uppercase text-desk-muted">
