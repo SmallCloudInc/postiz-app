@@ -1,0 +1,65 @@
+# SMA-102 browser run 2026-12-06T21:50:02Z, agent-browser (Chromium) 1440x900, user sma102@example.com
+⚠ Chrome 158.0.8127.36 is behind the current stable release 158.0.8127.107, which fixes 230 CVEs (CVE-2026-134401, CVE-2026-141680, CVE-2026-141681, +227 more). Update the browser; for agent-browser's Chrome, run `agent-browser install`.
+[agent-browser] launched browser
+
+## 1 Publish by click, typing the next post at once
+press to a clear, focused editor: 102 ms
+editor: "{\"text\":[\"\"],\"focused\":\"0\",\"dialog\":false,\"url\":\"/write\"}"
+toast: "Queued First post, published with a click [slow] Undo View in Queue ×"
+sent to X during the hold: 0
+toast: "Sending… First post, published with a click [slow] View in Queue ×"
+toast: "Posted First post, published with a click [slow] View on X ×", link "https://twitter.com/desk_tester/status/1996079000000000001"
+editor: "{\"text\":[\"The next post, typed right away\"],\"focused\":\"0\",\"dialog\":false,\"url\":\"/write?draft=cmxcdl5120001pm011d4va82p\"}"
+db: PUBLISHED | card scheduled | https://twitter.com/desk_tester/status/1996079000000000001
+sent to X: 1
+
+## 2 Publish with the shortcut pressed twice, then Undo while another post is being typed
+editor: "{\"text\":[\"\"],\"focused\":\"0\",\"dialog\":false,\"url\":\"/write\"}"
+toast: "Queued Second post, undone Undo View in Queue ×"
+editor: "{\"text\":[\"Second post, undone\"],\"focused\":\"BODY\",\"dialog\":false,\"url\":\"/write?draft=cmxcdlzzc0002pm01cscgm71k\"}"
+toast: "Not posted, back in drafts ×"
+db: DRAFT | card planned | no link
+the text typed before Undo: DRAFT | card planned | no link
+14s later, sent to X: 0, db: DRAFT | card planned | no link
+
+## 3 Undo after the send started (API, as a late click)
+{"message":"Too late to undo: this post is already being sent.","error":"Conflict","statusCode":409} -> 409
+db: PUBLISHED | card scheduled | https://twitter.com/desk_tester/status/1996079000000000002
+undo once posted: {"message":"Too late to undo: this post is already being sent.","error":"Conflict","statusCode":409} -> 409
+sent to X: 1
+
+## 4 The guard: the post is a draft again but its workflow was NOT ended
+UPDATE 1
+sent to X: 0, db: ERROR | card scheduled | no link
+
+## 4b A stalled Undo: its write is open when the hold ends, and commits 16s later. The send waits for it, then doesn't send
+sent to X: 0
+
+## 4c Undo asked in time but stuck behind a lock until the hold is over: refused, the post goes out once
+{"message":"Too late to undo: this post is already being sent.","error":"Conflict","statusCode":409} -> 409
+sent to X: 1, db: PUBLISHED | card scheduled | https://twitter.com/desk_tester/status/1996079000000000003
+
+## 4d Autosave fires while Publish is still waiting for the server (2.5s answer): no second draft
+posts with that text: 1, editor: "{\"text\":[\"\"],\"focused\":\"0\",\"dialog\":false,\"url\":\"/write\"}"
+
+## 5 X refuses the post; Queue shows it live, then Retry
+toast: "Failed: You are not allowed to create a post with duplicate content Fifth post, refused once [refuse] View in Queue ×"
+row: "4:54 PM | Fifth post, refused once [refuse] | You are not allowed to create a post with duplicate content | Failed | Retry // 4:53 PM | Slow server post | Posted | View on X // 4:53 PM | Locked out undo | Posted | View on X // 4:52 PM | Stalled undo, committed late | The post was moved back to drafts, it was not sent | Failed | Retry // 4:52 PM | Fourth post, workflow left running | The post was moved back to drafts, it was not sent | Failed | Retry // 4:51 PM | Third post, undone too late [slow] | Posted | View on X // 4:50 PM | First post, published with a click [slow] | Posted | View on X"
+dialog: "Post it again? | It goes out right away. Check your X profile first: if the post is already there, this posts it twice. | Fifth post, refused once [refuse] | Cancel | Retry"
+row, no reload: "4:54 PM | Fifth post, refused once [refuse] | Posted | View on X // 4:53 PM | Slow server post | Posted | View on X // 4:53 PM | Locked out undo | Posted | View on X // 4:52 PM | Stalled undo, committed late | The post was moved back to drafts, it was not sent | Failed | Retry // 4:52 PM | Fourth post, workflow left running | The post was moved back to drafts, it was not sent | Failed | Retry // 4:51 PM | Third post, undone too late [slow] | Posted | View on X // 4:50 PM | First post, published with a click [slow] | Posted | View on X"
+db: PUBLISHED | card scheduled | https://twitter.com/desk_tester/status/1996079000000000005
+
+## 6 Queue follows a post without a reload
+row: "4:55 PM | Sixth post, watched from Queue [slow] | Queued // 4:54 PM | Fifth post, refused once [refuse] | Posted | View on X // 4:53 PM | Slow server post | Posted | View on X // 4:53 PM | Locked out undo | Posted | View on X // 4:52 PM | Stalled undo, committed late | The post was moved back to drafts, it was not sent | Failed | Retry // 4:52 PM | Fourth post, workflow left running | The post was moved back to drafts, it was not sent | Failed | Retry // 4:51 PM | Third post, undone too late [slow] | Posted | View on X // 4:50 PM | First post, published with a click [slow] | Posted | View on X"
+row: "4:55 PM | Sixth post, watched from Queue [slow] | Sending… // 4:54 PM | Fifth post, refused once [refuse] | Posted | View on X // 4:53 PM | Slow server post | Posted | View on X // 4:53 PM | Locked out undo | Posted | View on X // 4:52 PM | Stalled undo, committed late | The post was moved back to drafts, it was not sent | Failed | Retry // 4:52 PM | Fourth post, workflow left running | The post was moved back to drafts, it was not sent | Failed | Retry // 4:51 PM | Third post, undone too late [slow] | Posted | View on X // 4:50 PM | First post, published with a click [slow] | Posted | View on X"
+row: "4:55 PM | Sixth post, watched from Queue [slow] | Posted | View on X // 4:54 PM | Fifth post, refused once [refuse] | Posted | View on X // 4:53 PM | Slow server post | Posted | View on X // 4:53 PM | Locked out undo | Posted | View on X // 4:52 PM | Stalled undo, committed late | The post was moved back to drafts, it was not sent | Failed | Retry // 4:52 PM | Fourth post, workflow left running | The post was moved back to drafts, it was not sent | Failed | Retry // 4:51 PM | Third post, undone too late [slow] | Posted | View on X // 4:50 PM | First post, published with a click [slow] | Posted | View on X"
+
+## Every send the fake X got
+{"at":"2026-12-06T21:50:02.283Z","pid":194,"call":"POST /2/tweets","body":{"text":"sma102 guard check, never sent"},"answered":"1996079000000000001"}
+{"at":"2026-12-06T21:51:10.256Z","pid":1,"call":"POST /2/tweets","body":{"text":"First post, published with a click [slow]","made_with_ai":false,"paid_partnership":false},"answered":"1996079000000000001"}
+{"at":"2026-12-06T21:52:10.643Z","pid":1,"call":"POST /2/tweets","body":{"text":"Third post, undone too late [slow]","made_with_ai":false,"paid_partnership":false},"answered":"1996079000000000002"}
+{"at":"2026-12-06T21:53:41.436Z","pid":1,"call":"POST /2/tweets","body":{"text":"Locked out undo","made_with_ai":false,"paid_partnership":false},"answered":"1996079000000000003"}
+{"at":"2026-12-06T21:54:16.648Z","pid":1,"call":"POST /2/tweets","body":{"text":"Slow server post","made_with_ai":false,"paid_partnership":false},"answered":"1996079000000000004"}
+{"at":"2026-12-06T21:54:26.933Z","pid":1,"call":"POST /2/tweets","body":{"text":"Fifth post, refused once [refuse]","made_with_ai":false,"paid_partnership":false},"answered":403}
+{"at":"2026-12-06T21:54:51.194Z","pid":1,"call":"POST /2/tweets","body":{"text":"Fifth post, refused once [refuse]","made_with_ai":false,"paid_partnership":false},"answered":"1996079000000000005"}
+{"at":"2026-12-06T21:55:28.808Z","pid":1,"call":"POST /2/tweets","body":{"text":"Sixth post, watched from Queue [slow]","made_with_ai":false,"paid_partnership":false},"answered":"1996079000000000006"}
