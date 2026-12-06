@@ -1,0 +1,361 @@
+## 1 a planned post (plan-day, 9:30 ET) and three reply suggestions (plan-replies)
+plan-day: cmxb5rzoi000bfw7pekdlfe3a planned
+HTTP 201
+{
+ "boardDate": "2026-12-07",
+ "boardUrl": "http://localhost:4268/review?date=2026-12-07",
+ "replies": [
+  {
+   "postId": "cmxb5rzpj000cfw7px5btm8us",
+   "status": "planned",
+   "originalText": "Same here: the boring version taught us more than the clever one. Notes at",
+   "kind": "reply",
+   "plannedText": "Same here: the boring version taught us more than the clever one. Notes at https://smallcloud.ai/blog/boring",
+   "targetPostId": "19960680000000000alice",
+   "targetUrl": "https://x.com/alice/status/19960680000000000alice",
+   "targetText": "A post by @alice about shipping small.",
+   "authorHandle": "alice",
+   "authorFollowers": 12400,
+   "whyReply": "Big builder audience, on-topic, early in the thread",
+   "integrationId": "sma68-x",
+   "boardDate": "2026-12-07"
+  },
+  {
+   "postId": "cmxb5rzpo000dfw7poveynvd0",
+   "status": "planned",
+   "originalText": "What did you cut first?",
+   "kind": "reply",
+   "plannedText": "What did you cut first?",
+   "targetPostId": "19960680000000000bob",
+   "targetUrl": "https://x.com/bob/status/19960680000000000bob",
+   "targetText": "A post by @bob about shipping small.",
+   "authorHandle": "bob",
+   "authorFollowers": 5100,
+   "whyReply": "Asks a question we answered last week",
+   "integrationId": "sma68-x",
+   "boardDate": "2026-12-07"
+  },
+  {
+   "postId": "cmxb5rzpr000efw7p8t5daylx",
+   "status": "planned",
+   "originalText": "We tried that and went back.",
+   "kind": "reply",
+   "plannedText": "We tried that and went back.",
+   "targetPostId": "19960680000000000carol",
+   "targetUrl": "https://x.com/carol/status/19960680000000000carol",
+   "targetText": "Long post (note_tweet). Long post (note_tweet). Long post (note_tweet). Long post (note_tweet). Long post (note_tweet). Long post (note_tweet). Long post (note_tweet). Long post (note_tweet). Long post (note_tweet). Long post (note_tweet). Long post (note_tweet). Long post (note_tweet). Long post (note_tweet). Long post (note_tweet). Long post (note_tweet). Long post (note_tweet). Long post (note_tweet). Long post (note_tweet). Long post (note_tweet). Long post (note_tweet). Long post (note_tweet). Long post (note_tweet). Long post (note_tweet). Long post (note_tweet). Long post (note_tweet). Long post (note_tweet). Long post (note_tweet). Long post (note_tweet). Long post (note_tweet). Long post (note_tweet). Long post (note_tweet). Long post (note_tweet). Long post (note_tweet). Long post (note_tweet). Long post (note_tweet). Long post (note_tweet). Long post (note_tweet). Long post (note_tweet). Long post (note_tweet). Long post (note_tweet).",
+   "authorHandle": "carol",
+   "authorFollowers": 88000,
+   "whyReply": "Highest reach of the day",
+   "integrationId": "sma68-x",
+   "boardDate": "2026-12-07"
+  }
+ ],
+ "removed": [],
+ "skipped": []
+}
+R1=cmxb5rzpj000cfw7px5btm8us R2=cmxb5rzpo000dfw7poveynvd0 R3=cmxb5rzpr000efw7p8t5daylx
+
+## 2 the day: the post in posts, the replies in replies. alice's link was stripped from the draft (STRIP_LINKS_FROM_X_POSTS), kept in plannedText
+posts:
+  cmxb5rzoi000bfw7pekdlfe3a planned 2026-12-07T14:30:00.000Z "Ship the boring version first."
+replies:
+  cmxb5rzpj000cfw7px5btm8us planned DRAFT @alice 12400 "Same here: the boring version taught us more than the clever one. Notes at"
+  cmxb5rzpo000dfw7poveynvd0 planned DRAFT @bob 5100 "What did you cut first?"
+  cmxb5rzpr000efw7p8t5daylx planned DRAFT @carol 88000 "We tried that and went back."
+{
+ "postId": "cmxb5rzpj000cfw7px5btm8us",
+ "status": "planned",
+ "originalText": "Same here: the boring version taught us more than the clever one. Notes at",
+ "approvedText": null,
+ "plannedSlot": "2026-12-07T05:00:00.000Z",
+ "latestStats": null,
+ "statsUpdatedAt": null,
+ "takingOff": false,
+ "updatedAt": "2026-12-06T01:24:19.211Z",
+ "kind": "reply",
+ "plannedText": "Same here: the boring version taught us more than the clever one. Notes at https://smallcloud.ai/blog/boring",
+ "targetPostId": "19960680000000000alice",
+ "targetUrl": "https://x.com/alice/status/19960680000000000alice",
+ "targetText": "A post by @alice about shipping small.",
+ "authorHandle": "alice",
+ "authorFollowers": 12400,
+ "whyReply": "Big builder audience, on-topic, early in the thread",
+ "statsUpdatedAtET": null,
+ "statsWindows": {
+  "1h": null,
+  "24h": null,
+  "7d": null
+ },
+ "statsHistory": [],
+ "integrationId": "sma68-x",
+ "state": "DRAFT",
+ "publishDate": "2026-12-07T05:00:00.000Z",
+ "releaseURL": null,
+ "releaseId": null
+}
+
+## 3 one request, every problem in one 422 and nothing written: 3 new replies (6 > 5), an unknown channel, a post card removed as a reply; then a post card re-planned as a reply
+HTTP 422
+{
+ "statusCode": 422,
+ "error": "Unprocessable Entity",
+ "message": [
+  "Post cmxb5rzoi000bfw7pekdlfe3a can't be removed. It is not a reply card, remove it with plan-day",
+  "2026-12-07 would have 6 active reply cards, at most 5 are allowed: remove some or plan them on another day",
+  "replies[1]: Integration with id nope not found"
+ ],
+ "errors": [
+  {
+   "index": null,
+   "postId": "cmxb5rzoi000bfw7pekdlfe3a",
+   "message": "Post cmxb5rzoi000bfw7pekdlfe3a can't be removed. It is not a reply card, remove it with plan-day"
+  },
+  {
+   "index": null,
+   "message": "2026-12-07 would have 6 active reply cards, at most 5 are allowed: remove some or plan them on another day"
+  },
+  {
+   "index": 1,
+   "message": "Integration with id nope not found"
+  }
+ ]
+}
+4 cards
+HTTP 422
+{
+ "statusCode": 422,
+ "error": "Unprocessable Entity",
+ "message": [
+  "replies[0]: Post cmxb5rzoi000bfw7pekdlfe3a is not a reply card, plan it with plan-day"
+ ],
+ "errors": [
+  {
+   "index": 0,
+   "postId": "cmxb5rzoi000bfw7pekdlfe3a",
+   "message": "Post cmxb5rzoi000bfw7pekdlfe3a is not a reply card, plan it with plan-day"
+  }
+ ]
+}
+
+## 4 a past date is refused
+HTTP 422
+{
+ "statusCode": 422,
+ "error": "Unprocessable Entity",
+ "message": [
+  "The date 2026-12-01 has passed"
+ ],
+ "errors": [
+  {
+   "index": null,
+   "message": "The date 2026-12-01 has passed"
+  }
+ ]
+}
+
+## 5 re-plan R1 by id (keeps its id), remove R3
+HTTP 201
+{
+ "boardDate": "2026-12-07",
+ "boardUrl": "http://localhost:4268/review?date=2026-12-07",
+ "replies": [
+  {
+   "postId": "cmxb5rzpj000cfw7px5btm8us",
+   "status": "planned",
+   "originalText": "Same here, the boring version taught us more.",
+   "kind": "reply",
+   "plannedText": "Same here, the boring version taught us more.",
+   "targetPostId": "19960680000000000alice",
+   "targetUrl": "https://x.com/alice/status/19960680000000000alice",
+   "targetText": "A post by @alice about shipping small.",
+   "authorHandle": "alice",
+   "authorFollowers": 12500,
+   "whyReply": "Still the best fit today",
+   "integrationId": "sma68-x",
+   "boardDate": "2026-12-07"
+  }
+ ],
+ "removed": [
+  {
+   "postId": "cmxb5rzpr000efw7p8t5daylx",
+   "plannedSlot": "2026-12-07T05:00:00.000Z"
+  }
+ ],
+ "skipped": []
+}
+posts:
+  cmxb5rzoi000bfw7pekdlfe3a planned 2026-12-07T14:30:00.000Z "Ship the boring version first."
+replies:
+  cmxb5rzpj000cfw7px5btm8us planned DRAFT @alice 12500 "Same here, the boring version taught us more."
+  cmxb5rzpo000dfw7poveynvd0 planned DRAFT @bob 5100 "What did you cut first?"
+
+## 6 plan-day can't touch reply cards; hook flip and drag refuse them
+HTTP 422
+{
+ "statusCode": 422,
+ "error": "Unprocessable Entity",
+ "message": [
+  "Post cmxb5rzpj000cfw7px5btm8us can't be removed. It is a reply card, remove it with plan-replies",
+  "posts[0]: Post cmxb5rzpo000dfw7poveynvd0 is a reply card, plan it with plan-replies"
+ ],
+ "errors": [
+  {
+   "index": null,
+   "postId": "cmxb5rzpj000cfw7px5btm8us",
+   "message": "Post cmxb5rzpj000cfw7px5btm8us can't be removed. It is a reply card, remove it with plan-replies"
+  },
+  {
+   "index": 0,
+   "postId": "cmxb5rzpo000dfw7poveynvd0",
+   "slot": "2026-12-07T11:00:00",
+   "message": "Post cmxb5rzpo000dfw7poveynvd0 is a reply card, plan it with plan-replies"
+  }
+ ]
+}
+HTTP 400
+{
+ "message": "Post cmxb5rzpj000cfw7px5btm8us is a reply card, it has no hook variants",
+ "error": "Bad Request",
+ "statusCode": 400
+}
+HTTP 400
+{
+ "message": "Post cmxb5rzpj000cfw7px5btm8us is a reply card, it has no slot to move",
+ "error": "Bad Request",
+ "statusCode": 400
+}
+
+## 7 Approve day (dry run) only sees the post card
+HTTP 201
+{
+ "date": "2026-12-07",
+ "timezone": "America/Toronto",
+ "dryRun": true,
+ "scheduled": [
+  {
+   "postId": "cmxb5rzoi000bfw7pekdlfe3a",
+   "state": "DRAFT",
+   "publishDate": "2026-12-07T14:30:00.000Z"
+  }
+ ],
+ "refused": [],
+ "alreadyScheduled": []
+}
+
+## 8 the calendar (GET /posts for the week) leaves out the post card and the reply drafts; a plain draft (no card) is the control
+calendar posts: cmxb5s01c000gfw7pu0hpc3n2 "A plain draft, no card"
+
+## 8b the inline editor (session only): saves R1's draft as a draft, keeps the original, reply cards only
+HTTP 404
+{
+ "message": "Cannot PUT /public/v1/reviews/cmxb5rzpj000cfw7px5btm8us/reply-text",
+ "error": "Not Found",
+ "statusCode": 404
+}
+HTTP 200
+{
+ "postId": "cmxb5rzpj000cfw7px5btm8us",
+ "status": "edited",
+ "approvedText": "Same here, the boring version taught us more.\n\nThe clever one taught us what to delete.",
+ "plannedSlot": "2026-12-07T05:00:00.000Z"
+}
+HTTP 400
+{
+ "message": "Post cmxb5rzoi000bfw7pekdlfe3a is not a reply card, edit it in the post editor",
+ "error": "Bad Request",
+ "statusCode": 400
+}
+HTTP 400
+{
+ "message": [
+  "text must not be empty"
+ ],
+ "error": "Bad Request",
+ "statusCode": 400
+}
+DRAFT|edited|Same here, the boring version taught us more.|Same here, the boring version taught us more.\n\nThe clever one taught us what to delete.
+
+## 9 the API key has no dismiss route; the session dismisses R2
+HTTP 404
+{
+ "message": "Cannot POST /public/v1/reviews/cmxb5rzpo000dfw7poveynvd0/dismiss",
+ "error": "Not Found",
+ "statusCode": 404
+}
+HTTP 201
+{
+ "postId": "cmxb5rzpo000dfw7poveynvd0",
+ "status": "dismissed"
+}
+dismissed again:
+HTTP 400
+{
+ "message": "Post cmxb5rzpo000dfw7poveynvd0 is dismissed on the review board and can't be dismissed",
+ "error": "Bad Request",
+ "statusCode": 400
+}
+
+## 10 a dismissed card can't be re-planned or removed by the API; GET still returns it, status dismissed
+HTTP 422
+{
+ "statusCode": 422,
+ "error": "Unprocessable Entity",
+ "message": [
+  "replies[0]: Post cmxb5rzpo000dfw7poveynvd0 is dismissed on the review board and can't be planned again"
+ ],
+ "errors": [
+  {
+   "index": 0,
+   "postId": "cmxb5rzpo000dfw7poveynvd0",
+   "message": "Post cmxb5rzpo000dfw7poveynvd0 is dismissed on the review board and can't be planned again"
+  }
+ ]
+}
+HTTP 422
+{
+ "statusCode": 422,
+ "error": "Unprocessable Entity",
+ "message": [
+  "Post cmxb5rzpo000dfw7poveynvd0 can't be removed. It is dismissed on the review board"
+ ],
+ "errors": [
+  {
+   "index": null,
+   "postId": "cmxb5rzpo000dfw7poveynvd0",
+   "message": "Post cmxb5rzpo000dfw7poveynvd0 can't be removed. It is dismissed on the review board"
+  }
+ ]
+}
+posts:
+  cmxb5rzoi000bfw7pekdlfe3a planned 2026-12-07T14:30:00.000Z "Ship the boring version first."
+replies:
+  cmxb5rzpj000cfw7px5btm8us edited DRAFT @alice 12500 "Same here, the boring version taught us more.\n\nThe clever one taught us what to delete."
+  cmxb5rzpo000dfw7poveynvd0 dismissed DRAFT @bob 5100 "What did you cut first?"
+
+## 11 dismissed cards don't count: four new ones fill the day to 5 (R1, edited, + 4), a sixth is refused
+HTTP 201
+HTTP 422
+{
+ "statusCode": 422,
+ "error": "Unprocessable Entity",
+ "message": [
+  "2026-12-07 would have 6 active reply cards, at most 5 are allowed: remove some or plan them on another day"
+ ],
+ "errors": [
+  {
+   "index": null,
+   "message": "2026-12-07 would have 6 active reply cards, at most 5 are allowed: remove some or plan them on another day"
+  }
+ ]
+}
+
+## 12 the rows: every reply is a DRAFT post with a PostReview card of kind reply
+cmxb5rzoi000bfw7pekdlfe3a|DRAFT|planned|2026-12-07 09:30 ET|(post card)|Ship the boring version first.
+cmxb5rzpj000cfw7px5btm8us|DRAFT|edited|2026-12-07 00:00 ET|reply|Same here, the boring version taught us 
+cmxb5rzpo000dfw7poveynvd0|DRAFT|dismissed|2026-12-07 00:00 ET|reply|What did you cut first?
+cmxb5s0b3000ifw7p6f4si8c9|DRAFT|planned|2026-12-07 00:00 ET|reply|a
+cmxb5s0ba000jfw7p6mppky21|DRAFT|planned|2026-12-07 00:00 ET|reply|b
+cmxb5s0be000kfw7piop5b4h8|DRAFT|planned|2026-12-07 00:00 ET|reply|c
+cmxb5s0bj000lfw7pzbijbwbh|DRAFT|planned|2026-12-07 00:00 ET|reply|d
+removed R3: true deleted, cards 0

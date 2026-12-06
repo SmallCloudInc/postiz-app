@@ -82,6 +82,19 @@ The API key can plan, read and ingest stats; approving and scheduling stay on th
 - Each plan of a post replaces all three: a field left out of a re-plan is cleared.
 - `settings` is the post's provider settings, as in `POST /public/v1/posts` (for X, e.g. `who_can_reply_post`). Postiz checks the keys it knows for the channel and stores the whole object on the post, unknown keys included. `GET /public/v1/reviews` echoes it as `settings`, every key kept, except `__type`, which Postiz adds itself. Card fields go in `format`, `notes` and `source`, not in `settings`.
 
+### Reply suggestions (`POST /public/v1/reviews/plan-replies`)
+
+Reply drafts for an ET day, shown in a Replies section on `/review?date=` apart from the timeline. Each one is a draft post with a review card whose `card` JSON has `kind: "reply"`; nothing here sends, schedules or approves a reply.
+
+- **Request.** `{ date: "YYYY-MM-DD" (ET), replies: [...], remove: ["<postId>"] }`. Each reply: `integrationId`, `text` (the draft, links allowed), `targetPostId`, `targetUrl`, `targetText` (the full text, e.g. X's `note_tweet`), `authorHandle`, optional `authorFollowers`, `whyReply`. A reply with `postId` re-plans that reply card and keeps its id (planned cards only, so an edit on the board is never overwritten).
+- **Checks.** The whole request is checked first; every problem comes back in one 422 (`message`, `errors` with `index` into `replies`), as in `plan-day`. A past `date` is refused. A day holds at most 5 active reply cards (not dismissed, not published), counting the cards that stay, the ones re-planned onto it and the new ones. The count is read before the writes, so two requests for the same day at the same moment could pass it together, like plan-day's slot check (SMA-64). `remove` only takes planned reply cards.
+- **Response.** `{ boardDate, boardUrl, replies, removed: [{ postId, plannedSlot }], skipped }`, as in plan-day.
+- **Read.** `GET /reviews` and `GET /public/v1/reviews` return the day's reply cards in `replies`, next to `posts`, dismissed ones included with their `status`: `originalText`, `approvedText` (his edit, as for posts), `plannedText`, the target and author fields, `state`.
+- **Links.** While `STRIP_LINKS_FROM_X_POSTS` is on, saving an X draft strips its links, reply drafts included, so `originalText` and the draft have none. `plannedText` keeps the text as Social sent it. Keeping links on the reply itself is SMA-69's job.
+- **Board.** A reply card is edited on the card, never in the post editor, which could schedule the draft as a post of its own rather than a reply. Save (`PUT /reviews/:postId/reply-text`, session only) saves the draft through `PostsService.createPost`, always as a draft, then records it like `editor-save`: `originalText` stays, the edit becomes `approvedText`, status `edited`. Dismiss (`POST /reviews/:postId/dismiss`, session only) sets `status: dismissed`: the card leaves the board, the API can't re-plan or remove it, and its draft stays a draft, off the calendar. Hook flip, drag, Approve day and `plan-day` leave reply cards alone, and their drafts stay off the calendar.
+- Cards are stored at midnight ET of their day (`plannedSlot`), so day filters find them; it is not a time to post. Read replies with the default timezone or `America/Toronto`: a day read in another timezone can miss them.
+- Reply cards are not left out of the winners list or the taking-off baseline; while nothing sends a reply they have no stats. SMA-69 decides once replies publish.
+
 ### Deleting a post in Postiz
 
 Deleting a draft (calendar, `DELETE /public/v1/posts/:id`, or with its channel) removes its card. A deleted post that was scheduled or published keeps its card row for its stats, but every review read leaves out the cards of deleted posts, so it no longer shows in `GET /public/v1/reviews` or on `/review`.

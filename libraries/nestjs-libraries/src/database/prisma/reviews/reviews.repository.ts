@@ -51,6 +51,7 @@ export class ReviewsRepository {
       select: {
         id: true,
         group: true,
+        integrationId: true,
         state: true,
         deletedAt: true,
         parentPostId: true,
@@ -63,6 +64,7 @@ export class ReviewsRepository {
           select: {
             status: true,
             plannedSlot: true,
+            card: true,
           },
         },
       },
@@ -90,6 +92,7 @@ export class ReviewsRepository {
         postId: true,
         status: true,
         plannedSlot: true,
+        card: true,
         post: {
           select: {
             integrationId: true,
@@ -181,7 +184,8 @@ export class ReviewsRepository {
         ...(status ? { status } : {}),
         post: { deletedAt: null },
       },
-      orderBy: { plannedSlot: 'asc' },
+      // reply cards share their day's midnight, they come in planned order
+      orderBy: [{ plannedSlot: 'asc' }, { createdAt: 'asc' }],
       select: reviewSelect,
     });
   }
@@ -286,6 +290,7 @@ export class ReviewsRepository {
       select: {
         variants: true,
         status: true,
+        card: true,
         post: {
           select: {
             state: true,
@@ -348,6 +353,7 @@ export class ReviewsRepository {
         originalText: true,
         approvedText: true,
         plannedSlot: true,
+        card: true,
         post: {
           select: {
             state: true,
@@ -372,6 +378,7 @@ export class ReviewsRepository {
         postId: true,
         status: true,
         plannedSlot: true,
+        card: true,
         post: {
           select: {
             state: true,
@@ -486,6 +493,7 @@ export class ReviewsRepository {
       select: {
         status: true,
         plannedSlot: true,
+        card: true,
         post: {
           select: {
             state: true,
@@ -508,5 +516,25 @@ export class ReviewsRepository {
       data: { plannedSlot },
       select: { postId: true, status: true, plannedSlot: true },
     });
+  }
+
+  // Dismisses a reply card: the card leaves the board, its draft stays a
+  // draft. Conditional on the checks the service made, as in selectVariant,
+  // so a card or post changed in between is left as it was.
+  async dismissReply(orgId: string, postId: string, statuses: string[]) {
+    const review = await this._postReview.model.postReview.updateMany({
+      where: {
+        organizationId: orgId,
+        postId,
+        status: { in: statuses },
+        post: { state: 'DRAFT', deletedAt: null },
+      },
+      data: { status: 'dismissed' },
+    });
+    if (!review.count) {
+      throw new BadRequestException(
+        `Post ${postId} changed while dismissing it, reload the board`
+      );
+    }
   }
 }
