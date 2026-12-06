@@ -479,6 +479,25 @@ export class ComposeService {
           plannedSlot: resolved.slot,
         };
       }
+      case 'at': {
+        // a time he typed: that exact time, no jitter, and the card's
+        // nominal slot is the same time
+        const at = new Date(body.publishAt!);
+        if (
+          existing?.state === 'QUEUE' &&
+          existing.publishDate.getTime() === at.getTime()
+        ) {
+          return keep;
+        }
+        if (at.getTime() <= now.getTime() + QUEUE_LOCK_MINUTES * 60 * 1000) {
+          throw new UnprocessableEntityException(
+            `${this._composeSlotsService.describeSlot(
+              at
+            )} is less than ${QUEUE_LOCK_MINUTES} minutes away, publish it now instead`
+          );
+        }
+        return { publishDate: at, plannedSlot: at };
+      }
     }
   }
 

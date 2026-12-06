@@ -14,7 +14,7 @@ import {
 import { Type } from 'class-transformer';
 import { MediaDto } from '@gitroom/nestjs-libraries/dtos/media/media.dto';
 
-export const COMPOSE_MODES = ['draft', 'now', 'next', 'slot'] as const;
+export const COMPOSE_MODES = ['draft', 'now', 'next', 'slot', 'at'] as const;
 export type ComposeMode = (typeof COMPOSE_MODES)[number];
 
 // one post of a thread: his text as plain text, and its media
@@ -53,7 +53,7 @@ export class ComposeDto {
 
   // draft: saved, not queued (a queued post is taken out of the queue);
   // now: published now; next: the next free slot (a queued post keeps its
-  // own); slot: the slot in `slot`
+  // own); slot: the slot in `slot`; at: the exact time in `publishAt`
   @IsIn(COMPOSE_MODES)
   mode: ComposeMode;
 
@@ -61,6 +61,12 @@ export class ComposeDto {
   @ValidateIf((o) => o.mode === 'slot')
   @IsDateString()
   slot?: string;
+
+  // a time he typed (UTC, ISO 8601), with mode at: published at that time
+  // exactly, with no jitter
+  @ValidateIf((o) => o.mode === 'at')
+  @IsDateString()
+  publishAt?: string;
 
   // the channel's provider settings (for X, e.g. who_can_reply_post), merged
   // over the ones the post already has

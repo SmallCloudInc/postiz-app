@@ -578,6 +578,58 @@ describe('ComposeService', () => {
       );
     });
 
+    it('at: queues at the exact time he typed, with no jitter', async () => {
+      const ctx = setup([]);
+      const at = new Date('2026-12-10T18:05:00.000Z');
+      await ctx.service.compose('org', {
+        parts: [{ text: 'Typed time' }],
+        mode: 'at',
+        publishAt: at.toISOString(),
+        settings: { who_can_reply_post: 'everyone' },
+      });
+      const [, body] = ctx.postsService.createPost.mock.calls[0] as any[];
+      expect(body.date).toBe(at.toISOString());
+      expect(ctx.reviewsService.saveComposeCard).toHaveBeenLastCalledWith(
+        'org',
+        'new-post',
+        at
+      );
+      expect(ctx.postsService.changePostStatus).toHaveBeenCalledWith(
+        'org',
+        'new-post',
+        'schedule'
+      );
+    });
+
+    it('at: moves a queued post to the typed time with one awaited restart', async () => {
+      const ctx = setup([queued('a', SLOT['10:30'])]);
+      const at = new Date('2026-12-11T13:45:00.000Z');
+      await ctx.service.compose('org', {
+        postId: 'a',
+        parts: [{ text: 'Moved' }],
+        mode: 'at',
+        publishAt: at.toISOString(),
+      });
+      expect(ctx.postsService.changeDate).toHaveBeenCalledWith(
+        'org',
+        'new-post',
+        at.toISOString(),
+        'schedule'
+      );
+    });
+
+    it('at: refuses a time less than 2 minutes away, and saves nothing', async () => {
+      const ctx = setup([]);
+      await expect(
+        ctx.service.compose('org', {
+          parts: [{ text: 'Too soon' }],
+          mode: 'at',
+          publishAt: new Date(NOW.getTime() + 60 * 1000).toISOString(),
+        })
+      ).rejects.toBeInstanceOf(UnprocessableEntityException);
+      expect(ctx.postsService.createPost).not.toHaveBeenCalled();
+    });
+
     it('refuses a quoteUrl that is not a post the channel can quote', async () => {
       const ctx = setup([]);
       await expect(
