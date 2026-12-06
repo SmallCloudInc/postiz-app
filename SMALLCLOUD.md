@@ -111,6 +111,17 @@ Send on a reply card publishes it now as a reply to the card's `targetPostId`. N
 
 Deleting a draft (calendar, `DELETE /public/v1/posts/:id`, or with its channel) removes its card. A deleted post that was scheduled or published keeps its card row for its stats, but every review read leaves out the cards of deleted posts, so it no longer shows in `GET /public/v1/reviews` or on `/review`.
 
+### Stats for a published post with no card (`ingest-stats`)
+
+`POST /public/v1/reviews/ingest-stats` also takes the id of a published post that has no review card (published before the board existed, or outside it). It gives that post a card first, then stores the snapshot as for any card (SMA-66).
+
+- **Which posts.** `PUBLISHED`, not deleted, a whole post (not a thread reply), in the API key's organization. A draft, a queued or errored post, a thread reply, a deleted post or an unknown id gets no card and is listed in `notFound`, as before.
+- **The card.** Status `scheduled`, the post's published text (as plain text) as variant A and `originalText`, `plannedSlot` = the post's `publishDate`, so it shows on the board on its ET publish day. `card` is `{"backfilled": true}`; `GET /public/v1/reviews` and `GET /reviews` return `backfilled: true` on it (`false` on every other card). Only the card row is written: the post's text, state, date and `updatedAt` stay as they are. Like any published card it can't be re-planned, moved, approved or flipped to another hook.
+- **Response.** `{ updated, backfilled, notFound, posts }`: `backfilled` lists the posts of `updated` that got their card in this request. A later snapshot of the same post goes to the same card (`backfilled: []`).
+- **Rules unchanged.** The metric names are checked before anything is written: an alias or unknown name is a 422 and no card is made. `verifiedImpressions` is stored only when sent. Postiz still never reads metrics or calls X.
+- **Reading them.** The card's `latestStats`, `statsWindows` (1h, 24h, 7d after `publishDate`) and `statsHistory` come back from `GET /public/v1/reviews?date=<ET publish day>&timezone=America/Toronto`, with times in ET, and the board shows them. Backfilled posts with stats also count for the winners list and the taking-off baseline, like any card.
+- Backfilling starts no stats wake: Social sends these snapshots itself. A wake still starts only when a release is confirmed (below), so a backfilled post whose `missing` release is connected later gets one, like a planned post. No Prisma schema change.
+
 ### Stats wake (1h, 24h, 7d after publishing)
 
 When a post with a review card is confirmed published with a real release id, Postiz wakes Social at 1h, 24h and 7d after it published, so Social can read its public metrics and push them back with `ingest-stats`. Postiz never reads metrics, calls X, or calls `ingest-stats` itself.
@@ -120,4 +131,4 @@ When a post with a review card is confirmed published with a real release id, Po
 - **Workflow.** `reviewStatsWorkflow`, id `review-stats_<postId>`, started once (`REJECT_DUPLICATE`: a republish or a later confirmation does not start a second run). It has no `postId` search attribute, so terminating or restarting `post_<postId>` leaves it running. Durable sleeps: a window that came due while the worker or Temporal was down goes out as soon as they are back, late, in order.
 - **Request.** `POST` JSON `{ eventId, postId, reviewId, window, tweetId, releaseUrl, publishedAt, sentAt }`, `eventId` = `review-stats:<postId>:<window>` (the same on every retry), times in UTC. `publishedAt` is when the publish was confirmed; for a release connected later, the post's `updatedAt` before that update (when it was marked `PUBLISHED`, unless the post was edited since; Post has no published timestamp). Signed with Standard Webhooks (`webhook-id`, `webhook-timestamp`, `webhook-signature: v1,<base64 HMAC-SHA256>`) by the `standardwebhooks` package: a `whsec_` key is base64 after the prefix, any other key is used as its own bytes.
 - **Retries.** A non-2xx or network error is retried 5 times (2s, doubling, capped at 2 minutes), then logged with the post, window, `eventId` and last status, and abandoned. The next window still runs.
-- Posts published before this shipped get no wake (no backfill).
+- Posts published before this shipped get no wake. `ingest-stats` can still give them a card and store their stats (above).
