@@ -1,0 +1,23 @@
+# SMA-96 browser run 2026-12-06T14:02:08Z: agent-browser (Chromium), user sma96@example.com
+## AC2: the ▶ Video badge stays on one line on every tile size
+viewport 1440x900, Generated filter: "[{\"tile\":143,\"h\":18,\"inside\":true},{\"tile\":143,\"h\":18,\"inside\":true},{\"tile\":143,\"h\":18,\"inside\":true}]"
+viewport 1180x900, Generated filter: "[{\"tile\":143,\"h\":18,\"inside\":true},{\"tile\":143,\"h\":18,\"inside\":true},{\"tile\":143,\"h\":18,\"inside\":true}]"
+viewport 1024x768, Generated filter: "[{\"tile\":135,\"h\":18,\"inside\":true},{\"tile\":135,\"h\":18,\"inside\":true},{\"tile\":135,\"h\":18,\"inside\":true}]"
+viewport 820x1180, Generated filter: "[{\"tile\":168,\"h\":18,\"inside\":true},{\"tile\":168,\"h\":18,\"inside\":true},{\"tile\":168,\"h\":18,\"inside\":true}]"
+viewport 390x844, Generated filter: "[{\"tile\":167,\"h\":18,\"inside\":true},{\"tile\":167,\"h\":18,\"inside\":true},{\"tile\":167,\"h\":18,\"inside\":true}]"
+viewport 360x740, Generated filter: "[{\"tile\":152,\"h\":18,\"inside\":true},{\"tile\":152,\"h\":18,\"inside\":true},{\"tile\":152,\"h\":18,\"inside\":true}]"
+grid forced to one 132px column (the grid's smallest tile): "[{\"tile\":132,\"h\":18,\"inside\":true},{\"tile\":132,\"h\":18,\"inside\":true},{\"tile\":132,\"h\":18,\"inside\":true}]"
+## AC1: a failed media load shows an error state with a retry
+open /library while GET /media answers 500: summary ""Drop files anywhere to upload""; shows: "Couldn’t load your media / The media list didn’t load. Your files are safe. Try again in a moment. / Try again"
+  'No media yet' on the page: false
+Try again while still failing: GET /media 500s at the edge 1 -> 2; shows: "Couldn’t load your media / The media list didn’t load. Your files are safe. Try again in a moment. / Try again"
+Try again after the backend recovers: summary ""9 files · drop files anywhere to upload""; shows: "(grid)"; tiles 9
+Video filter while GET /media fails (the old page stays cached): summary ""Drop files anywhere to upload""; shows: "Couldn’t load your media / The media list didn’t load. Your files are safe. Try again in a moment. / Try again"
+Try again: summary ""4 files · drop files anywhere to upload""; shows: "(grid)"
+unchanged, a search with no match: "Nothing matches / Try another search or filter."
+## A real empty library still shows the empty state
+every file deleted: summary ""0 files · drop files anywhere to upload""; shows: "No media yet / Upload images or MP4 videos, or drop them here. Images your agents generate show up here too. / Upload"
+edge log (forced failures):
+  2026-12-06T14:02:20.494Z 500 GET /media?page=1
+  2026-12-06T14:02:25.242Z 500 GET /media?page=1
+  2026-12-06T14:02:28.626Z 500 GET /media?page=1&kind=video
