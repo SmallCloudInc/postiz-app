@@ -1,5 +1,9 @@
 import { Global, Module } from '@nestjs/common';
-import { PrismaRepository, PrismaService, PrismaTransaction } from './prisma.service';
+import {
+  PrismaRepository,
+  PrismaService,
+  PrismaTransaction,
+} from './prisma.service';
 import { OrganizationRepository } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.repository';
 import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
 import { UsersService } from '@gitroom/nestjs-libraries/database/prisma/users/users.service';
@@ -58,6 +62,8 @@ import { ReviewsRepository } from '@gitroom/nestjs-libraries/database/prisma/rev
 import { ReviewsService } from '@gitroom/nestjs-libraries/database/prisma/reviews/reviews.service';
 import { ComposeSlotsRepository } from '@gitroom/nestjs-libraries/database/prisma/compose-slots/compose-slots.repository';
 import { ComposeSlotsService } from '@gitroom/nestjs-libraries/database/prisma/compose-slots/compose-slots.service';
+import { GrowthDeskRepository } from '@gitroom/nestjs-libraries/database/prisma/growth-desk/growth-desk.repository';
+import { GrowthDeskService } from '@gitroom/nestjs-libraries/database/prisma/growth-desk/growth-desk.service';
 
 @Global()
 @Module({
@@ -125,6 +131,8 @@ import { ComposeSlotsService } from '@gitroom/nestjs-libraries/database/prisma/c
     ReviewsService,
     ComposeSlotsRepository,
     ComposeSlotsService,
+    GrowthDeskRepository,
+    GrowthDeskService,
   ],
   get exports() {
     return this.providers;
