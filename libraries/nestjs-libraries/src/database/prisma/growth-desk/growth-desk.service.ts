@@ -480,6 +480,12 @@ export class GrowthDeskService {
     return id!;
   }
 
+  // The desk channel's id, or null when it isn't set up. For the rail, which
+  // shows it on every page and must not fail when it's missing.
+  async findDeskChannel(orgId: string) {
+    return (await this.deskIntegration(orgId, [], [])) || null;
+  }
+
   // The channel the growth desk works for, GROWTH_DESK_INTEGRATION_ID. A
   // request naming any other channel is refused, so only that one account
   // gets research and reviews. Returns its id, or undefined with the problem

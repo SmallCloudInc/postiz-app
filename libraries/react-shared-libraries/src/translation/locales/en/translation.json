@@ -1084,6 +1084,7 @@
   "desk_write_placeholder": "The writing-first editor lands here: single posts, threads, quotes and images.",
   "desk_shortcuts_global": "Global",
   "desk_streak": "{{count}} day streak",
+  "desk_no_channel": "No desk channel",
   "desk_hint_insights": "Stats for posts and replies",
   "desk_hint_media": "Uploaded and generated media",
   "desk_hint_queue": "Up next and week grid",

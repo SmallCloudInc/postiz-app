@@ -70,6 +70,13 @@ export class ComposeService {
     private _integrationManager: IntegrationManager
   ) {}
 
+  // the desk's channel, or null when it isn't set up
+  async getChannel(orgId: string) {
+    return {
+      integrationId: await this._growthDeskService.findDeskChannel(orgId),
+    };
+  }
+
   // the slots of today and the next days, each free or with the post in it
   async getSlots(orgId: string, query: GetComposeSlotsDto) {
     const integrationId = await this._growthDeskService.deskChannel(orgId);

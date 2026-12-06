@@ -1,8 +1,10 @@
 'use client';
 
-import { FC, useEffect, useMemo, useRef } from 'react';
+import { FC, useCallback, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
+import useSWR from 'swr';
+import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { usePathname } from 'next/navigation';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
@@ -44,16 +46,44 @@ export const useDeskPages = (): DeskPageLink[] => {
   );
 };
 
-// The posting account (the first connected channel), or the signed-in user
-// when no channel is connected yet.
-const DeskAccount: FC<{ collapsed: boolean }> = ({ collapsed }) => {
-  const user = useUser();
-  const { data: integrations } = useIntegrationList();
-  const channel = (integrations || []).find(
-    (i: { disabled?: boolean }) => !i.disabled
+// The id of the growth desk's channel, null when it isn't set up.
+const useDeskChannelId = () => {
+  const fetch = useFetch();
+  const load = useCallback(
+    async (path: string) => (await (await fetch(path)).json()).integrationId,
+    [fetch]
   );
+  return useSWR<string | null>('/compose/channel', load, {
+    revalidateOnFocus: false,
+    revalidateOnReconnect: false,
+    revalidateIfStale: false,
+    refreshWhenHidden: false,
+    refreshWhenOffline: false,
+  });
+};
+
+// The growth desk's channel, the account the desk posts as. With no desk
+// channel set up, the signed-in user, so the row never shows some other
+// channel.
+const DeskAccount: FC<{ collapsed: boolean }> = ({ collapsed }) => {
+  const t = useT();
+  const user = useUser();
+  const { data: channelId, isLoading } = useDeskChannelId();
+  const { data: integrations, isLoading: integrationsLoading } =
+    useIntegrationList();
+  const channel = channelId
+    ? (integrations || []).find((i: { id: string }) => i.id === channelId)
+    : undefined;
+  // wait for both lists rather than flash the fallback
+  if (isLoading || (channelId && integrationsLoading)) {
+    return null;
+  }
   const name = channel?.name || user?.name || user?.email || '';
-  const handle = channel?.display ? `@${channel.display}` : '';
+  const handle = channel
+    ? channel.display
+      ? `@${channel.display}`
+      : ''
+    : t('desk_no_channel', 'No desk channel');
   if (!name) {
     return null;
   }

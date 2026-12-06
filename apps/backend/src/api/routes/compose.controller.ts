@@ -29,6 +29,12 @@ import { GetComposeSlotsDto } from '@gitroom/nestjs-libraries/dtos/compose/get.c
 export class ComposeController {
   constructor(private _composeService: ComposeService) {}
 
+  // the desk's channel, for the rail's account row
+  @Get('/channel')
+  getChannel(@GetOrgFromRequest() org: Organization) {
+    return this._composeService.getChannel(org.id);
+  }
+
   @Get('/slots')
   getSlots(
     @GetOrgFromRequest() org: Organization,
