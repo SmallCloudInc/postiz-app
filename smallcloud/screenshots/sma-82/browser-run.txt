@@ -1,0 +1,44 @@
+# SMA-82 browser run 2026-12-06T15:37:10Z (Sun Dec 6, 10:37 AM ET): agent-browser (Chromium) 1440x900, user sma82@example.com
+## A thread: ⌘↵ adds a post, the 280 ring, the link warning, a quote, the side preview, autosave
+parts: "[\"Shipped our review board this week. Every post our agent drafts now lands on a card, gets a human yes or no, then goes out on time. Notes at postiz.com/blog\",\"Lesson one: the agent is good at volume, bad at taste. The card is where taste happens.\"]"
+url: http://localhost:4282/write?draft=cmxc096gh0000o301rd6fpccy · status: "Saved"
+link warning: "This channel removes links when the post is saved, so these won’t be posted: postiz.com/blog. Put the link in a quote or a reply instead."
+rings: "[\"92 characters left\",\"193 characters left\"]"
+preview (after link stripping): "[\"Shipped our review board this week. Every post our agent drafts now lands on a card, gets a human yes or no, then goes out on time. Notes at\",\"Lesson one: the agent is good at volume, bad at taste. The card is where taste happens.\"]"
+stored: DRAFT|<p>Shipped our review board this week. Every post our agent drafts now lands on a card, gets a human yes or no, then goes out on time. Notes at </p>
+## AC: a draft survives a reload
+after reload: "[\"Shipped our review board this week. Every post our agent drafts now lands on a card, gets a human yes or no, then goes out on time. Notes at \",\"Lesson one: the agent is good at volume, bad at taste. The card is where taste happens.\"]" · quote: "https://x.com/i/status/1996069200000000002" · status: "Saved"
+## Reorder: ⌥↑ moves the focused post up
+after ⌥↑ on post 2: "[\"Lesson one: the agent is good at volume, bad at taste. The card is where taste happens.\",\"Shipped our review board this week. Every post our agent drafts now lands on a card, gets a human yes or no, then goes out on time. Notes at \"]"
+after ⌥↓: "[\"Shipped our review board this week. Every post our agent drafts now lands on a card, gets a human yes or no, then goes out on time. Notes at \",\"Lesson one: the agent is good at volume, bad at taste. The card is where taste happens.\"]"
+## Schedule split button: the arrow's tooltip
+tooltip: "Next free slot · Sun, Dec 6, 1 PM (America › Toronto) · A few minutes of jitter are added on top. · ⌘⌥↵"
+## Schedule dialog (S): typed time, Next slot, Browse queue, Best time, reply setting
+dialog: "Schedule" · slots listed: 37 · reply options: "Everyone can reply / Accounts you follow / Only accounts you mention"
+Best time: aria-disabled="Best time" · tooltip: "Needs Insights (best hour not computed yet)"
+typed 'in 3 hourz': "Can’t read that as a time to come. Try “fri 5pm” or “in 2 hours”."
+typed 'tomorrow at 9am': "Mon, Dec 7, 9 AM ET · exactly, no jitter · Schedule at this time ↵"
+toast: "Scheduled for Mon, Dec 7, 9 AM ET, exactly" · url now: http://localhost:4282/write
+stored: QUEUE|2026-12-07 14:00:00|2026-12-07 14:00:00 (exact: publishDate = plannedSlot)
+## AC: Add to queue (⌘↵ outside the editor) shows the slot and the jittered time
+toast: "1 PM slot · posts ≈1:12"
+stored: QUEUE|2026-12-06 18:00:00|2026-12-06 18:12:10
+## AC: Publish (⌘⇧↵) asks to confirm, posts to the fake X and shows the published link
+confirm: "Publish now to @viper_fx? · It goes out on X right away. · Cancel · Publish now"
+published dialog: "Published · https://twitter.com/viper_fx/status/1996079000000000001 · Write another · Esc · View on X"
+## /write?research=<id>: the item in the side panel, only the quote link prefilled; the first save sets usedPostId
+before typing: text="[\"\"]" quote="https://x.com/paper/status/1996069200000000001" · item: new|-
+panel: "FROM RESEARCH · Review boards for AI-drafted posts · @paper · 48,200 followers · 4.2× median · He shipped the same idea this week; a quote with his build log fits. · likes 812 · reposts 96 · Open the source post ↗"
+after the first save: url=http://localhost:4282/write?draft=cmxc0ant50008o301lo6c99rk&research=3931031a-b0a2-4803-9499-79fa640ba75f · item: used|cmxc0ant50008o301lo6c99rk
+## /write?media=<id> (Media's Use in new post): the file is attached; alt text
+images in the editor: 1
+stored: DRAFT|[{"id":"f732c128-76fc-4495-b15b-02fd0ec8ec4e","path":"http://localhost:4282/uploads/2026/12/06/1d4edff837136636c7c61076b3fd8924e.png","alt":"Navy to blue gradient, the launch banner"}]
+## Image picker (⌥I) and ⌘↵ in it: adds the picture, the post stays a draft
+stored: DRAFT|2
+## AC: every action is in the ? sheet
+sheet: "GLOBAL Go to Write G then W Go to Queue G then Q Go to Research G then R Go to Replies G then P Go to Weekly G then K Go to Media G then M Go to Insights G then I Save draft Ctrl S Add to queue (outside the editor) Ctrl ↵ Schedule in the next free slot Ctrl Alt ↵ Pick a slot or a time S Publish now Ctrl ⇧ ↵ Command palette Ctrl K Keyboard shortcuts ? Collapse or expand the rail [ Show or hide the side panel ] || EDITOR Add a post to the thread Ctrl ↵ Move the post up Alt ↑ Move the post down Alt ↓ Add an image to the post Alt I Quote a post Alt Q Focus mode Ctrl . || LISTS New draft N"
+## Focus mode (⌘.)
+rail shown: false · panel shown: false
+## Rail: Scheduled
+scheduled: "[\"Lesson two: put the slot time on the card, in ET, always. · Sun, Dec 6, 1 PM ET\",\"Shipped our review board this week. Every post our agent drafts now lands on a card, gets a human yes or no, then goes out on time. Notes at · Thread · 2 · Mon, Dec 7, 9 AM ET\"]"
+## Phone (390x844)

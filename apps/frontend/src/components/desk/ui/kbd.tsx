@@ -17,6 +17,10 @@ const labels: Record<string, () => string> = {
   period: () => '.',
   bracketleft: () => '[',
   bracketright: () => ']',
+  arrowup: () => '↑',
+  arrowdown: () => '↓',
+  up: () => '↑',
+  down: () => '↓',
 };
 
 // `keyLabel('mod')` → ⌘ on a Mac, Ctrl elsewhere.

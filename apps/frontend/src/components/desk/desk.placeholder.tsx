@@ -7,7 +7,6 @@ import { DeskEmptyState } from '@gitroom/frontend/components/desk/ui/feedback';
 import { DeskKbd } from '@gitroom/frontend/components/desk/ui/kbd';
 
 export type DeskPlaceholderPage =
-  | 'write'
   | 'queue'
   | 'research'
   | 'replies'
@@ -19,10 +18,6 @@ export type DeskPlaceholderPage =
 export const DeskPlaceholder: FC<{ page: DeskPlaceholderPage }> = ({ page }) => {
   const t = useT();
   const copy: Record<DeskPlaceholderPage, { title: string; description: string }> = {
-    write: {
-      title: t('desk_nav_write', 'Write'),
-      description: t('desk_write_placeholder', 'The writing-first editor lands here: single posts, threads, quotes and images.'),
-    },
     queue: {
       title: t('desk_nav_queue', 'Queue'),
       description: t('desk_queue_placeholder', 'Up next and the week grid of your posting slots land here.'),
