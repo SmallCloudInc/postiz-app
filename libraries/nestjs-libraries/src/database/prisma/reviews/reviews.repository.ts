@@ -190,6 +190,49 @@ export class ReviewsRepository {
     });
   }
 
+  // A page of the cards planned in [from, to), in the same order as
+  // getReviewsBetween, with postId last so the order is total. `after` is the
+  // last card of the previous page: the page starts right after it, even if
+  // it was deleted since.
+  getReviewsPage(
+    orgId: string,
+    from: Date,
+    to: Date,
+    take: number,
+    after?: { plannedSlot: Date; createdAt: Date; postId: string }
+  ) {
+    return this._postReview.model.postReview.findMany({
+      where: {
+        organizationId: orgId,
+        plannedSlot: { gte: from, lt: to },
+        post: { deletedAt: null },
+        ...(after
+          ? {
+              OR: [
+                { plannedSlot: { gt: after.plannedSlot } },
+                {
+                  plannedSlot: after.plannedSlot,
+                  createdAt: { gt: after.createdAt },
+                },
+                {
+                  plannedSlot: after.plannedSlot,
+                  createdAt: after.createdAt,
+                  postId: { gt: after.postId },
+                },
+              ],
+            }
+          : {}),
+      },
+      orderBy: [
+        { plannedSlot: 'asc' },
+        { createdAt: 'asc' },
+        { postId: 'asc' },
+      ],
+      take,
+      select: { ...reviewSelect, createdAt: true },
+    });
+  }
+
   getReviewsStats(orgId: string, postIds: string[]) {
     return this._postReview.model.postReview.findMany({
       where: {
