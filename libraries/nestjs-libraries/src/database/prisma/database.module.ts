@@ -56,6 +56,8 @@ import { AdminStatsRepository } from '@gitroom/nestjs-libraries/database/prisma/
 import { AdminStatsService } from '@gitroom/nestjs-libraries/database/prisma/admin-stats/admin-stats.service';
 import { ReviewsRepository } from '@gitroom/nestjs-libraries/database/prisma/reviews/reviews.repository';
 import { ReviewsService } from '@gitroom/nestjs-libraries/database/prisma/reviews/reviews.service';
+import { ComposeSlotsRepository } from '@gitroom/nestjs-libraries/database/prisma/compose-slots/compose-slots.repository';
+import { ComposeSlotsService } from '@gitroom/nestjs-libraries/database/prisma/compose-slots/compose-slots.service';
 
 @Global()
 @Module({
@@ -121,6 +123,8 @@ import { ReviewsService } from '@gitroom/nestjs-libraries/database/prisma/review
     AdminStatsService,
     ReviewsRepository,
     ReviewsService,
+    ComposeSlotsRepository,
+    ComposeSlotsService,
   ],
   get exports() {
     return this.providers;
