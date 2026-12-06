@@ -47,6 +47,8 @@ model Organization {
   oauthApp            OAuthApp[]
   oauthAuthorizations OAuthAuthorization[]
   postReviews         PostReview[]
+  researchItems       ResearchItem[]
+  weeklyReviews       WeeklyReview[]
 
   @@index([apiKey])
   @@index([streakSince])
@@ -399,6 +401,8 @@ model Integration {
   orderItems            OrderItems[]
   plugs                 Plugs[]
   posts                 Post[]
+  researchItems         ResearchItem[]
+  weeklyReviews         WeeklyReview[]
 
   @@unique([organizationId, internalId])
   @@index([rootInternalId])
@@ -553,6 +557,56 @@ model PostReview {
 
   @@index([organizationId, plannedSlot])
   @@index([status])
+}
+
+// Growth desk (SmallCloud): a post or reply idea Social researched for an ET
+// day, pushed over the public API. It holds pointers (ids, URLs, numbers,
+// one-line reasons), never the text of a post or a draft.
+model ResearchItem {
+  id             String       @id @default(uuid())
+  organizationId String
+  integrationId  String
+  // post | reply
+  kind           String
+  // the ET day it is for, YYYY-MM-DD
+  boardDate      String
+  // the post it points at: sourcePostId for a post, targetPostId for a reply
+  sourcePostId   String
+  // new | used | dismissed
+  status         String       @default("new")
+  // JSON object of the kind's fields, see dtos/research
+  payload        String
+  // the Postiz post it became, when used
+  usedPostId     String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  integration    Integration  @relation(fields: [integrationId], references: [id])
+
+  @@unique([organizationId, kind, sourcePostId, boardDate])
+  @@index([organizationId, boardDate, kind, status])
+}
+
+// Growth desk (SmallCloud): a week's review for a channel. Social's push
+// writes payload only; the Weekly page writes the verified* fields only.
+model WeeklyReview {
+  id                  String       @id @default(uuid())
+  organizationId      String
+  integrationId       String
+  // the ET Monday the week starts on, YYYY-MM-DD
+  weekStart           String
+  // JSON object, as Social pushed it
+  payload             String?
+  // X's verified figures, entered by hand on the Weekly page
+  verifiedImpressions Int?
+  verifiedFollowers   Int?
+  verifiedAsOf        DateTime?
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+  organization        Organization @relation(fields: [organizationId], references: [id])
+  integration         Integration  @relation(fields: [integrationId], references: [id])
+
+  @@unique([organizationId, integrationId, weekStart])
 }
 
 model Notifications {
