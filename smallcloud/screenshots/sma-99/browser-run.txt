@@ -1,0 +1,27 @@
+# SMA-99 browser run 2026-12-06T14:41:09Z: agent-browser (Chromium) 1440x900, user sma99@example.com
+## AC4: the title shows once
+h1 elements on the page: "[\"Media (28px)\"]"
+top bar label: "SPAN \"Media\" 13px / 600"
+## AC1: video tiles show their duration
+badges: "[[\"4229ed871e9bd7b4dcdf6f2d3d8a6170.mp4\",\"▶\\nVideo,\\n0:03\"],[\"demo.mp4\",\"▶\\nVideo,\\n1:05\"],[\"team-call.mp4\",\"▶\\nVideo,\\n0:14\"]]"
+screen reader text of a badge: "▶ Video, 0:03"
+## AC3: the search field filters by the file name shown on the tile
+search 'board': "board.png"
+search '4229ed' (a generated video, no original name): "4229ed871e9bd7b4dcdf6f2d3d8a6170.mp4"
+search '66' (two generated names contain 66; team-call.mp4, stored as 66d7….mp4, is not matched): "6719737cf21b2108ed75125566e25d5c8.png, 66a1722510f15f2663a1cbe989c31dcac.png"
+search 'MP4': "4229ed871e9bd7b4dcdf6f2d3d8a6170.mp4, demo.mp4, team-call.mp4"
+search 'zzz': "Nothing matches"
+## AC5: type and source filters take more than one choice
+chips ["✦ Generated + Video"]: "1 file · drop files anywhere to upload" -> "4229ed871e9bd7b4dcdf6f2d3d8a6170.mp4"
+chips ["Uploaded + Video"]: "2 files · drop files anywhere to upload" -> "demo.mp4, team-call.mp4"
+chips ["Uploaded + Images + Video"] (both types = every type): "5 files · drop files anywhere to upload" -> "demo.mp4, launch-hero.png, team-call.mp4, desk-notes.jpg, board.png"
+chips ["Uploaded"]: "5 files · drop files anywhere to upload"
+chip All clears them: ["All"] "8 files · drop files anywhere to upload"
+search '66' + chips ["✦ Generated + Images"]: "6719737cf21b2108ed75125566e25d5c8.png, 66a1722510f15f2663a1cbe989c31dcac.png"
+## Top bar: Search or jump to… ⌘K opens the command palette
+palette open: true
+## AC2: Use in new post opens Write with the media id
+panel buttons: "Esc | Use in new post | Download | Delete"
+after Use in new post: http://localhost:4299/write?media=c0e53bb4-adca-4925-bc58-17e913081161 (team-call.mp4 id c0e53bb4-adca-4925-bc58-17e913081161)
+## Phone (390x844): details dialog has Use in new post
+dialog buttons: "Esc | Use in new post | Download | Delete"
