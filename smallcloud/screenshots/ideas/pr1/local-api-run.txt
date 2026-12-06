@@ -1,0 +1,54 @@
+# Ideas API run 2026-12-06T20:49:49Z
+## Board: create (first line is the title), move, order, delete, undo
+('One', 'body line 1\n\nbody line 2')
+unassigned: Three | todo: Two, One | in_progress:  | done: 
+{"id":"27f80dab-56fa-4bd5-8f78-59f3de04d3a9","status":"todo","position":-0.5} -> 200
+unassigned:  | todo: Two, Three, One | in_progress:  | done: 
+{"id":"5b04f20e-ff9c-488c-8052-2d7585b50e30","status":"done","position":0} -> 200
+unassigned:  | todo: Three, One | in_progress:  | done: Two
+{"id":"5b04f20e-ff9c-488c-8052-2d7585b50e30","deleted":true} -> 200
+unassigned:  | todo: Three, One | in_progress:  | done: 
+unassigned:  | todo: Three, One | in_progress:  | done: Two
+empty text: {"message":["Write something first"],"error":"Bad Request","statusCode":400} -> 400
+bad column: {"message":["status must be one of the following values: unassigned, todo, in_progress, done"],"error":"Bad Request","statusCode":400} -> 400
+a null field: {"message":["title must be shorter than or equal to 300 characters","An idea needs a title","title must be a string"],"error":"Bad Request","statusCode":400} -> 400
+above an idea that left the column: {"message":"This column changed, reload the page","error":"Conflict","statusCode":409} -> 409
+('One, edited', ['Agents', 'Crew'], 'body line 1\n\nbody line 2')
+## Notes: his own, a run, a second run with guidance
+('me', 'my note')
+a second press: {"message":"Grok Bot is already working on notes","error":"Conflict","statusCode":409} -> 409
+[('One, edited', 'open')]
+10 identical pushes at once:
+      1 created
+      9 unchanged
+the old run again: {"message":"Request 639891a5-c3e6-4a77-8e96-ff00a99c9f92 was cancelled or replaced, nothing was written","error":"Unprocessable Entity","statusCode":422} -> 422
+created
+[('bot', 'how the webhook broke', 'token missing', True), ('bot', None, '53 PRs', True), ('bot', None, 'a 401', True), ('me', None, 'my note', True)]
+{"id":"f848eef8-4ecd-441d-b99d-e6c888758e20","included":false} -> 200
+{"id":"f848eef8-4ecd-441d-b99d-e6c888758e20","deleted":true} -> 200
+cancelled
+after Cancel: {"message":"Request 0dd1df15-d24a-4887-ae3b-4b554aed3103 was cancelled or replaced, nothing was written","error":"Unprocessable Entity","statusCode":422} -> 422
+13 notes, no source: {"message":["notes.0.sourceLabel must be shorter than or equal to 100 characters","notes.0.sourceLabel must not be empty","notes.0.sourceLabel must be a string","notes.1.sourceLabel must be shorter th
+## Variations
+two of a series: {"message":["series takes 3 to 5 variations, not 2","variations[1]: series takes 1 parts, not 2"],"error":"Unprocessable Entity","statusCode":422} -> 422
+('created', [('series', 0, ['1'], None), ('series', 1, ['2'], None), ('series', 2, ['3'], 'Check the numbers')])
+unknown template: {"message":["template must be one of the following values: build_log, numbered_setup, before_after, hot_take, lessons_li
+## The API key can't change an idea, and no session is a 401
+POST /public/v1/ideas:  -> 404
+PATCH /public/v1/ideas/2686953d-9e9d-4e7c-b8a1-1da3d4c24ae2:  -> 404
+DELETE /public/v1/ideas/2686953d-9e9d-4e7c-b8a1-1da3d4c24ae2:  -> 404
+POST /public/v1/ideas/2686953d-9e9d-4e7c-b8a1-1da3d4c24ae2/notes-request:  -> 404
+the key on the session route:  -> 401
+posts in the database: 0
+## Rollback: the release's own db push (no Ideas tables in its schema) with ideas stored
+> gitroom@1.0.0 prisma-db-push /app
+> pnpm dlx prisma@6.5.0 db push --schema ./libraries/nestjs-libraries/src/database/prisma/schema.prisma
+Prisma schema loaded from libraries/nestjs-libraries/src/database/prisma/schema.prisma
+Datasource "db": PostgreSQL database "ideas", schema "public" at "ideas-postgres:5432"
+⚠️  There might be data loss when applying the changes:
+  • You are about to drop the `Idea` table, which is not empty (3 rows).
+  • You are about to drop the `IdeaNote` table, which is not empty (3 rows).
+  • You are about to drop the `IdeaVariation` table, which is not empty (3 rows).
+Error: Use the --accept-data-loss flag to ignore the data loss warnings like prisma db push --accept-data-loss
+ ELIFECYCLE  Command failed with exit code 1.
+exit 1; ideas still stored: 3
