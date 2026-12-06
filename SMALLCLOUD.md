@@ -158,3 +158,14 @@ The X growth desk posts in fixed Eastern-time slots, and one service turns a slo
 - **`checkSlotFree(orgId, integrationId, slot, ignorePostId?)`**: one original post per channel per slot. A post on the channel publishing from the slot to 17:59 after it takes the slot; deleted posts, thread replies (a post with a parent) and reply cards (`card.kind: "reply"`) don't. A taken slot is a 422 `{ statusCode, message, postId, slotET, slotUTC }`, e.g. `The slot Sun Dec 13, 2026 1:00 PM ET (18:00 UTC) already has the post <id> on this channel`. `ignorePostId` leaves out the post being moved. `findPostInSlot` returns that post instead of throwing. Like plan-day's slot check, it reads before the caller writes, so two requests at the same moment could both pass.
 - Not part of it: a settings UI, `Integration.postingTimes` and `/posts/find-slot`, which keep working as before. plan-day's own one-card-per-slot check is unchanged.
 - Tests: `pnpm exec vitest run libraries/nestjs-libraries/src/database/prisma/compose-slots`. No Prisma schema change.
+
+## Desk (new UI, SMA-76)
+
+A calm, writing-first frontend beside the classic one, in the same Next app, on the same origin and session. Design: the Paper file "Postiz desk" (Screens and Foundations pages). Light mode only for now; the dark artboards are marked "later".
+
+- **Where.** The route group `apps/frontend/src/app/(app)/(desk)/` with its own layout, and the component tree `apps/frontend/src/components/desk/`. Almost all new files, to keep upstream merges cheap.
+- **Pages.** `/write`, `/queue`, `/research`, `/replies`, `/weekly`, `/library` (Media: `/media` is the classic media page) and `/insights`. Settings links to the classic `/settings`, and "Classic Postiz" to `/launches`. Signed-out visitors are sent to `/auth` by the existing proxy.
+- **Tokens.** `app/desk.scss`, all under the `.desk` root class, so no rule reaches a classic page. Tailwind's `desk-*` colours map to its variables (`tailwind.config.cjs` is the only shared config touched). The values match the Paper tokens.
+- **Shell.** `DeskShell`: the rail (collapsible with `[`), focus mode (⌘.), the ⌘K palette and the `?` sheet. A page renders `DeskPage` with `title`, `actions`, an optional right `panel` (`]` hides it) and optional `rail` content under the account row.
+- **Shortcuts.** `useDeskShortcut(keys, handler, { description, group, scope, allowInInputs })`, on `react-hotkeys-hook`. Scopes are `global` (always on), `editor` and `list` (turned on with `useDeskShortcutScope`). Shortcuts never fire while typing unless `allowInInputs`. Every mounted shortcut with a description is listed in the `?` sheet. `g` then a letter goes to a page.
+- **Components.** `components/desk/ui/`. The development-only gallery is at `/desk-kit`.

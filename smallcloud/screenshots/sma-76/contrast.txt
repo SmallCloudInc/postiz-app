@@ -1,0 +1,21 @@
+light text on bg                 17.72 AA
+light text on surface            16.55 AA
+light text on subtle             15.43 AA
+light muted on bg                6.31 AA
+light muted on surface           5.89 AA
+light muted on subtle            5.50 AA
+light faint on bg                5.04 AA
+light faint on surface           4.71 AA
+light accent on bg               7.22 AA
+light accent on surface          6.74 AA
+light onAccent on accent         7.22 AA
+light onAccent on danger         5.57 AA
+light accent on accentSoft       6.40 AA
+light success on successSoft     4.70 AA
+light warning on warningSoft     5.05 AA
+light danger on dangerSoft       4.87 AA
+light danger on bg               5.57 AA
+light success on bg              5.33 AA
+light warning on bg              5.52 AA
+light bg on text                 17.72 AA
+fails 0 (light theme only in v1)
