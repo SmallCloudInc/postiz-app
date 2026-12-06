@@ -190,6 +190,40 @@ export class ReviewsRepository {
     });
   }
 
+  // the cards of the posts published since `from`, newest first, with what
+  // the overdue stats banner shows
+  getPublishedReviewsSince(orgId: string, from: Date) {
+    return this._postReview.model.postReview.findMany({
+      where: {
+        organizationId: orgId,
+        post: {
+          deletedAt: null,
+          state: 'PUBLISHED',
+          publishDate: { gte: from },
+        },
+      },
+      orderBy: { post: { publishDate: 'desc' } },
+      select: {
+        postId: true,
+        card: true,
+        variants: true,
+        selectedVariant: true,
+        originalText: true,
+        approvedText: true,
+        plannedSlot: true,
+        statsUpdatedAt: true,
+        post: {
+          select: {
+            state: true,
+            publishDate: true,
+            releaseURL: true,
+            releaseId: true,
+          },
+        },
+      },
+    });
+  }
+
   // A page of the cards planned in [from, to), in the same order as
   // getReviewsBetween, with postId last so the order is total. `after` is the
   // last card of the previous page: the page starts right after it, even if

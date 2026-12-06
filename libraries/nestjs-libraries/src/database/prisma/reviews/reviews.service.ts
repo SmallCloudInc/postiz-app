@@ -10,7 +10,10 @@ import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
 import { ReviewsRepository } from '@gitroom/nestjs-libraries/database/prisma/reviews/reviews.repository';
-import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
+import {
+  PostsService,
+  REVIEW_STATS_WINDOWS,
+} from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import {
   PlanDayDto,
   PlanDayPostDto,
@@ -27,6 +30,7 @@ import {
   SendReplyDto,
 } from '@gitroom/nestjs-libraries/dtos/reviews/plan.replies.dto';
 import { IngestStatsDto } from '@gitroom/nestjs-libraries/dtos/reviews/ingest.stats.dto';
+import { StatsWakeDto } from '@gitroom/nestjs-libraries/dtos/reviews/stats.wake.dto';
 import { GetReviewsRangeDto } from '@gitroom/nestjs-libraries/dtos/reviews/get.reviews.range.dto';
 import { GetReviewWinnersDto } from '@gitroom/nestjs-libraries/dtos/reviews/get.review.winners.dto';
 import { CreatePostDto } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
@@ -80,11 +84,11 @@ const HOUR = 3600000;
 // captured at least this long after the post was published, and less than
 // half as long again (1h: 1h to 1h30, 24h: 24h to 36h, 7d: 7d to 10d12h).
 // A window with no snapshot in it is null, never zero.
-const STATS_WINDOWS = [
-  { window: '1h', after: HOUR },
-  { window: '24h', after: 24 * HOUR },
-  { window: '7d', after: 7 * 24 * HOUR },
-];
+// They are REVIEW_STATS_WINDOWS, the ones the stats wake goes out for.
+
+// the overdue banner looks at cards published in this many days, so a missed
+// 7d window shows for a week
+const STATS_OVERDUE_DAYS = 14;
 // Taking off, decided when stats are ingested: the post's newest snapshot is
 // from its first 24 hours, it has at least 500 public impressions, and at
 // least twice the median latest public impressions of the organization's
@@ -1185,6 +1189,42 @@ export class ReviewsService {
     };
   }
 
+  // The cards published in the last STATS_OVERDUE_DAYS days with an overdue
+  // stats window, newest first, for the banner on the board and on /insights.
+  async getStatsOverdue(orgId: string) {
+    const reviews = await this._reviewsRepository.getPublishedReviewsSince(
+      orgId,
+      dayjs().subtract(STATS_OVERDUE_DAYS, 'day').toDate()
+    );
+
+    return {
+      days: STATS_OVERDUE_DAYS,
+      posts: reviews
+        .filter((review) => !this.fromCard(review.card).backfilled)
+        .map((review) => ({
+          postId: review.postId,
+          boardDate: this.boardDate(review.plannedSlot),
+          text:
+            review.approvedText ??
+            this.parse<Record<string, string>>(review.variants, {})[
+              review.selectedVariant
+            ] ??
+            review.originalText,
+          windows: Object.entries(
+            this.statsDue(review.post, review.statsUpdatedAt) || {}
+          )
+            .filter(([, { overdue }]) => overdue)
+            .map(([window, { dueAt }]) => ({ window, dueAt })),
+        }))
+        .filter(({ windows }) => windows.length),
+    };
+  }
+
+  // One stats wake on demand, see PostsService.wakeReviewStats
+  wakeStats(orgId: string, postId: string, query: StatsWakeDto) {
+    return this._postsService.wakeReviewStats(orgId, postId, query.window);
+  }
+
   // Chooses hook variant A, B or C on the board: the draft post gets that
   // variant's text and keeps its id. Only a draft whose review can still be
   // planned again takes it, so an approved, edited or scheduled post isn't
@@ -1905,6 +1945,25 @@ export class ReviewsService {
     };
   }
 
+  // When each window's stats are due and whether they are overdue, null for
+  // a post that isn't published. A backfilled card has none either: no wake
+  // was started for it.
+  private statsDue(
+    post: Parameters<PostsService['reviewStatsDue']>[0],
+    statsUpdatedAt: Date | null
+  ) {
+    const due = this._postsService.reviewStatsDue(post, statsUpdatedAt);
+    return (
+      due &&
+      Object.fromEntries(
+        due.map(({ window, dueAt, overdue }) => [
+          window,
+          { dueAt, dueAtET: this.describeSlot(dueAt), overdue },
+        ])
+      )
+    );
+  }
+
   // Where a post was released: its URL and the provider's post id (on X,
   // the status id), once it is published. A draft, a queued post or one that
   // failed has neither, and neither does a release still being resolved.
@@ -1975,7 +2034,7 @@ export class ReviewsService {
   ): Record<string, StatsEntry | null> {
     const published = publishDate.getTime();
     return Object.fromEntries(
-      STATS_WINDOWS.map(({ window, after }) => {
+      REVIEW_STATS_WINDOWS.map(({ window, after }) => {
         const entry = history.find((e) => {
           const age = new Date(e.capturedAt).getTime() - published;
           return age >= after && age < after * 1.5;
@@ -2035,6 +2094,9 @@ export class ReviewsService {
         this.parse<StatsEntry[]>(statsHistory, []),
         post.publishDate
       ),
+      statsDue: this.fromCard(card).backfilled
+        ? null
+        : this.statsDue(post, review.statsUpdatedAt),
       integrationId: post.integrationId,
       state: post.state,
       publishDate: post.publishDate,
@@ -2066,6 +2128,7 @@ export class ReviewsService {
         this.parse<StatsEntry[]>(statsHistory, []),
         post.publishDate
       ),
+      statsDue: this.statsDue(post, review.statsUpdatedAt),
       integrationId: post.integrationId,
       state: post.state,
       publishDate: post.publishDate,
