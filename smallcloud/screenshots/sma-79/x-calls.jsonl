@@ -1,0 +1,13 @@
+{"at":"2026-12-06T13:25:43.430Z","pid":122,"call":"preload","argv":""}
+{"at":"2026-12-06T13:25:43.431Z","pid":122,"call":"POST /2/tweets","body":{},"answered":"1996079000000000001"}
+{"at":"2026-12-06T13:25:43.444Z","pid":122,"call":"POST https://api.twitter.com/2/tweets","refused":true}
+{"at":"2026-12-06T13:25:43.444Z","pid":122,"call":"POST https://upload.twitter.com/1.1/media/upload.json","refused":true}
+{"at":"2026-12-06T13:25:43.444Z","pid":122,"call":"POST https://x.com/","refused":true}
+{"at":"2026-12-06T13:25:43.444Z","pid":122,"call":"POST https://twitter.com/","refused":true}
+{"at":"2026-12-06T13:25:43.496Z","pid":377,"call":"preload","argv":""}
+{"at":"2026-12-06T13:25:43.497Z","pid":377,"call":"POST /2/tweets","body":{},"answered":"1996079000000000001"}
+{"at":"2026-12-06T13:25:43.510Z","pid":377,"call":"POST https://api.twitter.com/2/tweets","refused":true}
+{"at":"2026-12-06T13:25:43.510Z","pid":377,"call":"POST https://upload.twitter.com/1.1/media/upload.json","refused":true}
+{"at":"2026-12-06T13:25:43.510Z","pid":377,"call":"POST https://x.com/","refused":true}
+{"at":"2026-12-06T13:25:43.510Z","pid":377,"call":"POST https://twitter.com/","refused":true}
+{"at":"2026-12-06T13:25:41.142Z","pid":1,"call":"POST /2/tweets","body":{"text":"Posted now with a link https://x.com/i/status/1996069100000000003","made_with_ai":false,"paid_partnership":false},"answered":"1996079000000000001"}

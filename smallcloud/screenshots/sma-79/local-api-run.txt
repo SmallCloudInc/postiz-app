@@ -1,0 +1,165 @@
+now: 2026-12-06T13:25:16Z (Sun Dec 6 8:25 AM ET)
+post id | state | publishDate | card status | card plannedSlot | card
+
+## 1 slots: today plus 6 days, free and taken. A post queued on the channel outside the desk (public API) takes its slot
+POST /public/v1/posts (queued at the 1:00 PM slot + 5 min) -> HTTP 201
+GET /compose/slots -> HTTP 200
+{"timezone":"America/New_York","integrationId":"sma79-x","count":38,"days":["2026-12-06","2026-12-07","2026-12-08","2026-12-09","2026-12-10","2026-12-11","2026-12-12"],"today":[{"date":"2026-12-06","time":"10:00","slot":"2026-12-06T15:00:00.000Z","free":true,"postId":null,"state":null},{"date":"2026-12-06","time":"13:00","slot":"2026-12-06T18:00:00.000Z","free":false,"postId":"cmxbvj53z0000pi01llds4f8s","state":"QUEUE"},{"date":"2026-12-06","time":"16:00","slot":"2026-12-06T21:00:00.000Z","free":true,"postId":null,"state":null},{"date":"2026-12-06","time":"20:00","slot":"2026-12-07T01:00:00.000Z","free":true,"postId":null,"state":null}]}
+GET /compose/slots?days=15 -> HTTP 400
+["days must not be greater than 14"]
+
+## 2 a draft: two thread parts as plain text, media on the second part, a quote
+uploaded media: {"id":"6b0a16dd-9509-403f-9d61-a1dc4bee1f35","path":"http://localhost:4979/uploads/2026/12/06/48c99b4e95e992fe7b3c62250ed1bf72.png"}
+POST /compose -> HTTP 201
+{"postId":"cmxbvj5680001pi01livg5og5","state":"DRAFT","cardStatus":"planned","slot":null,"parts":[{"text":"Draft one: shipping the queue API\n\nLine three <b> & more","media":0},{"text":"Part two","media":1}],"settings":{"who_can_reply_post":"everyone","quote_tweet_id":"1996069100000000001"}}
+cmxbvj5680001pi01livg5og5|DRAFT|2026-12-06T13:25:16Z|planned|2026-12-06T13:25:16Z|{"origin":"compose"}
+-- stored HTML of each part:
+<p>Draft one: shipping the queue API</p><p></p><p>Line three &lt;b&gt; &amp; more</p>
+<p>Part two</p>
+   workflow post_cmxbvj5680001pi01livg5og5: , timer fires ~-, publishDate 2026-12-06T13:25:16Z
+
+## 3 mode next: queued at the first free slot, jittered 3:00-17:59 after it; card scheduled; workflow sleeps until publishDate
+POST /compose -> HTTP 201
+{"postId":"cmxbvj5cv0003pi01i7z90gzh","state":"QUEUE","cardStatus":"scheduled","slot":"2026-12-06T15:00:00.000Z","slotET":"Sun Dec 6, 2026 10:00 AM ET (15:00 UTC)","publishDate":"2026-12-06T15:08:46.000Z"}
+cmxbvj5cv0003pi01i7z90gzh|QUEUE|2026-12-06T15:08:46Z|scheduled|2026-12-06T15:00:00Z|{"origin":"compose"}
+   workflow post_cmxbvj5cv0003pi01i7z90gzh: WORKFLOW_EXECUTION_STATUS_RUNNING, timer fires ~2026-12-06T15:08:46.002Z, publishDate 2026-12-06T15:08:46Z
+
+## 4 mode slot: the 4:00 PM slot; the 1:00 PM slot (taken outside the desk) and a time that is not a slot are 422
+POST /compose -> HTTP 201
+{"postId":"cmxbvj5il0004pi01wa76w8u9","state":"QUEUE","slotET":"Sun Dec 6, 2026 4:00 PM ET (21:00 UTC)","publishDate":"2026-12-06T21:05:00.000Z"}
+   workflow post_cmxbvj5il0004pi01wa76w8u9: WORKFLOW_EXECUTION_STATUS_RUNNING, timer fires ~2026-12-06T21:05:00.003Z, publishDate 2026-12-06T21:05:00Z
+POST /compose -> HTTP 422
+"The slot Sun Dec 6, 2026 1:00 PM ET (18:00 UTC) already has the post cmxbvj53z0000pi01llds4f8s on this channel"
+POST /compose -> HTTP 422
+"16:01 is not a slot on 2026-12-06. Its slots are 10:00, 13:00, 16:00, 20:00 ET"
+-- nothing saved by the two refusals: 0 posts
+
+## 5 links rule: STRIP_LINKS_FROM_X_POSTS strips his link from a desk post, quoteUrl becomes quote_tweet_id
+POST /compose -> HTTP 201
+{"postId":"cmxbvj5p40005pi01th32thzp","slotET":"Sun Dec 6, 2026 8:00 PM ET (01:00 UTC)","parts":["Queued C with a link "],"settings":{"who_can_reply_post":"everyone","quote_tweet_id":"1996069100000000002"}}
+POST /compose -> HTTP 422
+"quoteUrl https://example.com/someone/status/1 is not a post X can quote"
+POST /compose -> HTTP 400
+"SMA79 Viper: who_can_reply_post must be one of the following values: everyone, following, mentionedUsers, subscribers, verified"
+
+## 6 the queue, in slot order, and the slots it holds
+GET /compose/queue -> HTTP 200
+[{"postId":"cmxbvj5cv0003pi01i7z90gzh","slotET":"Sun Dec 6, 2026 10:00 AM ET (15:00 UTC)","publishDate":"2026-12-06T15:08:46.000Z","locked":false},{"postId":"cmxbvj5il0004pi01wa76w8u9","slotET":"Sun Dec 6, 2026 4:00 PM ET (21:00 UTC)","publishDate":"2026-12-06T21:05:00.000Z","locked":false},{"postId":"cmxbvj5p40005pi01th32thzp","slotET":"Sun Dec 6, 2026 8:00 PM ET (01:00 UTC)","publishDate":"2026-12-07T01:04:21.000Z","locked":false}]
+GET /compose/slots -> HTTP 200
+[{"time":"10:00","free":false,"postId":"cmxbvj5cv0003pi01i7z90gzh"},{"time":"13:00","free":false,"postId":"cmxbvj53z0000pi01llds4f8s"},{"time":"16:00","free":false,"postId":"cmxbvj5il0004pi01wa76w8u9"},{"time":"20:00","free":false,"postId":"cmxbvj5p40005pi01th32thzp"}]
+
+## 7 top: the draft takes the earliest queued slot, A, B and C move back one slot each, C to the next free slot after it (tomorrow 8:30 AM); every jitter re-rolled, every workflow restarted
+PUT /compose/cmxbvj5680001pi01livg5og5/slot -> HTTP 200
+{"postId":"cmxbvj5680001pi01livg5og5","state":"QUEUE","cardStatus":"scheduled","slotET":"Sun Dec 6, 2026 10:00 AM ET (15:00 UTC)","publishDate":"2026-12-06T15:03:18.000Z"}
+GET /compose/queue -> HTTP 200
+[{"postId":"cmxbvj5680001pi01livg5og5","slotET":"Sun Dec 6, 2026 10:00 AM ET (15:00 UTC)","publishDate":"2026-12-06T15:03:18.000Z","locked":false},{"postId":"cmxbvj5cv0003pi01i7z90gzh","slotET":"Sun Dec 6, 2026 4:00 PM ET (21:00 UTC)","publishDate":"2026-12-06T21:10:49.000Z","locked":false},{"postId":"cmxbvj5il0004pi01wa76w8u9","slotET":"Sun Dec 6, 2026 8:00 PM ET (01:00 UTC)","publishDate":"2026-12-07T01:15:25.000Z","locked":false},{"postId":"cmxbvj5p40005pi01th32thzp","slotET":"Mon Dec 7, 2026 8:30 AM ET (13:30 UTC)","publishDate":"2026-12-07T13:47:17.000Z","locked":false}]
+-- distinct slots in the queue: 4 of 4
+   workflow post_cmxbvj5680001pi01livg5og5: WORKFLOW_EXECUTION_STATUS_RUNNING, timer fires ~2026-12-06T15:03:18.002Z, publishDate 2026-12-06T15:03:18Z
+   workflow post_cmxbvj5cv0003pi01i7z90gzh: WORKFLOW_EXECUTION_STATUS_RUNNING, timer fires ~2026-12-06T21:10:49.002Z, publishDate 2026-12-06T21:10:49Z
+   workflow post_cmxbvj5il0004pi01wa76w8u9: WORKFLOW_EXECUTION_STATUS_RUNNING, timer fires ~2026-12-07T01:15:25.003Z, publishDate 2026-12-07T01:15:25Z
+   workflow post_cmxbvj5p40005pi01th32thzp: WORKFLOW_EXECUTION_STATUS_RUNNING, timer fires ~2026-12-07T13:47:17.004Z, publishDate 2026-12-07T13:47:17Z
+-- top of a queued post: C (now last) goes first, the others move back
+PUT /compose/cmxbvj5p40005pi01th32thzp/slot -> HTTP 200
+{"postId":"cmxbvj5p40005pi01th32thzp","slotET":"Sun Dec 6, 2026 10:00 AM ET (15:00 UTC)"}
+GET /compose/queue -> HTTP 200
+[{"postId":"cmxbvj5p40005pi01th32thzp","slotET":"Sun Dec 6, 2026 10:00 AM ET (15:00 UTC)","publishDate":"2026-12-06T15:17:06.000Z","locked":false},{"postId":"cmxbvj5680001pi01livg5og5","slotET":"Sun Dec 6, 2026 4:00 PM ET (21:00 UTC)","publishDate":"2026-12-06T21:12:31.000Z","locked":false},{"postId":"cmxbvj5cv0003pi01i7z90gzh","slotET":"Sun Dec 6, 2026 8:00 PM ET (01:00 UTC)","publishDate":"2026-12-07T01:10:50.000Z","locked":false},{"postId":"cmxbvj5il0004pi01wa76w8u9","slotET":"Mon Dec 7, 2026 8:30 AM ET (13:30 UTC)","publishDate":"2026-12-07T13:43:10.000Z","locked":false}]
+-- distinct slots in the queue: 4 of 4
+
+## 8 reorder: the ids must be exactly the first N queued posts
+POST /compose/queue/reorder -> HTTP 422
+{"message":"The queue changed: postIds must be the first 2 queued posts, reload the queue","queue":["cmxbvj5p40005pi01th32thzp","cmxbvj5680001pi01livg5og5","cmxbvj5cv0003pi01i7z90gzh","cmxbvj5il0004pi01wa76w8u9"]}
+POST /compose/queue/reorder -> HTTP 422
+"The queue changed: postIds must be the first 2 queued posts, reload the queue"
+POST /compose/queue/reorder -> HTTP 201
+[{"postId":"cmxbvj5680001pi01livg5og5","slotET":"Sun Dec 6, 2026 10:00 AM ET (15:00 UTC)","publishDate":"2026-12-06T15:04:22.000Z"},{"postId":"cmxbvj5p40005pi01th32thzp","slotET":"Sun Dec 6, 2026 4:00 PM ET (21:00 UTC)","publishDate":"2026-12-06T21:17:30.000Z"},{"postId":"cmxbvj5cv0003pi01i7z90gzh","slotET":"Sun Dec 6, 2026 8:00 PM ET (01:00 UTC)","publishDate":"2026-12-07T01:10:50.000Z"},{"postId":"cmxbvj5il0004pi01wa76w8u9","slotET":"Mon Dec 7, 2026 8:30 AM ET (13:30 UTC)","publishDate":"2026-12-07T13:43:10.000Z"}]
+   workflow post_cmxbvj5p40005pi01th32thzp: WORKFLOW_EXECUTION_STATUS_RUNNING, timer fires ~2026-12-06T21:17:30.006Z, publishDate 2026-12-06T21:17:30Z
+   workflow post_cmxbvj5680001pi01livg5og5: WORKFLOW_EXECUTION_STATUS_RUNNING, timer fires ~2026-12-06T15:04:22.002Z, publishDate 2026-12-06T15:04:22Z
+
+## 9 move to an exact slot, then to the next free slot
+PUT /compose/cmxbvj5cv0003pi01i7z90gzh/slot -> HTTP 200
+{"postId":"cmxbvj5cv0003pi01i7z90gzh","slotET":"Mon Dec 7, 2026 10:30 AM ET (15:30 UTC)","publishDate":"2026-12-07T15:46:48.000Z"}
+   workflow post_cmxbvj5cv0003pi01i7z90gzh: WORKFLOW_EXECUTION_STATUS_RUNNING, timer fires ~2026-12-07T15:46:48.002Z, publishDate 2026-12-07T15:46:48Z
+PUT /compose/cmxbvj5cv0003pi01i7z90gzh/slot -> HTTP 422
+"The slot Sun Dec 6, 2026 1:00 PM ET (18:00 UTC) already has the post cmxbvj53z0000pi01llds4f8s on this channel"
+PUT /compose/cmxbvj5cv0003pi01i7z90gzh/slot -> HTTP 200
+{"postId":"cmxbvj5cv0003pi01i7z90gzh","slotET":"Sun Dec 6, 2026 8:00 PM ET (01:00 UTC)","publishDate":"2026-12-07T01:10:51.000Z"}
+   workflow post_cmxbvj5cv0003pi01i7z90gzh: WORKFLOW_EXECUTION_STATUS_RUNNING, timer fires ~2026-12-07T01:10:51.002Z, publishDate 2026-12-07T01:10:51Z
+PUT /compose/cmxbvj5cv0003pi01i7z90gzh/slot -> HTTP 400
+"Send either slot or position (next or top)"
+
+## 10 a post due within 2 minutes can't be moved, reordered, edited or unscheduled, and Top leaves it where it is (the first queued post's publishDate set to now + 90s in the database to play it)
+GET /compose/queue -> HTTP 200
+[{"postId":"cmxbvj5680001pi01livg5og5","slotET":"Sun Dec 6, 2026 10:00 AM ET (15:00 UTC)","publishDate":"2026-12-06T13:26:48.641Z","locked":true},{"postId":"cmxbvj5p40005pi01th32thzp","slotET":"Sun Dec 6, 2026 4:00 PM ET (21:00 UTC)","publishDate":"2026-12-06T21:17:30.000Z","locked":false},{"postId":"cmxbvj5cv0003pi01i7z90gzh","slotET":"Sun Dec 6, 2026 8:00 PM ET (01:00 UTC)","publishDate":"2026-12-07T01:10:51.000Z","locked":false},{"postId":"cmxbvj5il0004pi01wa76w8u9","slotET":"Mon Dec 7, 2026 8:30 AM ET (13:30 UTC)","publishDate":"2026-12-07T13:43:10.000Z","locked":false}]
+PUT /compose/cmxbvj5680001pi01livg5og5/slot -> HTTP 422
+"Post cmxbvj5680001pi01livg5og5 is due within 2 minutes, it can't be moved or changed"
+POST /compose/cmxbvj5680001pi01livg5og5/unschedule -> HTTP 422
+"Post cmxbvj5680001pi01livg5og5 is due within 2 minutes, it can't be moved or changed"
+POST /compose -> HTTP 422
+"Post cmxbvj5680001pi01livg5og5 is due within 2 minutes, it can't be moved or changed"
+POST /compose/queue/reorder -> HTTP 422
+"Post cmxbvj5680001pi01livg5og5 is due within 2 minutes, it can't be moved or changed"
+-- top of the last post: the locked first post stays, the posts after it move back one slot each
+PUT /compose/cmxbvj5il0004pi01wa76w8u9/slot -> HTTP 200
+{"postId":"cmxbvj5il0004pi01wa76w8u9","slotET":"Sun Dec 6, 2026 4:00 PM ET (21:00 UTC)"}
+GET /compose/queue -> HTTP 200
+[{"postId":"cmxbvj5680001pi01livg5og5","slotET":"Sun Dec 6, 2026 10:00 AM ET (15:00 UTC)","publishDate":"2026-12-06T13:26:48.641Z","locked":true},{"postId":"cmxbvj5il0004pi01wa76w8u9","slotET":"Sun Dec 6, 2026 4:00 PM ET (21:00 UTC)","publishDate":"2026-12-06T21:17:55.000Z","locked":false},{"postId":"cmxbvj5p40005pi01th32thzp","slotET":"Sun Dec 6, 2026 8:00 PM ET (01:00 UTC)","publishDate":"2026-12-07T01:05:53.000Z","locked":false},{"postId":"cmxbvj5cv0003pi01i7z90gzh","slotET":"Mon Dec 7, 2026 8:30 AM ET (13:30 UTC)","publishDate":"2026-12-07T13:34:29.000Z","locked":false}]
+-- distinct slots in the queue: 4 of 4
+
+## 11 unschedule: back to a draft, card planned, workflow stopped, its slot free again
+POST /compose/cmxbvj5cv0003pi01i7z90gzh/unschedule -> HTTP 201
+{"postId":"cmxbvj5cv0003pi01i7z90gzh","state":"DRAFT","cardStatus":"planned","slot":null}
+cmxbvj5cv0003pi01i7z90gzh|DRAFT|2026-12-07T13:34:29Z|planned|2026-12-07T13:30:00Z|{"origin":"compose"}
+   workflow post_cmxbvj5cv0003pi01i7z90gzh: WORKFLOW_EXECUTION_STATUS_TERMINATED, timer fires ~2026-12-07T13:34:29.002Z, publishDate 2026-12-07T13:34:29Z
+GET /compose/slots -> HTTP 200
+[{"date":"2026-12-07","time":"08:30","free":true,"postId":null}]
+GET /compose/drafts -> HTTP 200
+[{"postId":"cmxbvj5cv0003pi01i7z90gzh","state":"DRAFT","cardStatus":"planned","parts":["Queued A (next)"]}]
+POST /compose/cmxbvj5cv0003pi01i7z90gzh/unschedule -> HTTP 400
+"Post cmxbvj5cv0003pi01i7z90gzh is a draft, this works on queued posts only"
+
+## 12 delete: drafts only
+DELETE /compose/cmxbvj5p40005pi01th32thzp -> HTTP 400
+"Post cmxbvj5p40005pi01th32thzp is queued, this works on draft posts only"
+DELETE /compose/cmxbvj5cv0003pi01i7z90gzh -> HTTP 200
+{"postId":"cmxbvj5cv0003pi01i7z90gzh","deleted":true}
+cmxbvj5cv0003pi01i7z90gzh|DRAFT|t
+-- its card is gone: 0 cards
+
+## 13 update: a queued post saved in its own slot keeps its publish time
+POST /compose -> HTTP 201
+{"postId":"cmxbvj5il0004pi01wa76w8u9","state":"QUEUE","slotET":"Sun Dec 6, 2026 4:00 PM ET (21:00 UTC)","publishDate":"2026-12-06T21:17:55.000Z","parts":["Queued B, edited","and a second part"]}
+before: cmxbvj5il0004pi01wa76w8u9|QUEUE|2026-12-06T21:17:55Z|scheduled|2026-12-06T21:00:00Z|{"origin":"compose"}
+after:  cmxbvj5il0004pi01wa76w8u9|QUEUE|2026-12-06T21:17:55Z|scheduled|2026-12-06T21:00:00Z|{"origin":"compose"}
+   workflow post_cmxbvj5il0004pi01wa76w8u9: WORKFLOW_EXECUTION_STATUS_RUNNING, timer fires ~2026-12-06T21:17:55.003Z, publishDate 2026-12-06T21:17:55Z
+
+## 13b a queued post saved into another slot: saved with type update, then one restart, timer at the new publishDate; saved as a draft: out of the queue
+POST /compose -> HTTP 201
+{"postId":"cmxbvj5il0004pi01wa76w8u9","slotET":"Sun Dec 6, 2026 4:00 PM ET (21:00 UTC)","publishDate":"2026-12-06T21:17:55.000Z"}
+-- mode next on a queued post keeps its slot:
+   workflow post_cmxbvj5il0004pi01wa76w8u9: WORKFLOW_EXECUTION_STATUS_RUNNING, timer fires ~2026-12-06T21:17:55.003Z, publishDate 2026-12-06T21:17:55Z
+POST /compose -> HTTP 201
+{"postId":"cmxbvj5il0004pi01wa76w8u9","state":"QUEUE","slotET":"Tue Dec 8, 2026 12:30 PM ET (17:30 UTC)","publishDate":"2026-12-08T17:43:47.000Z"}
+   workflow post_cmxbvj5il0004pi01wa76w8u9: WORKFLOW_EXECUTION_STATUS_RUNNING, timer fires ~2026-12-08T17:43:47.002Z, publishDate 2026-12-08T17:43:47Z
+POST /compose -> HTTP 201
+{"postId":"cmxbvj5il0004pi01wa76w8u9","state":"DRAFT","cardStatus":"planned"}
+   workflow post_cmxbvj5il0004pi01wa76w8u9: WORKFLOW_EXECUTION_STATUS_TERMINATED, timer fires ~2026-12-08T17:43:47.002Z, publishDate 2026-12-08T17:43:47Z
+PUT /compose/cmxbvj5il0004pi01wa76w8u9/slot -> HTTP 200
+{"postId":"cmxbvj5il0004pi01wa76w8u9","state":"QUEUE","slotET":"Tue Dec 8, 2026 12:30 PM ET (17:30 UTC)","publishDate":"2026-12-08T17:46:43.000Z"}
+   workflow post_cmxbvj5il0004pi01wa76w8u9: WORKFLOW_EXECUTION_STATUS_RUNNING, timer fires ~2026-12-08T17:46:43.003Z, publishDate 2026-12-08T17:46:43Z
+
+## 14 Post now: draft, card, publishNow, card again; the worker publishes through the fake X: his link stripped, the quote link appended
+POST /compose -> HTTP 201
+{"postId":"cmxbvj7zj000bpi01g2rf78sx","state":"QUEUE","cardStatus":"scheduled"}
+cmxbvj7zj000bpi01g2rf78sx|PUBLISHED|2026-12-06T13:25:20Z|scheduled|2026-12-06T13:25:20Z|{"origin":"compose"}
+-- what X got:
+{"call":"POST /2/tweets","text":"Posted now with a link https://x.com/i/status/1996069100000000003","answered":"1996079000000000001"}
+-- every X call in this run (fake-x log):
+{"call":"POST /2/tweets","refused":null}
+
+## 15 the final queue and every workflow
+GET /compose/queue -> HTTP 200
+[{"postId":"cmxbvj5680001pi01livg5og5","slotET":"Sun Dec 6, 2026 10:00 AM ET (15:00 UTC)","publishDate":"2026-12-06T15:04:22.000Z","locked":false},{"postId":"cmxbvj5p40005pi01th32thzp","slotET":"Sun Dec 6, 2026 8:00 PM ET (01:00 UTC)","publishDate":"2026-12-07T01:05:53.000Z","locked":false},{"postId":"cmxbvj5il0004pi01wa76w8u9","slotET":"Tue Dec 8, 2026 12:30 PM ET (17:30 UTC)","publishDate":"2026-12-08T17:46:43.000Z","locked":false}]
+   workflow post_cmxbvj5680001pi01livg5og5: WORKFLOW_EXECUTION_STATUS_RUNNING, timer fires ~2026-12-06T15:04:22.002Z, publishDate 2026-12-06T15:04:22Z
+   workflow post_cmxbvj5p40005pi01th32thzp: WORKFLOW_EXECUTION_STATUS_RUNNING, timer fires ~2026-12-07T01:05:53.003Z, publishDate 2026-12-07T01:05:53Z
+   workflow post_cmxbvj5il0004pi01wa76w8u9: WORKFLOW_EXECUTION_STATUS_RUNNING, timer fires ~2026-12-08T17:46:43.003Z, publishDate 2026-12-08T17:46:43Z
+   workflow post_cmxbvj53z0000pi01llds4f8s: WORKFLOW_EXECUTION_STATUS_RUNNING, timer fires ~2026-12-06T18:05:00.006Z, publishDate 2026-12-06T18:05:00Z
