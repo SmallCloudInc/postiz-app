@@ -132,6 +132,9 @@ type ReviewCard = {
 // the card column of a reply suggestion, as plan-replies sent it
 type ReplyCard = {
   kind: 'reply';
+  // the reply as Social sent it: the draft may have lost its links (a
+  // channel that strips them, X with STRIP_LINKS_FROM_X_POSTS)
+  plannedText: string;
   targetPostId: string;
   targetUrl: string;
   targetText: string;
@@ -654,7 +657,11 @@ export class ReviewsService {
           )
           .map((card) => card.postId)
       );
-      requested.forEach((postId) => active.add(postId));
+      requested
+        .filter((postId) =>
+          this.isReply(existing.find((p) => p.id === postId)?.review?.card)
+        )
+        .forEach((postId) => active.add(postId));
       const count = active.size + replies.filter((r) => !r.postId).length;
       if (count > REPLY_CARDS_PER_DAY) {
         refuse(null, [
@@ -1637,6 +1644,7 @@ export class ReviewsService {
   private toReplyCard(item: PlanReplyDto) {
     const card: ReplyCard = {
       kind: 'reply',
+      plannedText: item.text,
       targetPostId: item.targetPostId,
       targetUrl: item.targetUrl,
       targetText: item.targetText,
@@ -1653,6 +1661,7 @@ export class ReviewsService {
     const card = this.parse<Partial<ReplyCard>>(value, {});
     return {
       kind: 'reply' as const,
+      plannedText: card.plannedText ?? null,
       targetPostId: card.targetPostId ?? null,
       targetUrl: card.targetUrl ?? null,
       targetText: card.targetText ?? null,

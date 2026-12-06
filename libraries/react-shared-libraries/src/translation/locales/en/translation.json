@@ -1019,5 +1019,6 @@
   "review_reply_length": "{{length}} characters",
   "review_reply_length_of": "{{length}} / {{limit}} characters",
   "review_reply_dismiss": "Dismiss",
+  "review_reply_planned_text": "As planned, before links were removed",
   "review_reply_dismiss_failed": "Could not dismiss the reply"
 }

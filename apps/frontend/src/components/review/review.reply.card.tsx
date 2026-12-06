@@ -15,6 +15,8 @@ export interface ReviewReply {
   status: string;
   originalText: string;
   approvedText: string | null;
+  // the reply as Social sent it, links kept
+  plannedText: string | null;
   integrationId: string;
   state: string;
   targetPostId: string | null;
@@ -148,6 +150,22 @@ export const ReviewReplyCard: FC<{
                 </div>
               </details>
             )}
+          {!!reply.plannedText && reply.plannedText !== reply.originalText && (
+            <details className="text-[13px] text-textItemBlur">
+              <summary className="cursor-pointer select-none">
+                {t(
+                  'review_reply_planned_text',
+                  'As planned, before links were removed'
+                )}
+              </summary>
+              <div
+                dir="auto"
+                className="mt-[6px] whitespace-pre-wrap break-words"
+              >
+                {reply.plannedText}
+              </div>
+            </details>
+          )}
         </div>
       </div>
 

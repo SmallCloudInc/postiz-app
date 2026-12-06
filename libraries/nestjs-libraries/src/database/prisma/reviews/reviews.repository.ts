@@ -183,7 +183,8 @@ export class ReviewsRepository {
         ...(status ? { status } : {}),
         post: { deletedAt: null },
       },
-      orderBy: { plannedSlot: 'asc' },
+      // reply cards share their day's midnight, they come in planned order
+      orderBy: [{ plannedSlot: 'asc' }, { createdAt: 'asc' }],
       select: reviewSelect,
     });
   }
