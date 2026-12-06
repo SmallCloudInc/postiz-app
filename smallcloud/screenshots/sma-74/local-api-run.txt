@@ -1,0 +1,251 @@
+## 0 existing cards on 2026-12-07 ET: a plan-day post (09:00 ET, format how_to) and a plan-replies reply, written before any compose card
+plan-day card cmxbga0do0000fwluahhksail, reply card cmxbga0fl0001fwluuc7u5qyw
+
+## 1 desk draft: saved as a draft for the 12:30 PM ET slot, then its card (nominal slot 12:30)
+{"postId":"cmxbga0hd0002fwluxd892rk0","status":"planned","originalText":"A draft I wrote in the desk","plannedSlot":"2026-12-07T17:30:00.000Z","format":null,"notes":null,"source":null,"backfilled":false,"origin":"compose"}
+cmxbga0hd0002fwluxd892rk0|DRAFT|2026-12-07 17:30:00|-|planned|2026-12-07 17:30:00|{"origin":"compose"}
+
+## 2 desk queue: the 2:30 PM ET slot posts at 2:41:23 PM ET (jitter); queued at that time, then its card with the nominal slot 2:30
+{"postId":"cmxbga1ug0003fwluxsj4xn76","status":"scheduled","originalText":"A post I queued from the desk","plannedSlot":"2026-12-07T19:30:00.000Z","format":null,"notes":null,"source":null,"backfilled":false,"origin":"compose"}
+cmxbga1ug0003fwluxsj4xn76|QUEUE|2026-12-07 19:41:23|-|scheduled|2026-12-07 19:30:00|{"origin":"compose"}
+
+## 3 desk Post now: a draft, its card (nominal slot = now), then Post now; the worker publishes it through the fake X
+{"postId":"cmxbga38q0004fwlue7joqhxl","status":"scheduled","originalText":"A post I sent now from the desk","plannedSlot":"2026-12-06T06:18:19.000Z","format":null,"notes":null,"source":null,"backfilled":false,"origin":"compose"}
+cmxbga38q0004fwlue7joqhxl|PUBLISHED|2026-12-06 06:18:21.492|1996069000000000003|scheduled|2026-12-06 06:18:19|{"origin":"compose"}
+-- what X got:
+{"at":"2026-12-06T06:18:42.567Z","call":"POST /2/tweets","body":{"text":"A post I sent now from the desk","made_with_ai":false,"paid_partnership":false},"answered":"1996069000000000003"}
+-- the stats wake started for it:
+  review-stats_cmxbga38q0004fwlue7joqhxl reviewStatsWorkflow RUNNING
+  input {"postId":"cmxbga38q0004fwlue7joqhxl","publishedAt":"2026-12-06T06:18:42.575Z"}
+  timer 1 fires in 3599.996s
+  Review stats wake started for post cmxbga38q0004fwlue7joqhxl, published Sun Dec 6, 2026 1:18 AM ET
+
+## 4 /range 2026-12-06 to 2026-12-07: compose cards have origin compose, the nominal plannedSlotET and the jittered publishDateET; the others origin null
+{"postId":"cmxbga38q0004fwlue7joqhxl","kind":"post","origin":"compose","status":"scheduled","publishStatus":"published","plannedSlotET":"Sun Dec 6, 2026 1:18 AM ET (06:18 UTC)","publishDateET":"Sun Dec 6, 2026 1:18 AM ET (06:18 UTC)","backfilled":false,"format":null,"finalText":"A post I sent now from the desk","releaseId":"1996069000000000003"}
+{"postId":"cmxbga0do0000fwluahhksail","kind":"post","origin":null,"status":"planned","publishStatus":"planned","plannedSlotET":"Mon Dec 7, 2026 9:00 AM ET (14:00 UTC)","publishDateET":"Mon Dec 7, 2026 9:00 AM ET (14:00 UTC)","backfilled":false,"format":"how_to","finalText":"Hook A from Social","releaseId":null}
+{"postId":"cmxbga0hd0002fwluxd892rk0","kind":"post","origin":"compose","status":"planned","publishStatus":"planned","plannedSlotET":"Mon Dec 7, 2026 12:30 PM ET (17:30 UTC)","publishDateET":"Mon Dec 7, 2026 12:30 PM ET (17:30 UTC)","backfilled":false,"format":null,"finalText":"A draft I wrote in the desk","releaseId":null}
+{"postId":"cmxbga1ug0003fwluxsj4xn76","kind":"post","origin":"compose","status":"scheduled","publishStatus":"scheduled","plannedSlotET":"Mon Dec 7, 2026 2:30 PM ET (19:30 UTC)","publishDateET":"Mon Dec 7, 2026 2:41 PM ET (19:41 UTC)","backfilled":false,"format":null,"finalText":"A post I queued from the desk","releaseId":null}
+{"postId":"cmxbga0fl0001fwluuc7u5qyw","kind":"reply","origin":null,"status":"planned","publishStatus":"planned","plannedSlotET":"Mon Dec 7, 2026 12:00 AM ET (05:00 UTC)","publishDateET":"Mon Dec 7, 2026 12:00 AM ET (05:00 UTC)","finalText":"Same here.","releaseId":null}
+-- GET /public/v1/reviews?date=2026-12-07 (get_review): origin on every card
+  cmxbga0do0000fwluahhksail post origin=null planned 2026-12-07T14:00:00.000Z 2026-12-07T14:00:00.000Z
+  cmxbga0hd0002fwluxd892rk0 post origin=compose planned 2026-12-07T17:30:00.000Z 2026-12-07T17:30:00.000Z
+  cmxbga1ug0003fwluxsj4xn76 post origin=compose scheduled 2026-12-07T19:30:00.000Z 2026-12-07T19:41:23.000Z
+  cmxbga0fl0001fwluuc7u5qyw reply origin=null planned 2026-12-07T05:00:00.000Z 2026-12-07T05:00:00.000Z
+-- one compose card in full (range):
+{
+ "boardDate": "2026-12-07",
+ "plannedSlotET": "Mon Dec 7, 2026 2:30 PM ET (19:30 UTC)",
+ "publishDateET": "Mon Dec 7, 2026 2:41 PM ET (19:41 UTC)",
+ "publishStatus": "scheduled",
+ "postId": "cmxbga1ug0003fwluxsj4xn76",
+ "status": "scheduled",
+ "variants": {
+  "A": "A post I queued from the desk"
+ },
+ "selectedVariant": "A",
+ "originalText": "A post I queued from the desk",
+ "approvedText": null,
+ "flags": [],
+ "rewriteNote": null,
+ "plannedSlot": "2026-12-07T19:30:00.000Z",
+ "latestStats": null,
+ "statsUpdatedAt": null,
+ "takingOff": false,
+ "updatedAt": "2026-12-06T06:18:19.660Z",
+ "format": null,
+ "notes": null,
+ "source": null,
+ "backfilled": false,
+ "origin": "compose",
+ "settings": {
+  "who_can_reply_post": "everyone"
+ },
+ "statsUpdatedAtET": null,
+ "statsWindows": {
+  "1h": null,
+  "24h": null,
+  "7d": null
+ },
+ "statsHistory": [],
+ "integrationId": "sma74-x",
+ "state": "QUEUE",
+ "publishDate": "2026-12-07T19:41:23.000Z",
+ "releaseURL": null,
+ "releaseId": null,
+ "kind": "post",
+ "hook": {
+  "variant": "A",
+  "text": "A post I queued from the desk"
+ },
+ "finalText": "A post I queued from the desk",
+ "edited": false
+}
+
+## 5 hook flip on the compose draft (PUT /reviews/:id/variant): refused
+HTTP 400
+{
+ "message": "Post cmxbga0hd0002fwluxd892rk0 was written in the desk, it has no hook variants",
+ "error": "Bad Request",
+ "statusCode": 400
+}
+-- the plan-day card still flips:
+HTTP 200
+{
+ "postId": "cmxbga0do0000fwluahhksail",
+ "selectedVariant": "B"
+}
+
+## 6 Approve day 2026-12-07 (dry run): the compose draft is refused, the queued compose post is already scheduled, the plan-day card would be scheduled
+HTTP 201
+{
+ "date": "2026-12-07",
+ "timezone": "America/Toronto",
+ "dryRun": true,
+ "scheduled": [
+  {
+   "postId": "cmxbga0do0000fwluahhksail",
+   "state": "DRAFT",
+   "publishDate": "2026-12-07T14:00:00.000Z"
+  }
+ ],
+ "refused": [
+  {
+   "postId": "cmxbga0hd0002fwluxd892rk0",
+   "status": "planned",
+   "state": "DRAFT",
+   "publishDate": "2026-12-07T17:30:00.000Z",
+   "reason": "It was written in the desk, schedule it there"
+  }
+ ],
+ "alreadyScheduled": [
+  {
+   "postId": "cmxbga1ug0003fwluxsj4xn76",
+   "state": "QUEUE",
+   "publishDate": "2026-12-07T19:41:23.000Z"
+  }
+ ]
+}
+
+## 7 plan-day can't re-plan, remove or replace compose cards
+-- re-plan the compose draft by postId:
+HTTP 422
+{
+ "statusCode": 422,
+ "error": "Unprocessable Entity",
+ "message": [
+  "posts[0]: Post cmxbga0hd0002fwluxd892rk0 was written in the desk and can't be planned"
+ ],
+ "errors": [
+  {
+   "index": 0,
+   "postId": "cmxbga0hd0002fwluxd892rk0",
+   "slot": "2026-12-07T12:30:00",
+   "message": "Post cmxbga0hd0002fwluxd892rk0 was written in the desk and can't be planned"
+  }
+ ]
+}
+-- remove it:
+HTTP 422
+{
+ "statusCode": 422,
+ "error": "Unprocessable Entity",
+ "message": [
+  "Post cmxbga0hd0002fwluxd892rk0 can't be removed. It was written in the desk"
+ ],
+ "errors": [
+  {
+   "index": null,
+   "postId": "cmxbga0hd0002fwluxd892rk0",
+   "message": "Post cmxbga0hd0002fwluxd892rk0 can't be removed. It was written in the desk"
+  }
+ ]
+}
+-- a new plan-day post in its slot (12:30 PM ET, same channel):
+HTTP 422
+{
+ "statusCode": 422,
+ "error": "Unprocessable Entity",
+ "message": [
+  "posts[0]: The slot 2026-12-07T12:30:00 is Mon Dec 7, 2026 12:30 PM ET (17:30 UTC), which already has the card cmxbga0hd0002fwluxd892rk0 (planned) on this channel, which was written in the desk and stays on the board"
+ ],
+ "errors": [
+  {
+   "index": 0,
+   "slot": "2026-12-07T12:30:00",
+   "message": "The slot 2026-12-07T12:30:00 is Mon Dec 7, 2026 12:30 PM ET (17:30 UTC), which already has the card cmxbga0hd0002fwluxd892rk0 (planned) on this channel, which was written in the desk and stays on the board"
+  }
+ ]
+}
+-- replaceDay 2026-12-07 with only the plan-day post: the compose draft is skipped, not removed:
+HTTP 201
+{
+ "replaceDay": "2026-12-07",
+ "timezone": "America/Toronto",
+ "boardDate": "2026-12-07",
+ "boardUrl": "http://localhost:4274/review?date=2026-12-07",
+ "posts": [
+  {
+   "postId": "cmxbga0do0000fwluahhksail",
+   "status": "planned",
+   "selectedVariant": "A",
+   "plannedSlot": "2026-12-07T14:00:00.000Z",
+   "format": "how_to",
+   "notes": null,
+   "source": null,
+   "backfilled": false,
+   "origin": null,
+   "integrationId": "sma74-x",
+   "boardUrl": "http://localhost:4274/review?date=2026-12-07"
+  }
+ ],
+ "removed": [],
+ "skipped": [
+  {
+   "postId": "cmxbga0hd0002fwluxd892rk0",
+   "status": "planned",
+   "state": "DRAFT",
+   "plannedSlot": "2026-12-07T17:30:00.000Z",
+   "reason": "It was written in the desk"
+  },
+  {
+   "postId": "cmxbga1ug0003fwluxsj4xn76",
+   "status": "scheduled",
+   "state": "QUEUE",
+   "plannedSlot": "2026-12-07T19:30:00.000Z",
+   "reason": "It was written in the desk"
+  }
+ ]
+}
+cmxbga0hd0002fwluxd892rk0|DRAFT|2026-12-07 17:30:00|-|planned|2026-12-07 17:30:00|{"origin":"compose"}
+
+## 8 saveComposeCard refuses a card that wasn't written in the desk (the plan-day card), and leaves it as it was
+saveComposeCard refused: 400 Post cmxbga0do0000fwluahhksail has a card on the review board, it wasn't written in the desk
+cmxbga0do0000fwluahhksail|DRAFT|2026-12-07 14:00:00|-|planned|2026-12-07 14:00:00|{"format":"how_to"}
+
+## 9 existing cards read as before: plan-day card and reply card, origin null
+{"postId":"cmxbga0do0000fwluahhksail","kind":"post","origin":null,"status":"planned","publishStatus":"planned","plannedSlotET":"Mon Dec 7, 2026 9:00 AM ET (14:00 UTC)","publishDateET":"Mon Dec 7, 2026 9:00 AM ET (14:00 UTC)","backfilled":false,"format":"how_to","finalText":"Hook A from Social","releaseId":null}
+{"postId":"cmxbga0fl0001fwluuc7u5qyw","kind":"reply","origin":null,"status":"planned","publishStatus":"planned","plannedSlotET":"Mon Dec 7, 2026 12:00 AM ET (05:00 UTC)","publishDateET":"Mon Dec 7, 2026 12:00 AM ET (05:00 UTC)","finalText":"Same here.","releaseId":null}
+
+## 10 a drag on the board (PUT /reviews/:id/slot) can't move the compose draft
+HTTP 400
+{
+ "message": "Post cmxbga0hd0002fwluxd892rk0 was written in the desk, move it there",
+ "error": "Bad Request",
+ "statusCode": 400
+}
+cmxbga0hd0002fwluxd892rk0|DRAFT|2026-12-07 17:30:00|-|planned|2026-12-07 17:30:00|{"origin":"compose"}
+
+## 11 the board's editor saves the compose draft with new text and another date: the card takes the text as his text (no approvedText, still planned) and keeps its nominal slot
+HTTP 201
+{
+ "postId": "cmxbga0hd0002fwluxd892rk0",
+ "status": "planned",
+ "originalText": "A draft I rewrote in the classic editor",
+ "plannedSlot": "2026-12-07T17:30:00.000Z",
+ "format": null,
+ "notes": null,
+ "source": null,
+ "backfilled": false,
+ "origin": "compose"
+}
+cmxbga0hd0002fwluxd892rk0|planned|A draft I rewrote in the classic editor|(no approvedText)|2026-12-07 17:30:00|{"origin":"compose"}

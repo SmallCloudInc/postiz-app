@@ -82,6 +82,27 @@ The API key can plan, read and ingest stats; approving and scheduling stay on th
 - Each plan of a post replaces all three: a field left out of a re-plan is cleared.
 - `settings` is the post's provider settings, as in `POST /public/v1/posts` (for X, e.g. `who_can_reply_post`). Postiz checks the keys it knows for the channel and stores the whole object on the post, unknown keys included. `GET /public/v1/reviews` echoes it as `settings`, every key kept, except `__type`, which Postiz adds itself. Card fields go in `format`, `notes` and `source`, not in `settings`.
 
+### Cards written in the desk (`origin: "compose"`)
+
+Every post he writes in the growth desk gets a review card, so it gets its stats wakes (below) and Social can match it to its post by `postId` (SMA-74). The desk's routes (SMA-79's `POST /compose`) write it through `ReviewsService.saveComposeCard(orgId, postId, plannedSlot)`, once the post itself is saved, queued or published.
+
+- **The card.** `card` is `{"origin":"compose"}`. His text (the first post of a thread, as plain text) is variant A and `originalText`; `selectedVariant` is `A` and `approvedText` stays empty. Status `planned` while the post is a draft, `scheduled` once it is queued, published or failed. `plannedSlot` is the nominal slot he picked, e.g. 1:00 PM ET, or the time he pressed Post now. Every save writes the card again; its stats are kept.
+- **Order.** Write the card before the post can publish: save the draft, write its card, then queue it or Post now, and write the card again. A post confirmed published with no card starts no stats wake.
+- **Reads.** `GET /public/v1/reviews`, `GET /public/v1/reviews/range` and `GET /reviews` return `origin` on every card: `"compose"` on a desk card, `null` on every other one (planned with `plan-day` or `plan-replies`, or backfilled). Nothing else about existing cards changed.
+- **The board leaves them alone.** Hook flip (`PUT /reviews/:postId/variant`) and a drag (`PUT /reviews/:postId/slot`) are a 400; a save in the board's post editor (`editor-save`) takes the saved text as his text (no `approvedText`, status from the post's state) and keeps the nominal slot; Approve day lists a desk draft in `refused` ("It was written in the desk, schedule it there") and never queues it at its card's slot; `plan-day` refuses to re-plan or `remove` one (422), keeps it when replacing its day (`skipped`), and refuses a new post in its slot on the same channel. `saveComposeCard` refuses a post whose card was not written in the desk.
+- No Prisma schema change.
+
+### Timestamps
+
+What each time on a card means (all stored and returned in UTC; the `...ET` fields of `/range` show the same instant in ET):
+
+- **`plannedSlot`** (card): the slot it was planned for. For `plan-day` cards, the slot Social planned (a drag on the board moves it). For desk cards, the nominal slot he picked, without jitter, or the time he pressed Post now. For reply cards, midnight ET of their day, not a time to post. For backfilled cards, the post's `publishDate`. It decides which ET board day a card is on.
+- **`publishDate`** (post): when the post goes out, or went out. For a desk post, the jittered time (a 1:00 PM slot posts around 1:07). Approve day sets it to the card's slot. Post now and a reply's Send set it to the moment they were pressed. For a draft it is only the date the draft holds, not a publish time: read `state` (or `publishStatus` on `/range`) before treating it as one. Postiz doesn't change it when the publish is confirmed.
+- **Publish confirmation:** `state: PUBLISHED` with a `releaseId` that is not `missing`. Only then do `releaseURL` and `releaseId` come back on a card, and only then does the stats wake start; its `publishedAt` is the time of that confirmation (see Stats wake). Post has no published-at column.
+- **`statsUpdatedAt`**: the `capturedAt` of the newest snapshot `ingest-stats` stored; `null` until the first one.
+- **`takingOff`**: `false` until a snapshot sets it, and then never cleared. With `statsUpdatedAt: null` it means no data yet, not "didn't take off".
+- **X Articles.** An article saved as a draft on X (`article_status` not `published`) is `PUBLISHED` in Postiz with the article's draft id as `releaseId` and `https://x.com/i/articles` (X's drafts list) as `releaseURL`. That is not a status: it starts no stats wake, and `GET /reviews` returns those two fields as they are. A published article has the tweet's status id and `https://twitter.com/<handle>/status/<id>`, like any post.
+
 ### Reply suggestions (`POST /public/v1/reviews/plan-replies`)
 
 Reply drafts for an ET day, shown in a Replies section on `/review?date=` apart from the timeline. Each one is a draft post with a review card whose `card` JSON has `kind: "reply"`; nothing here sends, schedules or approves a reply. Only Send on the board does (below).
