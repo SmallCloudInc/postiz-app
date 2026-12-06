@@ -1,0 +1,11 @@
+## GROWTH_DESK_INTEGRATION_ID unset (a second backend on :3986): every desk route refuses
+-- GET /public/v1/research
+{"statusCode":422,"error":"Unprocessable Entity","message":["The growth desk has no channel: GROWTH_DESK_INTEGRATION_ID is not set"],"errors":[{"index":null,"message":"The growth desk has no channel: GROWTH_DESK_INTEGRATION_ID is not set"}]}
+HTTP 422
+-- PUT /public/v1/weekly-reviews/2026-11-30
+{"statusCode":422,"error":"Unprocessable Entity","message":["The growth desk has no channel: GROWTH_DESK_INTEGRATION_ID is not set"],"errors":[{"index":null,"message":"The growth desk has no channel: GROWTH_DESK_INTEGRATION_ID is not set"}]}
+HTTP 422
+
+-- GET /research (session)
+{"statusCode":422,"error":"Unprocessable Entity","message":["The growth desk has no channel: GROWTH_DESK_INTEGRATION_ID is not set"],"errors":[{"index":null,"message":"The growth desk has no channel: GROWTH_DESK_INTEGRATION_ID is not set"}]}
+HTTP 422

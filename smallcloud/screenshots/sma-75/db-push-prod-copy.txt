@@ -1,0 +1,111 @@
+$ prisma db push (branch schema) on a copy of production (deploy-v2.26.0-smallcloud.27 backup, restored into a throwaway sma75-postgres database)
+Prisma schema loaded from libraries/nestjs-libraries/src/database/prisma/schema.prisma
+Datasource "db": PostgreSQL database "sma75prod", schema "public" at "127.0.0.1:5975"
+
+
+The database is now in sync with your Prisma schema (a second db push: "The database is already in sync with the Prisma schema.")
+
+## pg_dump -s of the copy, before vs after (lines only in 'after'; pg_dump's random \\restrict tokens left out). Nothing removed or changed:
+> CREATE TABLE public."ResearchItem" (
+>     id text NOT NULL,
+>     "organizationId" text NOT NULL,
+>     "integrationId" text NOT NULL,
+>     kind text NOT NULL,
+>     "boardDate" text NOT NULL,
+>     "sourcePostId" text NOT NULL,
+>     status text DEFAULT 'new'::text NOT NULL,
+>     payload text NOT NULL,
+>     "usedPostId" text,
+>     "createdAt" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+>     "updatedAt" timestamp(3) without time zone NOT NULL
+> );
+> CREATE TABLE public."WeeklyReview" (
+>     id text NOT NULL,
+>     "organizationId" text NOT NULL,
+>     "integrationId" text NOT NULL,
+>     "weekStart" text NOT NULL,
+>     payload text,
+>     "verifiedImpressions" integer,
+>     "verifiedFollowers" integer,
+>     "verifiedAsOf" timestamp(3) without time zone,
+>     "createdAt" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+>     "updatedAt" timestamp(3) without time zone NOT NULL
+> );
+> ALTER TABLE ONLY public."ResearchItem"
+>     ADD CONSTRAINT "ResearchItem_pkey" PRIMARY KEY (id);
+> ALTER TABLE ONLY public."WeeklyReview"
+>     ADD CONSTRAINT "WeeklyReview_pkey" PRIMARY KEY (id);
+> CREATE INDEX "ResearchItem_organizationId_boardDate_kind_status_idx" ON public."ResearchItem" USING btree ("organizationId", "boardDate", kind, status);
+> CREATE UNIQUE INDEX "ResearchItem_organizationId_kind_sourcePostId_boardDate_key" ON public."ResearchItem" USING btree ("organizationId", kind, "sourcePostId", "boardDate");
+> CREATE UNIQUE INDEX "WeeklyReview_organizationId_integrationId_weekStart_key" ON public."WeeklyReview" USING btree ("organizationId", "integrationId", "weekStart");
+> ALTER TABLE ONLY public."ResearchItem"
+>     ADD CONSTRAINT "ResearchItem_integrationId_fkey" FOREIGN KEY ("integrationId") REFERENCES public."Integration"(id) ON UPDATE CASCADE ON DELETE RESTRICT;
+> ALTER TABLE ONLY public."ResearchItem"
+>     ADD CONSTRAINT "ResearchItem_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES public."Organization"(id) ON UPDATE CASCADE ON DELETE RESTRICT;
+> ALTER TABLE ONLY public."WeeklyReview"
+>     ADD CONSTRAINT "WeeklyReview_integrationId_fkey" FOREIGN KEY ("integrationId") REFERENCES public."Integration"(id) ON UPDATE CASCADE ON DELETE RESTRICT;
+> ALTER TABLE ONLY public."WeeklyReview"
+>     ADD CONSTRAINT "WeeklyReview_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES public."Organization"(id) ON UPDATE CASCADE ON DELETE RESTRICT;
+
+## rows of Post, Integration and Organization (md5 of every row), before and after
+10b715c7cc07c171caa49cd427494fb2	10b715c7cc07c171caa49cd427494fb2
+c09b8b1946ff968fae59c34c900272d0	c09b8b1946ff968fae59c34c900272d0
+a91472a470a7631db10454e7d4f4c004	a91472a470a7631db10454e7d4f4c004
+identical
+
+## prisma migrate diff, smallcloud schema -> this branch
+-- CreateTable
+CREATE TABLE "ResearchItem" (
+    "id" TEXT NOT NULL,
+    "organizationId" TEXT NOT NULL,
+    "integrationId" TEXT NOT NULL,
+    "kind" TEXT NOT NULL,
+    "boardDate" TEXT NOT NULL,
+    "sourcePostId" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'new',
+    "payload" TEXT NOT NULL,
+    "usedPostId" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "ResearchItem_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "WeeklyReview" (
+    "id" TEXT NOT NULL,
+    "organizationId" TEXT NOT NULL,
+    "integrationId" TEXT NOT NULL,
+    "weekStart" TEXT NOT NULL,
+    "payload" TEXT,
+    "verifiedImpressions" INTEGER,
+    "verifiedFollowers" INTEGER,
+    "verifiedAsOf" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "WeeklyReview_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateIndex
+CREATE INDEX "ResearchItem_organizationId_boardDate_kind_status_idx" ON "ResearchItem"("organizationId", "boardDate", "kind", "status");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "ResearchItem_organizationId_kind_sourcePostId_boardDate_key" ON "ResearchItem"("organizationId", "kind", "sourcePostId", "boardDate");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "WeeklyReview_organizationId_integrationId_weekStart_key" ON "WeeklyReview"("organizationId", "integrationId", "weekStart");
+
+-- AddForeignKey
+ALTER TABLE "ResearchItem" ADD CONSTRAINT "ResearchItem_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "Organization"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "ResearchItem" ADD CONSTRAINT "ResearchItem_integrationId_fkey" FOREIGN KEY ("integrationId") REFERENCES "Integration"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WeeklyReview" ADD CONSTRAINT "WeeklyReview_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "Organization"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WeeklyReview" ADD CONSTRAINT "WeeklyReview_integrationId_fkey" FOREIGN KEY ("integrationId") REFERENCES "Integration"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+Done in 365ms using pnpm v12.21.0

@@ -190,3 +190,48 @@ A calm, writing-first frontend beside the classic one, in the same Next app, on 
 - **Shell.** `DeskShell`: the rail (collapsible with `[`), focus mode (⌘.), the ⌘K palette and the `?` sheet. A page renders `DeskPage` with `title`, `actions`, an optional right `panel` (`]` hides it) and optional `rail` content under the account row.
 - **Shortcuts.** `useDeskShortcut(keys, handler, { description, group, scope, allowInInputs })`, on `react-hotkeys-hook`. Scopes are `global` (always on), `editor` and `list` (turned on with `useDeskShortcutScope`). Shortcuts never fire while typing unless `allowInInputs`. Every mounted shortcut with a description is listed in the `?` sheet. `g` then a letter goes to a page.
 - **Components.** `components/desk/ui/`. The development-only gallery is at `/desk-kit`.
+
+## Growth desk API (`/public/v1/research`, `/public/v1/weekly-reviews`)
+
+Storage and routes for the X growth desk: research items Social pushes for an ET day (post ideas and reply pointers) and the weekly reviews with the verified figures Tharshan enters (SMA-75). Two tables, `ResearchItem` and `WeeklyReview`; nothing else in the schema changed.
+
+### The channel (`GROWTH_DESK_INTEGRATION_ID`)
+
+- Every route works for one channel: the integration id in `GROWTH_DESK_INTEGRATION_ID` (@viper_fx), set by hand on the running instance. Unset, or not a channel of the API key's organization: every route is a 422 that says so.
+- A request may name the channel (`integrationId` on an item, the weekly body or the query); any other id (e.g. @hirecrew_app's) is refused. Left out, it is the desk's channel.
+
+### Checks
+
+- A request is checked in full before anything is written: every problem of every item comes back in one 422 (`message`: `items[2]: whyFits must be ...`, `errors`: `{ index, message }`), as `plan-day` does.
+- Unknown fields are refused (`mood is not a post field`), never dropped. Text fields (`text`, `content`, `body`, `draft`, `postText`, `sourceText`, `targetText`, `threadText`, `replyText`, `hook`, `variants`) are refused with their own message: research holds pointers, never the text of a post or a draft.
+- Sizes: at most 50 items a push, each field bounded (below), an item's stored payload at most 8000 characters of JSON, `metrics` at most 20 names of whole counts. A weekly payload is at most 64000 characters of JSON.
+
+### Research items
+
+- **Push** `POST /public/v1/research`: the body is an array of items. Every item has `kind` (`post` or `reply`) and `date` (its ET day, `YYYY-MM-DD`, today or later), optional `integrationId`.
+  - **post**: `topic` (200), `sourceUrl` (URL, 2000), `sourcePostId`, `authorHandle` (no @), `whyFits` (500); optional `authorFollowers`, `metrics` (`{ name: count }`), `medianMultiple`, `formatShape` (100), `material` (1000), `suggestedType` (e.g. `build_log`), `suggestedSlot` (ISO 8601 date and time).
+  - **reply**: `threadUrl` (URL, 2000), `targetPostId`, `authorHandle`, `whyFits` (500), `pointer` (500, the angle of a reply, never the reply); optional `authorFollowers`, `replyCount`, `ageMinutes`.
+- **Idempotent.** An item is known by its organization, kind, source post (`targetPostId` for a reply) and ET day, a unique index. Pushing it again updates it while it is `new` (`result: updated`, or `unchanged` when nothing differs, its row untouched); a `used` or `dismissed` item is left as it is and listed in `skipped` with its status. The same request twice gives the same rows. The same item twice in one request is refused.
+- **Caps.** An ET day holds at most 15 post items and 8 reply items, every status counted. The count and the writes run in one serializable transaction: a push that would pass a cap is a 422 and writes nothing, and two pushes at the same moment can't both pass it (the loser is retried, then refused). A concurrent duplicate is blocked by the index the same way and ends as one row.
+- **Response** `{ items: [{ result, id, kind, date, integrationId, status, usedPostId, ...fields, createdAt, updatedAt }], skipped: [{ index, id, kind, date, sourcePostId, status, reason }] }`.
+- **Read** `GET /public/v1/research?date=&kind=&status=&cursor=`: newest day first, then newest first in a day, 100 a page; keep reading until `nextCursor` is `null`. `GET /public/v1/research/:id` reads one; every route returns an item in the same shape.
+- **Change** `PATCH /public/v1/research/:id`: only while the item is `new`. Once he has used or dismissed it on the desk, the API key can't change it (not even back to `new`); only the session route can. It takes `status` (`new`, `used`, `dismissed`), `usedPostId` (with `used`, a post of the organization; `used` without one is allowed, for an idea used outside Postiz) and any of its kind's fields (`null` clears an optional one; the item is checked again in full, except that its day may have passed). `kind`, `date`, `integrationId` and the source post can't change: push a new item. The write is conditional on the item as it was read; a change in between is a 409.
+- **Delete** `DELETE /public/v1/research/:id`: only while the item is `new`; a used or dismissed item stays as a record (422).
+
+### Weekly reviews
+
+- **Push** `PUT /public/v1/weekly-reviews/:weekStart`: `{ payload: { ... }, integrationId? }`. `weekStart` is the week's ET Monday, `YYYY-MM-DD`. One row per organization, channel and week: a push creates it or replaces its `payload`, and writes nothing else. `verifiedImpressions`, `verifiedFollowers` and `verifiedAsOf` in the body are refused, so a push never sets or clears them.
+- **Read** `GET /public/v1/weekly-reviews/:weekStart`: `{ id, weekStart, integrationId, payload, verifiedImpressions, verifiedFollowers, verifiedAsOf, createdAt, updatedAt }`, so Social can track its pace toward 500K with the verified figures; 404 when the week has no row.
+
+### Session routes (the desk pages)
+
+Signed in with a Postiz session; the API key doesn't reach them.
+
+- `GET /research?date=&kind=&status=&cursor=` and `GET /research/:id`: the Research (`kind=post`) and Replies (`kind=reply`) pages, the same shape as the API.
+- `PATCH /research/:id` `{ status, usedPostId? }`: his decision, used (with the post it became), dismissed, or back to new, on an item in any status (the API key can't reopen one). A status that isn't one of the three is a 400.
+- `GET /weekly-reviews/:weekStart`: the Weekly page.
+- `PUT /weekly-reviews/:weekStart/verified` `{ verifiedImpressions?, verifiedFollowers?, verifiedAsOf? }`: the verified box. Writes only these fields (at least one figure; `verifiedAsOf` is now by default, not in the future), creating the week's row if Social hasn't pushed it yet, and never touches `payload`.
+
+### Deploying it
+
+This is a schema change (two new tables, their indexes and foreign keys to `Organization` and `Integration`; no existing table changes): `deploy.sh` needs `--allow-schema-change`, which needs Tharshan's OK. Set `GROWTH_DESK_INTEGRATION_ID` to @viper_fx's integration id on the instance.
