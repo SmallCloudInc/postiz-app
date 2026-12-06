@@ -465,6 +465,20 @@ export class PostActivity {
       }))
     );
 
+    // A post taken back to drafts (Write's Undo) is never sent, even when its
+    // workflow could not be ended. Checked last, right before the publish.
+    setHeartbeatDetails('state check');
+    for (const { id } of mappedPosts) {
+      if (!(await this._postService.claimSend(id))) {
+        throw new BadBody(
+          integration.providerIdentifier,
+          JSON.stringify({}),
+          Buffer.from('{}'),
+          'The post was moved back to drafts, it was not sent'
+        );
+      }
+    }
+
     setHeartbeatDetails(`${integration.providerIdentifier}: publish`);
     const postNow =
       allowPending && getIntegration.postPending

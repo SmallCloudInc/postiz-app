@@ -1,11 +1,11 @@
 'use client';
 
-import { useCallback } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import useSWR, { useSWRConfig } from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 
-// What Write reads: the /compose routes (SMA-79), a research item, a media
-// file and a published post's link. One SWR hook each.
+// What Write reads: the /compose routes (SMA-79), a research item and a media
+// file. One SWR hook each.
 
 export interface WriteMedia {
   id: string;
@@ -28,6 +28,15 @@ export interface ComposeView {
   settings: Record<string, any>;
   parts: { postId: string; text: string; media: WriteMedia[] }[];
   updatedAt: string;
+}
+
+// a post going out, as GET /compose/publishing returns it
+export interface PublishingView extends ComposeView {
+  status: 'queued' | 'sending' | 'posted' | 'failed';
+  // still in its hold, so Undo works
+  undo: boolean;
+  releaseURL: string | null;
+  error: string | null;
 }
 
 export interface ComposeSlot {
@@ -126,6 +135,31 @@ export const useComposeRefresh = () => {
   );
 };
 
+// The posts going out, just posted or failed. Read every second while one is
+// on its way, else every 10; a change of status reloads the other /compose
+// reads.
+export const useComposePublishing = () => {
+  const load = useLoad();
+  const refresh = useComposeRefresh();
+  const swr = useSWR<{ posts: PublishingView[] }>('/compose/publishing', load, {
+    // shorter than the interval, or every other read is skipped
+    dedupingInterval: 500,
+    refreshInterval: (data) =>
+      data?.posts.some((p) => p.status === 'queued' || p.status === 'sending')
+        ? 1000
+        : 10000,
+  });
+  const statuses = swr.data?.posts.map((p) => `${p.postId}:${p.status}`).join();
+  const previous = useRef(statuses);
+  useEffect(() => {
+    if (previous.current !== undefined && previous.current !== statuses) {
+      refresh();
+    }
+    previous.current = statuses;
+  }, [statuses, refresh]);
+  return swr;
+};
+
 // the research item Write was opened from (/write?research=<id>)
 export const useResearchItem = (id: string | null) => {
   const load = useLoad();
@@ -164,19 +198,5 @@ export const useLinkedMedia = (id: string | null) => {
     id ? `/media/${encodeURIComponent(id)}/status` : null,
     load,
     { revalidateOnFocus: false }
-  );
-};
-
-// A post published with Post now: its link on X once the publish is
-// confirmed. Asks every 2 seconds until then.
-export const usePublishedLink = (postId: string | null) => {
-  const load = useLoad();
-  return useSWR<{ releaseURL: string }>(
-    postId ? `/posts/${encodeURIComponent(postId)}/release-url` : null,
-    load,
-    {
-      revalidateOnFocus: false,
-      refreshInterval: (data) => (data?.releaseURL ? 0 : 2000),
-    }
   );
 };

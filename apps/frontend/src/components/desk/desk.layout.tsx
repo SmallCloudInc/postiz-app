@@ -13,6 +13,7 @@ import { jakartaSans } from '@gitroom/frontend/fonts/plus-jakarta-sans/plus.jaka
 import { DeskShortcutsProvider } from '@gitroom/frontend/components/desk/shortcuts/desk.shortcuts';
 import { DeskShell } from '@gitroom/frontend/components/desk/desk.shell';
 import { DeskToaster } from '@gitroom/frontend/components/desk/ui/toast';
+import { DeskPublishToasts } from '@gitroom/frontend/components/desk/write/desk.write.publishing';
 
 const useDeskUser = () => {
   const fetch = useFetch();
@@ -60,7 +61,9 @@ export const DeskLayout: FC<{ children: ReactNode }> = ({ children }) => {
           <DeskShortcutsProvider>
             {/* shared components (uploads, media) still raise the shared toast */}
             <Toaster />
-            <DeskToaster />
+            <DeskToaster>
+              <DeskPublishToasts />
+            </DeskToaster>
             <DeskShell>{children}</DeskShell>
           </DeskShortcutsProvider>
         </ContextWrapper>

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   BadRequestException,
+  ConflictException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { ComposeService } from './compose.service';
@@ -80,6 +81,7 @@ const setup = (posts: DeskPost[]) => {
           )
           .sort((a, b) => a.publishDate.getTime() - b.publishDate.getTime())
     ),
+    getPublishing: vi.fn(async () => posts),
     getThreads: vi.fn(async () =>
       posts.map((p) => ({
         id: p.id,
@@ -130,6 +132,8 @@ const setup = (posts: DeskPost[]) => {
     changeDate: vi.fn(async () => ({})),
     changePostStatus: vi.fn(async () => ({})),
     publishNow: vi.fn(async () => ({})),
+    cancelHold: vi.fn(async () => ({})),
+    publishError: vi.fn((error?: string | null) => error || null),
     deletePost: vi.fn(async () => ({})),
   };
   const reviewsService = { saveComposeCard: vi.fn(async () => ({})) };
@@ -494,7 +498,7 @@ describe('ComposeService', () => {
       );
     });
 
-    it('publishes now through publishNow, after the card', async () => {
+    it('publishes now through publishNow with a 10 second hold, after the card', async () => {
       const ctx = setup([]);
       await ctx.service.compose('org', {
         parts: [{ text: 'Now' }],
@@ -502,7 +506,8 @@ describe('ComposeService', () => {
       });
       expect(ctx.postsService.publishNow).toHaveBeenCalledWith(
         'org',
-        'new-post'
+        'new-post',
+        10
       );
       expect(
         ctx.reviewsService.saveComposeCard.mock.invocationCallOrder[0]
@@ -653,6 +658,50 @@ describe('ComposeService', () => {
           mode: 'draft',
         })
       ).rejects.toBeInstanceOf(UnprocessableEntityException);
+    });
+  });
+
+  describe('publishing', () => {
+    const at = (seconds: number) => new Date(NOW.getTime() + seconds * 1000);
+
+    it('gives each post going out its status, with undo until a second before the send', async () => {
+      const ctx = setup([
+        queued('held', NOW, at(8)),
+        queued('late', NOW, at(1)),
+        queued('sending', NOW, at(-1)),
+        { ...queued('posted', NOW, at(-60)), state: 'PUBLISHED' } as any,
+        { ...queued('failed', NOW, at(-60)), state: 'ERROR', error: 'No' } as any,
+      ]);
+      const { posts } = await ctx.service.getPublishing('org');
+      expect(posts.map((p) => [p.postId, p.status, p.undo, p.error])).toEqual([
+        ['held', 'queued', true, null],
+        ['late', 'queued', false, null],
+        ['sending', 'sending', false, null],
+        ['posted', 'posted', false, null],
+        ['failed', 'failed', false, 'No'],
+      ]);
+    });
+
+    it('undoes a publish only before the send, then writes the card', async () => {
+      const ctx = setup([queued('held', NOW, at(8))]);
+      await ctx.service.undoPublish('org', 'held');
+      expect(ctx.postsService.cancelHold).toHaveBeenCalledWith(
+        'org',
+        'held',
+        1
+      );
+      expect(ctx.reviewsService.saveComposeCard).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports an undo that comes after the send started', async () => {
+      const ctx = setup([queued('sending', NOW, at(-1))]);
+      ctx.postsService.cancelHold.mockRejectedValueOnce(
+        new ConflictException('Too late to undo')
+      );
+      await expect(
+        ctx.service.undoPublish('org', 'sending')
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(ctx.reviewsService.saveComposeCard).not.toHaveBeenCalled();
     });
   });
 });

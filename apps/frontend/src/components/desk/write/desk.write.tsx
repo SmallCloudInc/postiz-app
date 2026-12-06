@@ -16,8 +16,6 @@ import {
 import { DeskButton } from '@gitroom/frontend/components/desk/ui/button';
 import { DeskIconButton } from '@gitroom/frontend/components/desk/ui/icon.button';
 import { DeskTooltip } from '@gitroom/frontend/components/desk/ui/tooltip';
-import { DeskDialog } from '@gitroom/frontend/components/desk/ui/dialog';
-import { DeskKbd } from '@gitroom/frontend/components/desk/ui/kbd';
 import { useDeskToast } from '@gitroom/frontend/components/desk/ui/toast';
 import { DeskIcon } from '@gitroom/frontend/components/desk/desk.icons';
 import { DeskMediaPicker } from '@gitroom/frontend/components/desk/media/desk.media.picker';
@@ -26,9 +24,9 @@ import {
   readError,
   useComposeDrafts,
   useComposeQueue,
+  useComposeRefresh,
   useComposeSlots,
   useLinkedMedia,
-  usePublishedLink,
   useResearchItem,
   WriteMedia,
 } from '@gitroom/frontend/components/desk/write/desk.write.data';
@@ -42,6 +40,10 @@ import {
   DeskWritePreview,
   DeskWriteResearch,
 } from '@gitroom/frontend/components/desk/write/desk.write.preview';
+import {
+  useFollowPublish,
+  writeFlush,
+} from '@gitroom/frontend/components/desk/write/desk.write.publishing';
 import { DeskWriteList } from '@gitroom/frontend/components/desk/write/desk.write.list';
 import { DeskQueueUpNext } from '@gitroom/frontend/components/desk/queue/desk.queue.up.next';
 import {
@@ -121,6 +123,8 @@ export const DeskWrite: FC = () => {
   const slotParam = params.get('slot');
   const fetch = useFetch();
   const toast = useDeskToast();
+  const refresh = useComposeRefresh();
+  const followPublish = useFollowPublish();
   const user = useUser();
   const { togglePanel, panelOpen, toggleFocus } = useDeskShell();
   useDeskShortcutScope('editor');
@@ -155,8 +159,6 @@ export const DeskWrite: FC = () => {
   const [activePart, setActivePart] = useState(0);
   const [pickerFor, setPickerFor] = useState<number | null>(null);
   const [scheduleOpen, setScheduleOpen] = useState(false);
-  const [confirmNow, setConfirmNow] = useState(false);
-  const [published, setPublished] = useState<{ postId: string; at: number } | null>(null);
 
   const docRef = useRef(doc);
   docRef.current = doc;
@@ -186,7 +188,9 @@ export const DeskWrite: FC = () => {
     prefilledRef.current = null;
     mediaAddedRef.current = null;
     savedRef.current = '';
-    setDoc(emptyDoc());
+    // at once, so an autosave waiting behind a publish finds nothing to save
+    docRef.current = emptyDoc();
+    setDoc(docRef.current);
     setPost(null);
     postRef.current = null;
     setStatus('new');
@@ -200,7 +204,10 @@ export const DeskWrite: FC = () => {
   // ?draft= comes from /write, so it never resets.
   const previousParam = useRef(draftParam);
   useEffect(() => {
-    const left = !!previousParam.current && !draftParam;
+    // startNew has already reset for the post it sent; what he typed since
+    // stays
+    const left =
+      !!previousParam.current && !draftParam && previousParam.current !== leavingRef.current;
     previousParam.current = draftParam;
     if (!draftParam) {
       leavingRef.current = null;
@@ -323,8 +330,9 @@ export const DeskWrite: FC = () => {
           const patched = await fetch(`/research/${encodeURIComponent(item.id)}`, {
             method: 'PATCH',
             body: JSON.stringify({ status: 'used', usedPostId: view.postId }),
-          });
-          if (patched.ok) {
+          }).catch((): null => null);
+          // the post itself is saved (or published) either way
+          if (patched?.ok) {
             research.mutate();
           }
         }
@@ -339,6 +347,19 @@ export const DeskWrite: FC = () => {
     },
     [fetch, researchId, slotParam, router]
   );
+
+  // Undo of a publish opens that post here: first save what is in the editor
+  useEffect(() => {
+    writeFlush.current = async () => {
+      await save('auto');
+      // and what he typed during that save
+      await save('auto');
+      leavingRef.current = null;
+    };
+    return () => {
+      writeFlush.current = null;
+    };
+  }, [save]);
 
   // autosave: a moment after he stops typing
   useEffect(() => {
@@ -465,24 +486,30 @@ export const DeskWrite: FC = () => {
     [schedule, forSlot]
   );
 
+  // Publish: queued for now with a short hold for Undo. The toast follows
+  // the post from there, the editor is free for the next one.
+  const publishing = useRef(false);
   const publishNow = useCallback(async () => {
-    if (busy || empty) {
+    // not from under an open dialog, and once for a double press
+    if (publishing.current || busy || empty || locked || scheduleOpen || pickerFor !== null) {
       return;
     }
+    publishing.current = true;
     setBusy('now');
     try {
       const view = await save('now');
-      setConfirmNow(false);
       if (view) {
-        setPublished({ postId: view.postId, at: Date.now() });
+        followPublish(view);
+        refresh();
         startNew();
       }
     } catch (e) {
       toast.warning((e as Error).message);
     } finally {
+      publishing.current = false;
       setBusy(null);
     }
-  }, [busy, empty, save, startNew]);
+  }, [busy, empty, locked, scheduleOpen, pickerFor, save, followPublish, refresh, startNew]);
 
   const updatePart = useCallback(
     (index: number, change: (part: WritePart) => WritePart) =>
@@ -548,7 +575,7 @@ export const DeskWrite: FC = () => {
   useDeskShortcut('s', openSchedule, {
     description: t('desk_shortcut_pick_slot', 'Pick a slot or a time'),
   });
-  useDeskShortcut('mod+shift+enter', () => !empty && setConfirmNow(true), {
+  useDeskShortcut('mod+shift+enter', publishNow, {
     description: t('desk_shortcut_post_now', 'Publish now'),
     allowInInputs: true,
   });
@@ -712,7 +739,7 @@ export const DeskWrite: FC = () => {
             </DeskTooltip>
           </div>
           <DeskTooltip content={t('desk_shortcut_post_now', 'Publish now')} shortcut="⌘⇧↵" describe={false}>
-            <DeskButton disabled={empty || locked} onClick={() => setConfirmNow(true)}>
+            <DeskButton disabled={empty || locked} loading={busy === 'now'} onClick={publishNow}>
               {t('desk_write_publish', 'Publish')}
             </DeskButton>
           </DeskTooltip>
@@ -755,7 +782,7 @@ export const DeskWrite: FC = () => {
         quoteUrl={doc.quoteUrl}
         showQuote={showQuote}
         channel={channel}
-        readOnly={locked}
+        readOnly={locked || busy === 'now'}
         onText={(index, text) => updatePart(index, (p) => ({ ...p, text }))}
         onAddPart={addPart}
         onRemovePart={removePart}
@@ -853,85 +880,6 @@ export const DeskWrite: FC = () => {
         channel={{ name: channel.name, handle: channel.handle, picture: channel.picture }}
         bestTime={null}
       />
-
-      <DeskDialog
-        open={confirmNow}
-        onClose={() => setConfirmNow(false)}
-        role="alertdialog"
-        title={t('desk_write_publish_now_title', 'Publish now to {{handle}}?', { handle: channel.handle || 'X' })}
-        description={
-          doc.parts.length > 1
-            ? t('desk_write_publish_now_thread', 'The thread of {{count}} posts goes out on X right away.', { count: doc.parts.length })
-            : t('desk_write_publish_now_single', 'It goes out on X right away.')
-        }
-        footer={
-          <>
-            <DeskButton onClick={() => setConfirmNow(false)}>{t('desk_cancel', 'Cancel')}</DeskButton>
-            <DeskButton variant="primary" data-desk-autofocus loading={busy === 'now'} onClick={publishNow}>
-              {t('desk_write_publish_now', 'Publish now')}
-            </DeskButton>
-          </>
-        }
-      />
-
-      <DeskPublished published={published} onClose={() => setPublished(null)} />
     </DeskPage>
-  );
-};
-
-// After Post now: waits for X to confirm, then shows the post's link.
-const DeskPublished: FC<{
-  published: { postId: string; at: number } | null;
-  onClose: () => void;
-}> = ({ published, onClose }) => {
-  const t = useT();
-  const { data } = usePublishedLink(published?.postId || null);
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    setSlow(false);
-    if (!published) {
-      return;
-    }
-    const timer = setTimeout(() => setSlow(true), 30000);
-    return () => clearTimeout(timer);
-  }, [published]);
-  const link = data?.releaseURL;
-  return (
-    <DeskDialog
-      open={!!published}
-      onClose={onClose}
-      title={link ? t('desk_write_published', 'Published') : t('desk_write_publishing', 'Publishing…')}
-      footer={
-        <>
-          <DeskButton onClick={onClose}>
-            {t('desk_write_write_another', 'Write another')} <DeskKbd keys={['escape']} />
-          </DeskButton>
-          {!!link && (
-            <a
-              href={link}
-              target="_blank"
-              rel="noreferrer"
-              data-desk-autofocus
-              className="h-[34px] px-[12px] inline-flex items-center gap-[6px] rounded-[8px] bg-desk-accent text-desk-on-accent text-[13px] font-[700] hover:opacity-90"
-            >
-              {t('desk_write_view_on_x', 'View on X')}
-              <DeskIcon name="external" size={14} />
-            </a>
-          )}
-        </>
-      }
-    >
-      {link ? (
-        <a href={link} target="_blank" rel="noreferrer" className="text-[14px] font-[600] text-desk-accent break-all hover:underline">
-          {link}
-        </a>
-      ) : (
-        <p className="text-[14px] font-[500] text-desk-muted" aria-live="polite">
-          {slow
-            ? t('desk_write_publishing_slow', 'X hasn’t confirmed it yet. It stays in the queue until it does; check Queue in a minute.')
-            : t('desk_write_publishing_wait', 'Waiting for X to confirm the post…')}
-        </p>
-      )}
-    </DeskDialog>
   );
 };

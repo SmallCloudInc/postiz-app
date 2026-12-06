@@ -52,7 +52,7 @@ export class ComposeDto {
   quoteUrl?: string;
 
   // draft: saved, not queued (a queued post is taken out of the queue);
-  // now: published now; next: the next free slot (a queued post keeps its
+  // now: published now, after a 10 second hold for Undo; next: the next free slot (a queued post keeps its
   // own); slot: the slot in `slot`; at: the exact time in `publishAt`
   @IsIn(COMPOSE_MODES)
   mode: ComposeMode;

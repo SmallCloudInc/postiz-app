@@ -1,0 +1,8 @@
+{"at":"2026-12-06T21:50:02.283Z","pid":194,"call":"POST /2/tweets","body":{"text":"sma102 guard check, never sent"},"answered":"1996079000000000001"}
+{"at":"2026-12-06T21:51:10.256Z","pid":1,"call":"POST /2/tweets","body":{"text":"First post, published with a click [slow]","made_with_ai":false,"paid_partnership":false},"answered":"1996079000000000001"}
+{"at":"2026-12-06T21:52:10.643Z","pid":1,"call":"POST /2/tweets","body":{"text":"Third post, undone too late [slow]","made_with_ai":false,"paid_partnership":false},"answered":"1996079000000000002"}
+{"at":"2026-12-06T21:53:41.436Z","pid":1,"call":"POST /2/tweets","body":{"text":"Locked out undo","made_with_ai":false,"paid_partnership":false},"answered":"1996079000000000003"}
+{"at":"2026-12-06T21:54:16.648Z","pid":1,"call":"POST /2/tweets","body":{"text":"Slow server post","made_with_ai":false,"paid_partnership":false},"answered":"1996079000000000004"}
+{"at":"2026-12-06T21:54:26.933Z","pid":1,"call":"POST /2/tweets","body":{"text":"Fifth post, refused once [refuse]","made_with_ai":false,"paid_partnership":false},"answered":403}
+{"at":"2026-12-06T21:54:51.194Z","pid":1,"call":"POST /2/tweets","body":{"text":"Fifth post, refused once [refuse]","made_with_ai":false,"paid_partnership":false},"answered":"1996079000000000005"}
+{"at":"2026-12-06T21:55:28.808Z","pid":1,"call":"POST /2/tweets","body":{"text":"Sixth post, watched from Queue [slow]","made_with_ai":false,"paid_partnership":false},"answered":"1996079000000000006"}

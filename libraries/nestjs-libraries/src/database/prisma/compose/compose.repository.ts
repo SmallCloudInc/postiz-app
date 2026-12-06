@@ -61,6 +61,33 @@ export class ComposeRepository {
     });
   }
 
+  // The desk's first posts on the channel going out or just gone out, newest
+  // first: queued ones due by `due`, published ones since `published` and
+  // failed ones since `failed`.
+  getPublishing(
+    orgId: string,
+    integrationId: string,
+    cardMark: string,
+    { due, published, failed }: { due: Date; published: Date; failed: Date }
+  ) {
+    return this._post.model.post.findMany({
+      where: {
+        organizationId: orgId,
+        integrationId,
+        deletedAt: null,
+        parentPostId: null,
+        review: { is: { card: { contains: cardMark } } },
+        OR: [
+          { state: 'QUEUE', publishDate: { gte: failed, lte: due } },
+          { state: 'PUBLISHED', publishDate: { gte: published } },
+          { state: 'ERROR', publishDate: { gte: failed } },
+        ],
+      },
+      orderBy: { publishDate: 'desc' },
+      select: { ...DESK_POST_SELECT, releaseURL: true, error: true },
+    });
+  }
+
   // the posts of these threads, for the parts of each desk post
   getThreads(orgId: string, groups: string[]) {
     return this._post.model.post.findMany({
