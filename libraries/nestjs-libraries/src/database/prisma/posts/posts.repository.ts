@@ -1,4 +1,7 @@
-import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
+import {
+  PrismaRepository,
+  PrismaTransaction,
+} from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { Injectable } from '@nestjs/common';
 import { Post as PostBody } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
 import {
@@ -35,6 +38,9 @@ const PLANNED_REVIEW_DRAFT = {
   review: { is: { status: { in: PLANNING_REVIEW_STATUSES } } },
 };
 
+// rolls back a cancelHold that came too late
+class HoldOver extends Error {}
+
 @Injectable()
 export class PostsRepository {
   constructor(
@@ -45,7 +51,8 @@ export class PostsRepository {
     private _tagsPosts: PrismaRepository<'tagsPosts'>,
     private _errors: PrismaRepository<'errors'>,
     private _postReview: PrismaRepository<'postReview'>,
-    private _encryptionService: EncryptionService
+    private _encryptionService: EncryptionService,
+    private _transaction: PrismaTransaction
   ) {}
 
   // A post that was loaded with its whole channel carries the tokens of the
@@ -176,7 +183,7 @@ export class PostsRepository {
   // mapping or a hand-written provider throw (unmapped API responses carry
   // the 'Unknown Error' placeholder instead). Internal debug strings (e.g.
   // 'Refresh channel needed') and unmapped failures come out as null.
-  private curatedError(error?: string | null): string | null {
+  curatedError(error?: string | null): string | null {
     if (!error) {
       return null;
     }
@@ -692,8 +699,9 @@ export class PostsRepository {
   // one conditional write. A second call finds it QUEUE with a past date and
   // changes nothing, so a double click or two members confirming at once
   // can't start it twice. PostsService.getPublishNow shows the button by the
-  // same rule.
-  async publishNow(orgId: string, id: string) {
+  // same rule. holdSeconds: it goes out that long after now, the time an Undo
+  // has (cancelHold); a second call during the hold sends it without one.
+  async publishNow(orgId: string, id: string, holdSeconds = 0) {
     const now = new Date();
     const { count } = await this._post.model.post.updateMany({
       where: {
@@ -708,9 +716,63 @@ export class PostsRepository {
       },
       data: {
         state: 'QUEUE',
-        publishDate: now,
+        publishDate: dayjs(now).add(holdSeconds, 'second').toDate(),
         error: null,
       },
+    });
+
+    return count > 0;
+  }
+
+  // Takes a queued post back to a draft until `marginSeconds` before its
+  // publishDate. The clock is read with the row locked by the update, and a
+  // late one rolls back. The send only starts at publishDate and locks the
+  // same row (claimSend), so either this is first and the post isn't sent,
+  // or the send is first and this changes nothing.
+  async cancelHold(orgId: string, id: string, marginSeconds: number) {
+    return this._transaction.model
+      .$transaction(
+        async (tx) => {
+          const { count } = await tx.post.updateMany({
+            where: {
+              id,
+              organizationId: orgId,
+              deletedAt: null,
+              parentPostId: null,
+              state: 'QUEUE',
+            },
+            data: { state: 'DRAFT' },
+          });
+          const post = count
+            ? await tx.post.findUnique({
+                where: { id },
+                select: { publishDate: true },
+              })
+            : null;
+          if (
+            !post ||
+            !dayjs().add(marginSeconds, 'second').isBefore(post.publishDate)
+          ) {
+            throw new HoldOver();
+          }
+          return true;
+        },
+        { timeout: 15000 }
+      )
+      .catch((err) => {
+        if (err instanceof HoldOver) {
+          return false;
+        }
+        throw err;
+      });
+  }
+
+  // Right before a post is sent: false when it is a draft again. A write, so
+  // it waits for a cancelHold in progress; see there.
+  async claimSend(id: string) {
+    const { count } = await this._post.model.post.updateMany({
+      where: { id, state: { not: 'DRAFT' } },
+      data: { updatedAt: new Date() },
     });
 
     return count > 0;

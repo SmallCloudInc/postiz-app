@@ -31,6 +31,11 @@ const COMPOSE_CARD_MARK = '"origin":"compose"';
 // edited or unscheduled any more.
 export const QUEUE_LOCK_MINUTES = 2;
 
+// Publish in Write waits this long before the post is sent, for Undo. Undo
+// stops a little earlier, so it never meets the send.
+export const PUBLISH_HOLD_SECONDS = 10;
+const UNDO_MARGIN_SECONDS = 1;
+
 type DeskPost = NonNullable<Awaited<ReturnType<ComposeRepository['getPost']>>>;
 
 // a desk post going to a slot, at the slot's freshly jittered time
@@ -123,6 +128,69 @@ export class ComposeService {
     };
   }
 
+  // What is going out, for Write's toast and the top of Queue: posts in
+  // their hold (queued, undo while it is true), being sent, posted in the
+  // last hour, and failed in the last 2 days.
+  async getPublishing(orgId: string) {
+    const integrationId = await this._growthDeskService.deskChannel(orgId);
+    const now = dayjs();
+    const posts = await this._composeRepository.getPublishing(
+      orgId,
+      integrationId,
+      COMPOSE_CARD_MARK,
+      {
+        due: now.add(PUBLISH_HOLD_SECONDS, 'second').toDate(),
+        published: now.subtract(1, 'hour').toDate(),
+        failed: now.subtract(2, 'day').toDate(),
+      }
+    );
+    const views = await this.toViews(orgId, posts);
+    return {
+      posts: posts.map((post, index) => ({
+        ...views[index],
+        status:
+          post.state === 'PUBLISHED'
+            ? 'posted'
+            : post.state === 'ERROR'
+            ? 'failed'
+            : now.isBefore(post.publishDate)
+            ? 'queued'
+            : 'sending',
+        undo:
+          post.state === 'QUEUE' &&
+          now.add(UNDO_MARGIN_SECONDS, 'second').isBefore(post.publishDate),
+        releaseURL: post.releaseURL || null,
+        error:
+          post.state === 'ERROR'
+            ? this._postsService.publishError(post.error)
+            : null,
+      })),
+    };
+  }
+
+  // Undo of Publish, while the post is in its hold: it is a draft again and
+  // is not sent. A 409 once the send has started.
+  async undoPublish(orgId: string, postId: string) {
+    const integrationId = await this._growthDeskService.deskChannel(orgId);
+    // a post already sent (or failed) gets cancelHold's 409 as well
+    const post = await this.deskPost(orgId, postId, integrationId, [
+      'QUEUE',
+      'PUBLISHED',
+      'ERROR',
+    ]);
+    await this._postsService.cancelHold(
+      orgId,
+      postId,
+      UNDO_MARGIN_SECONDS
+    );
+    await this._reviewsService.saveComposeCard(
+      orgId,
+      postId,
+      post.review!.plannedSlot
+    );
+    return this.view(orgId, postId);
+  }
+
   // Saves a post written in the desk: a new one, or the one in postId. The
   // order is the one saveComposeCard needs: the post is saved, its card
   // written, then it is queued or published now, and the card written
@@ -206,7 +274,11 @@ export class ComposeService {
     }
 
     if (body.mode === 'now') {
-      await this._postsService.publishNow(orgId, postId);
+      await this._postsService.publishNow(
+        orgId,
+        postId,
+        PUBLISH_HOLD_SECONDS
+      );
     } else if (!queued) {
       await this._postsService.changePostStatus(orgId, postId, 'schedule');
     } else if (

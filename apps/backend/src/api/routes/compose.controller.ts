@@ -53,6 +53,12 @@ export class ComposeController {
     return this._composeService.getQueue(org.id);
   }
 
+  // posts in their hold, being sent, just posted or failed
+  @Get('/publishing')
+  getPublishing(@GetOrgFromRequest() org: Organization) {
+    return this._composeService.getPublishing(org.id);
+  }
+
   // a new post, or the one in postId; mode draft, now, next or slot
   @Post('/')
   @CheckPolicies([AuthorizationActions.Create, Sections.POSTS_PER_MONTH])
@@ -84,6 +90,15 @@ export class ComposeController {
     @Param('postId') postId: string
   ) {
     return this._composeService.unschedule(org.id, postId);
+  }
+
+  // Publish's Undo, while the post is in its hold; a 409 after that
+  @Post('/:postId/undo')
+  undoPublish(
+    @GetOrgFromRequest() org: Organization,
+    @Param('postId') postId: string
+  ) {
+    return this._composeService.undoPublish(org.id, postId);
   }
 
   // drafts only

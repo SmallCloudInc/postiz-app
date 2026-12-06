@@ -114,6 +114,10 @@ export class PostsService {
     return this._postRepository.searchForMissingThreeHoursPosts();
   }
 
+  claimSend(id: string) {
+    return this._postRepository.claimSend(id);
+  }
+
   getPostState(id: string) {
     return this._postRepository.getPostState(id);
   }
@@ -1956,8 +1960,9 @@ export class PostsService {
 
   // Publishes a draft, failed or scheduled post now, with the same workflow
   // as the editor's Post now. Refuses a published post (no republish here)
-  // and one that is already being published.
-  async publishNow(orgId: string, id: string) {
+  // and one that is already being published. With holdSeconds the workflow
+  // sleeps that long first, so cancelHold can still take the post back.
+  async publishNow(orgId: string, id: string, holdSeconds = 0) {
     const post = await this._postRepository.getPostById(id, orgId);
     if (!post || post.deletedAt || post.parentPostId) {
       throw new NotFoundException('Post not found');
@@ -1965,7 +1970,7 @@ export class PostsService {
 
     this.guardAgainstRepublish(post, 'publishNow');
 
-    if (!(await this._postRepository.publishNow(orgId, id))) {
+    if (!(await this._postRepository.publishNow(orgId, id, holdSeconds))) {
       throw new ConflictException(
         'This post is already being published, refresh to see its status.'
       );
@@ -1981,6 +1986,32 @@ export class PostsService {
     } catch (err) {}
 
     return { id: post.id, state: State.QUEUE };
+  }
+
+  // Undo of a publishNow with a hold: the post is a draft again, or a 409
+  // when its send has started (or is about to, within marginSeconds). The
+  // write alone stops the send; the workflow is then ended by its id, because
+  // startWorkflow's search may not list a run this young yet.
+  async cancelHold(orgId: string, id: string, marginSeconds: number) {
+    if (!(await this._postRepository.cancelHold(orgId, id, marginSeconds))) {
+      throw new ConflictException(
+        'Too late to undo: this post is already being sent.'
+      );
+    }
+
+    try {
+      await this._temporalService.client
+        .getRawClient()
+        ?.workflow.getHandle(`post_${id}`)
+        .terminate('Undo');
+    } catch (err) {}
+
+    return { id, state: State.DRAFT };
+  }
+
+  // the message to show for a failed post, null when there is none to show
+  publishError(error?: string | null) {
+    return this._postRepository.curatedError(error);
   }
 
   async changeDate(
