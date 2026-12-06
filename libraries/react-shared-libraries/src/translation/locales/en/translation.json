@@ -1017,8 +1017,11 @@
   "review_reply_followers": "{{followers}} followers",
   "review_reply_why": "Why reply",
   "review_reply_length": "{{length}} characters",
-  "review_reply_length_of": "{{length}} / {{limit}} characters",
   "review_reply_dismiss": "Dismiss",
+  "review_reply_draft": "Reply draft",
+  "review_reply_cancel": "Cancel",
+  "review_reply_save": "Save",
+  "review_reply_save_failed": "Could not save the reply",
   "review_reply_planned_text": "As planned, before links were removed",
   "review_reply_dismiss_failed": "Could not dismiss the reply"
 }

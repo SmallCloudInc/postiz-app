@@ -350,6 +350,44 @@ export const ReviewBoard: FC = () => {
     [saving, fetch, toaster, mutate, t]
   );
 
+  // saves his edit of a reply card's draft, made on the card
+  const saveReply = useCallback(
+    async (postId: string, text: string) => {
+      if (saving) {
+        return false;
+      }
+      setSaving(postId);
+      try {
+        const response = await fetch(`/reviews/${postId}/reply-text`, {
+          method: 'PUT',
+          body: JSON.stringify({ text }),
+        });
+        if (!response.ok) {
+          const body = await response.json().catch(() => ({}));
+          toaster.show(
+            (Array.isArray(body?.message)
+              ? body.message.join(', ')
+              : body?.message) ||
+              t('review_reply_save_failed', 'Could not save the reply'),
+            'warning'
+          );
+          return false;
+        }
+        return true;
+      } catch (err) {
+        toaster.show(
+          t('review_reply_save_failed', 'Could not save the reply'),
+          'warning'
+        );
+        return false;
+      } finally {
+        setSaving(null);
+        mutate();
+      }
+    },
+    [saving, fetch, toaster, mutate, t]
+  );
+
   // dismisses a reply card, it leaves the Replies section
   const dismissReply = useCallback(
     async (postId: string) => {
@@ -613,7 +651,7 @@ export const ReviewBoard: FC = () => {
                     )}
                     saving={saving === reply.postId}
                     busy={!!saving || !!opening}
-                    onEdit={openEditor(reply.postId)}
+                    onSave={(text) => saveReply(reply.postId, text)}
                     onDismiss={() => dismissReply(reply.postId)}
                   />
                 ))}

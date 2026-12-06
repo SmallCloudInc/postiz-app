@@ -51,6 +51,7 @@ export class ReviewsRepository {
       select: {
         id: true,
         group: true,
+        integrationId: true,
         state: true,
         deletedAt: true,
         parentPostId: true,

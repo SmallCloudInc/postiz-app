@@ -53,6 +53,13 @@ echo; echo "## 8 the calendar (GET /posts for the week) leaves out the post card
 curl -s -X POST "${K[@]}" $U/public/v1/posts -d '{"type":"draft","shortLink":false,"date":"2026-12-08T15:00:00Z","tags":[],"posts":[{"integration":{"id":"sma68-x"},"value":[{"content":"A plain draft, no card","image":[]}],"settings":{"__type":"x","who_can_reply_post":"everyone"}}]}' >/dev/null
 curl -s "${S[@]}" "$U/posts?startDate=2026-12-07T05:00:00Z&endDate=2026-12-14T04:59:59Z" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const j=JSON.parse(s);console.log('calendar posts:',(j.p||j.posts||[]).map(p=>(p.id||p.i)+' '+JSON.stringify(p.content||p.c||'')).join(', ')||'(none)')})"
 
+echo; echo "## 8b the inline editor (session only): saves R1's draft as a draft, keeps the original, reply cards only"
+code -X PUT "${K[@]}" $U/public/v1/reviews/$R1/reply-text -d '{"text":"x"}'
+code -X PUT "${S[@]}" $U/reviews/$R1/reply-text -d '{"text":"Same here, the boring version taught us more.\n\nThe clever one taught us what to delete."}'
+code -X PUT "${S[@]}" $U/reviews/$POST_ID/reply-text -d '{"text":"x"}'
+code -X PUT "${S[@]}" $U/reviews/$R1/reply-text -d '{"text":"   "}'
+$PSQL -Atc "select p.state, r.status, replace(r.\"originalText\", E'\\n', '\\n'), replace(r.\"approvedText\", E'\\n', '\\n') from \"PostReview\" r join \"Post\" p on p.id=r.\"postId\" where r.\"postId\"='$R1'"
+
 echo; echo "## 9 the API key has no dismiss route; the session dismisses R2"
 code -X POST "${K[@]}" $U/public/v1/reviews/$R2/dismiss
 code -X POST "${S[@]}" $U/reviews/$R2/dismiss
@@ -63,7 +70,7 @@ code -X POST "${K[@]}" $U/public/v1/reviews/plan-replies -d "{\"date\":\"$D\",\"
 code -X POST "${K[@]}" $U/public/v1/reviews/plan-replies -d "{\"date\":\"$D\",\"remove\":[\"$R2\"]}"
 board
 
-echo; echo "## 11 dismissed cards don't count: four new ones fill the day to 5 (R1 + 4), a sixth is refused"
+echo; echo "## 11 dismissed cards don't count: four new ones fill the day to 5 (R1, edited, + 4), a sixth is refused"
 code -X POST "${K[@]}" $U/public/v1/reviews/plan-replies -d "{\"date\":\"$D\",\"replies\":[$(reply h1 6000 '"a"' '"w"'),$(reply h2 6000 '"b"' '"w"'),$(reply h3 6000 '"c"' '"w"'),$(reply h4 6000 '"d"' '"w"')]}" | head -1
 code -X POST "${K[@]}" $U/public/v1/reviews/plan-replies -d "{\"date\":\"$D\",\"replies\":[$(reply h5 6000 '"e"' '"w"')]}"
 

@@ -1,13 +1,9 @@
 'use client';
 
-import { FC } from 'react';
-import clsx from 'clsx';
+import { FC, useCallback, useState } from 'react';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { countLength } from '@gitroom/helpers/utils/count.length';
 import { PlatformIcon } from '@gitroom/frontend/components/ui/platform.icon.component';
-
-// the most a reply can hold on X without a premium account
-const X_REPLY_LIMIT = 280;
 
 // a reply suggestion on the board, what GET /reviews returns in `replies`
 export interface ReviewReply {
@@ -50,14 +46,40 @@ export const ReviewReplyCard: FC<{
   saving: boolean;
   // any card on the board is saving
   busy: boolean;
-  // opens the reply's draft in the post editor, as a post card does
-  onEdit: () => void;
+  // Saves his edit of the draft, true once saved. Reply cards are edited on
+  // the card, never in the post editor, which could schedule the draft as a
+  // post of its own instead of a reply.
+  onSave: (text: string) => Promise<boolean>;
   onDismiss: () => void;
-}> = ({ reply, integration, saving, busy, onEdit, onDismiss }) => {
+}> = ({ reply, integration, saving, busy, onSave, onDismiss }) => {
   const t = useT();
   const text = reply.approvedText ?? reply.originalText;
-  const length = countLength(integration?.identifier || '', text);
-  const isX = integration?.identifier === 'x';
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(text);
+  // counted the way the channel counts it, as in the post editor
+  const length = countLength(
+    integration?.identifier || '',
+    editing ? draft : text
+  );
+  const canEdit = reply.state === 'DRAFT';
+
+  const startEditing = useCallback(() => {
+    if (!canEdit) {
+      return;
+    }
+    setDraft(text);
+    setEditing(true);
+  }, [canEdit, text]);
+
+  const save = useCallback(async () => {
+    if (!draft.trim() || draft === text) {
+      setEditing(false);
+      return;
+    }
+    if (await onSave(draft)) {
+      setEditing(false);
+    }
+  }, [draft, text, onSave]);
 
   return (
     <div className="bg-newBgColorInner border border-newTableBorder rounded-[12px] p-[20px] mobile:p-[14px] flex flex-col gap-[16px]">
@@ -126,16 +148,28 @@ export const ReviewReplyCard: FC<{
           )}
         </div>
         <div className="flex-1 flex flex-col gap-[6px] min-w-0">
-          <button
-            type="button"
-            dir="auto"
-            disabled={busy}
-            onClick={onEdit}
-            title={t('review_open_in_editor', 'Open in the post editor')}
-            className="text-start text-[15px] leading-[22px] whitespace-pre-wrap break-words rounded-[8px] -m-[4px] p-[4px] hover:bg-newBgColor disabled:cursor-not-allowed"
-          >
-            {text}
-          </button>
+          {editing ? (
+            <textarea
+              dir="auto"
+              autoFocus
+              value={draft}
+              disabled={saving}
+              onChange={(e) => setDraft(e.target.value)}
+              aria-label={t('review_reply_draft', 'Reply draft')}
+              className="bg-newBgColorInner text-[15px] leading-[22px] min-h-[110px] border border-newTableBorder rounded-[8px] p-[8px] text-textColor resize-y"
+            />
+          ) : (
+            <button
+              type="button"
+              dir="auto"
+              disabled={busy}
+              onClick={startEditing}
+              title={t('review_edit', 'Edit')}
+              className="text-start text-[15px] leading-[22px] whitespace-pre-wrap break-words rounded-[8px] -m-[4px] p-[4px] hover:bg-newBgColor disabled:cursor-not-allowed"
+            >
+              {text}
+            </button>
+          )}
           {reply.approvedText !== null &&
             reply.approvedText !== reply.originalText && (
               <details className="text-[13px] text-textItemBlur">
@@ -170,36 +204,43 @@ export const ReviewReplyCard: FC<{
       </div>
 
       <div className="flex items-center gap-[8px]">
-        <div
-          className={clsx(
-            'text-[13px]',
-            isX && length > X_REPLY_LIMIT ? 'text-red-500' : 'text-textItemBlur'
-          )}
-        >
-          {isX
-            ? t('review_reply_length_of', '{{length}} / {{limit}} characters', {
-                length,
-                limit: X_REPLY_LIMIT,
-              })
-            : t('review_reply_length', '{{length}} characters', { length })}
+        <div className="text-[13px] text-textItemBlur">
+          {t('review_reply_length', '{{length}} characters', { length })}
         </div>
         <div className="flex-1" />
-        {!saving && (
+        {!saving && editing && (
           <>
-            {reply.state === 'DRAFT' && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={onDismiss}
-                className="h-[32px] px-[14px] rounded-[8px] border border-newTableBorder hover:bg-newBgColor text-[14px] disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                {t('review_reply_dismiss', 'Dismiss')}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setEditing(false)}
+              className="h-[32px] px-[14px] rounded-[8px] border border-newTableBorder hover:bg-newBgColor text-[14px]"
+            >
+              {t('review_reply_cancel', 'Cancel')}
+            </button>
+            <button
+              type="button"
+              disabled={busy || !draft.trim()}
+              onClick={save}
+              className="h-[32px] px-[14px] rounded-[8px] bg-btnPrimary text-white text-[14px] font-[600] disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              {t('review_reply_save', 'Save')}
+            </button>
+          </>
+        )}
+        {!saving && !editing && canEdit && (
+          <>
             <button
               type="button"
               disabled={busy}
-              onClick={onEdit}
+              onClick={onDismiss}
+              className="h-[32px] px-[14px] rounded-[8px] border border-newTableBorder hover:bg-newBgColor text-[14px] disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              {t('review_reply_dismiss', 'Dismiss')}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={startEditing}
               className="h-[32px] px-[14px] rounded-[8px] border border-newTableBorder hover:bg-newBgColor text-[14px] disabled:opacity-40 disabled:cursor-not-allowed"
             >
               {t('review_edit', 'Edit')}

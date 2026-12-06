@@ -9,7 +9,6 @@ import {
   Matches,
   MaxLength,
   Min,
-  MinLength,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -34,7 +33,7 @@ export class PlanReplyDto {
   // the draft reply, links allowed
   @IsDefined()
   @IsString()
-  @MinLength(1)
+  @Matches(/\S/, { message: 'text must not be empty' })
   @MaxLength(25000)
   text: string;
 
@@ -77,6 +76,15 @@ export class PlanReplyDto {
   @IsNotEmpty()
   @MaxLength(500)
   whyReply: string;
+}
+
+// his edit of a reply card's draft, from the inline editor on the board
+export class SaveReplyTextDto {
+  @IsDefined()
+  @IsString()
+  @Matches(/\S/, { message: 'text must not be empty' })
+  @MaxLength(25000)
+  text: string;
 }
 
 export class PlanRepliesDto {

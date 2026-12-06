@@ -23,6 +23,7 @@ import {
 import {
   PlanRepliesDto,
   PlanReplyDto,
+  SaveReplyTextDto,
 } from '@gitroom/nestjs-libraries/dtos/reviews/plan.replies.dto';
 import { IngestStatsDto } from '@gitroom/nestjs-libraries/dtos/reviews/ingest.stats.dto';
 import { GetReviewWinnersDto } from '@gitroom/nestjs-libraries/dtos/reviews/get.review.winners.dto';
@@ -142,8 +143,8 @@ type ReplyCard = {
   authorFollowers?: number;
   whyReply: string;
 };
-// one problem in a plan-day request; index is the post's place in posts, or
-// null for the request itself (the timezone)
+// one problem in a plan-day or plan-replies request; index is the item's
+// place in posts (replies), or null for the request itself
 type PlanDayError = {
   index: number | null;
   postId?: string;
@@ -428,17 +429,7 @@ export class ReviewsService {
       }
     });
 
-    if (errors.length) {
-      errors.sort((a, b) => (a.index ?? -1) - (b.index ?? -1));
-      throw new UnprocessableEntityException({
-        statusCode: 422,
-        error: 'Unprocessable Entity',
-        message: errors.map(({ index, message }) =>
-          index === null ? message : `posts[${index}]: ${message}`
-        ),
-        errors,
-      });
-    }
+    this.refusePlan(errors, 'posts');
 
     // removed first, so the slots they free can be planned again
     const removed = [];
@@ -670,17 +661,7 @@ export class ReviewsService {
       }
     }
 
-    if (errors.length) {
-      errors.sort((a, b) => (a.index ?? -1) - (b.index ?? -1));
-      throw new UnprocessableEntityException({
-        statusCode: 422,
-        error: 'Unprocessable Entity',
-        message: errors.map(({ index, message }) =>
-          index === null ? message : `replies[${index}]: ${message}`
-        ),
-        errors,
-      });
-    }
+    this.refusePlan(errors, 'replies');
 
     const removed = [];
     const skipped = [];
@@ -702,14 +683,12 @@ export class ReviewsService {
           postId,
           status: post?.review?.status,
           state: post?.state,
+          plannedSlot,
           reason: 'It changed while removing it, reload the board',
         });
         continue;
       }
-      removed.push({
-        postId,
-        boardDate: plannedSlot ? this.boardDate(plannedSlot) : null,
-      });
+      removed.push({ postId, plannedSlot });
     }
 
     const result = [];
@@ -787,6 +766,61 @@ export class ReviewsService {
       DISMISSABLE_STATUSES
     );
     return { postId, status: 'dismissed' };
+  }
+
+  // Saves his edit of a reply card from the inline editor on the board. The
+  // draft is saved through PostsService.createPost like any draft (a channel
+  // that strips links has them stripped there), always as a draft, then
+  // recorded as the post editor's saves are, so originalText stays and the
+  // edit becomes approvedText. Reply cards never open the post editor: it
+  // could schedule the draft as a post of its own, not as a reply.
+  async saveReplyText(orgId: string, postId: string, body: SaveReplyTextDto) {
+    const [post] = await this._reviewsRepository.getPostsToPlan(orgId, [
+      postId,
+    ]);
+    if (!post || post.deletedAt || !post.review) {
+      throw new NotFoundException(`Post ${postId} has no review`);
+    }
+    if (!this.isReply(post.review.card)) {
+      throw new BadRequestException(
+        `Post ${postId} is not a reply card, edit it in the post editor`
+      );
+    }
+    const status = post.review.status as ReviewStatus;
+    if (!DISMISSABLE_STATUSES.includes(status)) {
+      throw new BadRequestException(
+        `Post ${postId} is ${status} on the review board and can't be edited here`
+      );
+    }
+    if (
+      post.state !== 'DRAFT' ||
+      post.parentPostId ||
+      post.childrenPost.length
+    ) {
+      throw new BadRequestException(
+        `Post ${postId} is not a single draft and can't be edited here`
+      );
+    }
+
+    const draft = await this._postsService.mapTypeToPost(
+      {
+        type: 'draft',
+        shortLink: false,
+        date: post.review.plannedSlot.toISOString(),
+        tags: [],
+        posts: [
+          {
+            integration: { id: post.integrationId },
+            group: post.group,
+            value: [{ id: postId, content: body.text, image: [] }],
+            settings: {} as any,
+          },
+        ],
+      } as CreatePostDto,
+      orgId
+    );
+    await this._postsService.createPost(orgId, draft, 'WEB', true);
+    return this.recordEditorSave(orgId, postId);
   }
 
   async getReview(orgId: string, query: GetReviewDto) {
@@ -1157,6 +1191,23 @@ export class ReviewsService {
       refused,
       alreadyScheduled,
     };
+  }
+
+  // A plan request's problems as one 422, every one of them listed: each
+  // message names the item (`posts[1]: ...`), errors has them as objects.
+  private refusePlan(errors: PlanDayError[], list: 'posts' | 'replies') {
+    if (!errors.length) {
+      return;
+    }
+    errors.sort((a, b) => (a.index ?? -1) - (b.index ?? -1));
+    throw new UnprocessableEntityException({
+      statusCode: 422,
+      error: 'Unprocessable Entity',
+      message: errors.map(({ index, message }) =>
+        index === null ? message : `${list}[${index}]: ${message}`
+      ),
+      errors,
+    });
   }
 
   // why an existing post can't be planned again, or nothing when it can;
