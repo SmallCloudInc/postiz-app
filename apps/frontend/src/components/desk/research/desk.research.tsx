@@ -25,7 +25,14 @@ import {
 } from '@gitroom/frontend/components/desk/write/desk.write.schedule';
 import { addDays, useDayLabel } from '@gitroom/frontend/components/desk/queue/desk.queue.list';
 import {
+  DeskReplyConfirm,
+  useDeskReplies,
+  useReplyComposer,
+} from '@gitroom/frontend/components/desk/replies/desk.reply.composer';
+import {
+  canReply,
   DeskResearchCard,
+  DeskResearchReply,
   quoteHref,
   writeHref,
 } from '@gitroom/frontend/components/desk/research/desk.research.card';
@@ -52,8 +59,9 @@ const isDay = (date: string | null): date is string =>
   addDays(date, 0) === date;
 
 // /research?date= (SMA-87): Social's post ideas for an ET day. He writes from
-// them himself: Write about it and Quote it open Write with no text. Only
-// Postiz's own routes are called, never X.
+// them himself: Write about it and Quote it open Write with no text, Reply
+// (SMA-103) opens the Replies composer on the idea. The page calls only
+// Postiz's own routes; X is asked only when he sends a reply.
 export const DeskResearch: FC = () => {
   const t = useT();
   const router = useRouter();
@@ -70,7 +78,9 @@ export const DeskResearch: FC = () => {
 
   // the idea he moved to; until then the first one is current, without
   // taking the focus from the day buttons
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(params.get('reply'));
+  // the idea with the reply box open (?reply= opens it, from Replies)
+  const [replying, setReplying] = useState<string | null>(params.get('reply'));
   const [busy, setBusy] = useState<string | null>(null);
   // the change in flight, read by callbacks made before it started (Undo)
   const busyRef = useRef<string | null>(null);
@@ -91,9 +101,43 @@ export const DeskResearch: FC = () => {
   const rows = useMemo(() => sections.flatMap((s) => s.items), [sections]);
   const current = rows.find((r) => r.id === selected) || rows[0] || null;
 
+  // where his replies are, read once an idea of the day was used
+  const replies = useDeskReplies(rows.some((r) => r.status === 'used') ? date : null);
+  const replyOf = (item: ResearchItem) =>
+    replies.data || replies.error ? replies.data?.items.find((r) => r.id === item.id) || null : undefined;
+
+  // moving to another idea closes the reply box; its text is kept
+  const select = (id: string) => {
+    setSelected(id);
+    setReplying((open) => (open === id ? open : null));
+  };
+  // what is selected once an idea is decided: the next one, or the one before
+  const following = (id: string) => {
+    const open = rows.filter((r) => r.status === 'new');
+    const at = open.findIndex((r) => r.id === id);
+    return (open[at + 1] || open[at - 1])?.id || id;
+  };
+  const composer = useReplyComposer({
+    reload: async () => {
+      await replies.mutate();
+      await mutate();
+    },
+    onView: (id, day) => router.push(`/replies?date=${day}&tab=done&item=${encodeURIComponent(id)}`),
+    onSent: (id) => {
+      setReplying(null);
+      setSelected(following(id));
+    },
+  });
+  const replyTo = (item: ResearchItem) => {
+    setSelected(item.id);
+    setReplying(item.id);
+    composer.boxRef.current?.focus();
+  };
+
   const goTo = useCallback(
     (day: string) => {
       setSelected(null);
+      setReplying(null);
       router.replace(day === etDateOf(new Date()) ? '/research' : `/research?date=${day}`, { scroll: false });
     },
     [router]
@@ -135,11 +179,7 @@ export const DeskResearch: FC = () => {
   const restore = useCallback((item: ResearchItem) => decide(item, 'new', item.id), [decide]);
   const dismiss = useCallback(
     async (item: ResearchItem) => {
-      // the selection moves on to the next idea, or back to the one before
-      const open = rows.filter((r) => r.status === 'new');
-      const at = open.findIndex((r) => r.id === item.id);
-      const follow = open[at + 1] || open[at - 1] || item;
-      if (await decide(item, 'dismissed', follow.id)) {
+      if (await decide(item, 'dismissed', following(item.id))) {
         toast.success(t('desk_research_dismissed', 'Dismissed'), {
           label: t('desk_queue_undo', 'Undo'),
           run: () => restore(item),
@@ -153,11 +193,11 @@ export const DeskResearch: FC = () => {
   const step = (by: number) => {
     if (rows.length) {
       const at = rows.findIndex((r) => r.id === current?.id);
-      setSelected(rows[Math.min(rows.length - 1, Math.max(0, at + by))].id);
+      select(rows[Math.min(rows.length - 1, Math.max(0, at + by))].id);
     }
   };
-  // `g w` and `g q` go to Write and Queue; their second key also reaches the
-  // plain w and q below, which leave it alone
+  // `g w`, `g q` and `g r` go to Write, Queue and Research; their second key
+  // also reaches the plain w, q and r below, which leave it alone
   const goToAt = useRef(0);
   const open = (href: (item: ResearchItem) => string) => {
     if (current?.status === 'new' && Date.now() - goToAt.current > GO_TO_MS) {
@@ -175,6 +215,27 @@ export const DeskResearch: FC = () => {
     description: t('desk_research_write', 'Write about it'),
   });
   useDeskShortcut('q', () => open(quoteHref), { ...listKeys, description: t('desk_research_quote', 'Quote it') });
+  useDeskShortcut(
+    'r',
+    () => current && canReply(current) && Date.now() - goToAt.current > GO_TO_MS && replyTo(current),
+    { ...listKeys, description: t('desk_research_reply_key', 'Reply to the post') }
+  );
+  // the reply box's keys, as on Replies; Esc in the box only leaves it
+  const answering = current?.id === replying && canReply(current) ? current : null;
+  const replyKeys = { ...listKeys, enabled: !!answering };
+  useDeskShortcut('mod+enter', () => answering && composer.check(answering, 'now'), {
+    ...replyKeys,
+    allowInInputs: true,
+    description: t('desk_shortcut_replies_send', 'Send the reply (asks first)'),
+  });
+  useDeskShortcut('l', () => answering && composer.check(answering, 'later'), {
+    ...replyKeys,
+    description: t('desk_shortcut_replies_later', 'Send it later, at the next slot'),
+  });
+  useDeskShortcut('escape', () => setReplying(null), {
+    ...replyKeys,
+    description: t('desk_shortcut_research_reply_close', 'Close the reply box'),
+  });
   useDeskShortcut('x', () => current?.status === 'new' && dismiss(current), {
     ...listKeys,
     description: t('desk_research_dismiss', 'Dismiss'),
@@ -249,16 +310,23 @@ export const DeskResearch: FC = () => {
                     selected={item.id === current?.id}
                     focused={item.id === selected}
                     busy={item.id === busy}
-                    onSelect={() => setSelected(item.id)}
+                    reply={replyOf(item)}
+                    onSelect={() => select(item.id)}
+                    onReply={() => replyTo(item)}
                     onDismiss={() => dismiss(item)}
                     onRestore={() => restore(item)}
-                  />
+                  >
+                    {item.id === answering?.id && (
+                      <DeskResearchReply item={item} composer={composer} onClose={() => setReplying(null)} />
+                    )}
+                  </DeskResearchCard>
                 ))}
               </div>
             </section>
           ))}
         </div>
       )}
+      <DeskReplyConfirm composer={composer} />
     </DeskPage>
   );
 };
