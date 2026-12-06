@@ -10,8 +10,7 @@ export type DeskPlaceholderPage =
   | 'research'
   | 'replies'
   | 'weekly'
-  | 'media'
-  | 'insights';
+  | 'media';
 
 // Stand-in body for the desk pages that later tickets fill in.
 export const DeskPlaceholder: FC<{ page: DeskPlaceholderPage }> = ({ page }) => {
@@ -32,10 +31,6 @@ export const DeskPlaceholder: FC<{ page: DeskPlaceholderPage }> = ({ page }) => 
     media: {
       title: t('desk_nav_media', 'Media'),
       description: t('desk_media_placeholder', 'Your uploaded and generated media land here.'),
-    },
-    insights: {
-      title: t('desk_nav_insights', 'Insights'),
-      description: t('desk_insights_placeholder', 'Stats for your posts and replies land here.'),
     },
   };
   const { title, description } = copy[page];
