@@ -11,6 +11,7 @@ import { CodesService } from '@gitroom/nestjs-libraries/services/codes.service';
 import { PublicIntegrationsController } from '@gitroom/backend/public-api/routes/v1/public.integrations.controller';
 import { PublicReviewsController } from '@gitroom/backend/public-api/routes/v1/public.reviews.controller';
 import { PublicResearchController } from '@gitroom/backend/public-api/routes/v1/public.research.controller';
+import { PublicIdeasController } from '@gitroom/backend/public-api/routes/v1/public.ideas.controller';
 import { PublicWeeklyReviewsController } from '@gitroom/backend/public-api/routes/v1/public.weekly.reviews.controller';
 import { PublicAuthMiddleware } from '@gitroom/backend/services/auth/public.auth.middleware';
 import { SuperAdminGuard } from '@gitroom/backend/services/auth/super.admin.guard';
@@ -19,6 +20,7 @@ const authenticatedController = [
   PublicIntegrationsController,
   PublicReviewsController,
   PublicResearchController,
+  PublicIdeasController,
   PublicWeeklyReviewsController,
 ];
 @Module({
