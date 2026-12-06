@@ -39,6 +39,18 @@ export async function proxy(request: NextRequest) {
     topResponse.headers.set(cookieName, lng);
   }
 
+  // the desk kit is development only. notFound() in its page runs after the
+  // layout has started streaming, so it keeps a 200; answer the 404 here
+  if (
+    process.env.NODE_ENV === 'production' &&
+    (nextUrl.pathname === '/desk-kit' ||
+      nextUrl.pathname.startsWith('/desk-kit/'))
+  ) {
+    return NextResponse.rewrite(new URL('/404', nextUrl.href), {
+      status: 404,
+    });
+  }
+
   if (nextUrl.pathname.startsWith('/modal/') && !authCookie) {
     return NextResponse.redirect(new URL(`/auth/login-required`, nextUrl.href));
   }
