@@ -66,6 +66,8 @@ import { ComposeRepository } from '@gitroom/nestjs-libraries/database/prisma/com
 import { ComposeService } from '@gitroom/nestjs-libraries/database/prisma/compose/compose.service';
 import { GrowthDeskRepository } from '@gitroom/nestjs-libraries/database/prisma/growth-desk/growth-desk.repository';
 import { GrowthDeskService } from '@gitroom/nestjs-libraries/database/prisma/growth-desk/growth-desk.service';
+import { InsightsRepository } from '@gitroom/nestjs-libraries/database/prisma/insights/insights.repository';
+import { InsightsService } from '@gitroom/nestjs-libraries/database/prisma/insights/insights.service';
 
 @Global()
 @Module({
@@ -137,6 +139,8 @@ import { GrowthDeskService } from '@gitroom/nestjs-libraries/database/prisma/gro
     ComposeService,
     GrowthDeskRepository,
     GrowthDeskService,
+    InsightsRepository,
+    InsightsService,
   ],
   get exports() {
     return this.providers;

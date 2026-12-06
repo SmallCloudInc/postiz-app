@@ -235,6 +235,15 @@ A calm, writing-first frontend beside the classic one, in the same Next app, on 
   - Keys: `j`/`k`, `w` Write about it (`/write?research=<id>&quote=0`), `q` Quote it (`/write?research=<id>`), `x` Dismiss (with Undo). `g w` and `g q` still go to Write and Queue. Opening Write changes nothing; the first save marks the idea used.
   - Used ideas link to their post: on X once published, else the draft or queued post in Write. Dismissed ones have Restore.
   - An empty day shows Social's next push, 10:45 PM ET (`PUSH_HOUR`, `PUSH_MINUTE` in `desk.research.tsx`).
+- **Insights (SMA-89).** `/insights`, how his posts and replies did (Paper "Insights"), from the stats Social ingested. Nothing on it calls X. The classic `/analytics`, linked at the top as Account charts, stays and does read X. Code: `components/desk/insights/`, `InsightsService` (`libraries/nestjs-libraries/src/database/prisma/insights/`).
+  - **`GET /insights?from=&to=`** (session only): ET board days, both included, at most 62, with `/range`'s 422s. It reads its cards through `ReviewsService.getReviewsRange`, so its numbers are `/range`'s for the same days, limited to published cards on the desk's channel. Like `/range`, a card counts on its board day: a reply planned Thursday and sent Friday is Thursday's. A published post with no card yet isn't counted.
+  - A metric that wasn't ingested is `null` (a dash), never 0. Engagements are likes, replies, reposts, quotes and bookmarks. Each change is against the same number of days just before the range.
+  - **Median:** the median latest public impressions of the 30 days ending with the range, originals and replies apart. Each row shows its multiple of its own kind's median.
+  - **Best hour:** the ET publish hour whose originals averaged the most engagements in the range. It isn't wired to Write's Best time yet.
+  - **Posting streak:** ET days in a row with any published post on the channel, replies included. The rail's streak is the classic one (rolling 24 hours, every channel), so the two can differ.
+  - **Verified followers and Verified progress** (toward 500K) are the figures entered on Weekly, the one with the newest `verifiedAsOf`. The two figures of a week share that date, so saving an old week again makes its figures the newest.
+  - **Slots by weekday:** average impressions per original, by its planned time's nearest posting slot that day.
+  - Tests: `pnpm exec vitest run libraries/nestjs-libraries/src/database/prisma/insights`. No Prisma schema change.
 - **Settings (SMA-81).** `/write/settings` (`/settings` is classic's), from the rail's Settings link or ⌘K. It shows:
   - every channel with its status (Connected, Disconnected, Setup not finished, Disabled), with Reconnect;
   - a Connect a channel dialog;

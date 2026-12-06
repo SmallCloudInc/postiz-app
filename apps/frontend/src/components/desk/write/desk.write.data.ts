@@ -74,7 +74,7 @@ export const readError = async (res: Response) => {
     : `The request failed (${res.status})`;
 };
 
-const useLoad = () => {
+export const useLoad = () => {
   const fetch = useFetch();
   return useCallback(
     async (path: string) => {

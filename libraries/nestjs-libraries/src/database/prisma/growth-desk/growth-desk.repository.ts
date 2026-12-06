@@ -271,6 +271,23 @@ export class GrowthDeskRepository {
     });
   }
 
+  // the weeks he entered a verified figure for, oldest snapshot first
+  getVerifiedSnapshots(orgId: string, integrationId: string) {
+    return this._weeklyReview.model.weeklyReview.findMany({
+      where: {
+        organizationId: orgId,
+        integrationId,
+        verifiedAsOf: { not: null },
+      },
+      orderBy: [{ verifiedAsOf: 'asc' }, { weekStart: 'asc' }],
+      select: {
+        verifiedImpressions: true,
+        verifiedFollowers: true,
+        verifiedAsOf: true,
+      },
+    });
+  }
+
   // Social's push: writes payload only, never the verified* fields
   putWeeklyPayload(
     orgId: string,
