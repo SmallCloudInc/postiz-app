@@ -302,6 +302,73 @@ export class ReviewsRepository {
     });
   }
 
+  // a post written in the desk, with its card when it has one
+  getPostToCompose(orgId: string, postId: string) {
+    return this._post.model.post.findFirst({
+      where: { organizationId: orgId, id: postId },
+      select: {
+        content: true,
+        state: true,
+        deletedAt: true,
+        parentPostId: true,
+        review: { select: { card: true } },
+      },
+    });
+  }
+
+  // The card of a post written in the desk, written again on every save: his
+  // text is the original text, so approvedText stays empty. Its stats,
+  // flags and taking-off flag are left as they are. Only a card of the desk
+  // (data.card) is updated, and one is created only when the post has none,
+  // so a card planned on the board or backfilled in between is left as it
+  // was and the save is refused.
+  async upsertCompose(
+    orgId: string,
+    postId: string,
+    data: {
+      variants: string;
+      originalText: string;
+      status: string;
+      plannedSlot: Date;
+      card: string;
+    }
+  ) {
+    const values = {
+      ...data,
+      selectedVariant: 'A',
+      approvedText: null as string | null,
+    };
+
+    const updated = await this._postReview.model.postReview.updateMany({
+      where: { organizationId: orgId, postId, card: data.card },
+      data: values,
+    });
+    if (!updated.count) {
+      const review = await this._postReview.model.postReview.upsert({
+        where: { postId },
+        create: { ...values, postId, organizationId: orgId },
+        update: {},
+        select: { card: true },
+      });
+      if (review.card !== data.card) {
+        throw new BadRequestException(
+          `Post ${postId} has a card on the review board, it wasn't written in the desk`
+        );
+      }
+    }
+
+    return this._postReview.model.postReview.findFirstOrThrow({
+      where: { organizationId: orgId, postId },
+      select: {
+        postId: true,
+        status: true,
+        originalText: true,
+        plannedSlot: true,
+        card: true,
+      },
+    });
+  }
+
   // the latest stats of the cards planned in a period, what the taking-off
   // rule compares a post with
   getStatsBaseline(orgId: string, from: Date, to: Date) {
