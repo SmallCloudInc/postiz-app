@@ -196,6 +196,8 @@ export const DeskMediaToolbar: FC<{
         onChange={(e) => onSearch(e.target.value)}
         leading={<DeskIcon name="research" />}
         className="w-full sm:w-[280px] shrink-0"
+        // inside a dialog (the picker), the dialog focuses it on open
+        data-desk-autofocus=""
       />
       <div
         role="group"

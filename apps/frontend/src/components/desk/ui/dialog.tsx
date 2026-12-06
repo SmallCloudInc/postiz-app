@@ -4,6 +4,7 @@ import { FC, ReactNode, useEffect, useId, useRef } from 'react';
 import clsx from 'clsx';
 import { DeskIconButton } from '@gitroom/frontend/components/desk/ui/icon.button';
 import { DeskKbd } from '@gitroom/frontend/components/desk/ui/kbd';
+import { useDeskDialogBlocksShortcuts } from '@gitroom/frontend/components/desk/shortcuts/desk.shortcuts';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 
 export interface DeskDialogProps {
@@ -23,7 +24,7 @@ export interface DeskDialogProps {
 }
 
 // Built on the native <dialog>: modal focus trap, Escape and the backdrop
-// come from the browser.
+// come from the browser. While open, the desk's shortcuts do nothing.
 export const DeskDialog: FC<DeskDialogProps> = ({
   open,
   onClose,
@@ -38,8 +39,10 @@ export const DeskDialog: FC<DeskDialogProps> = ({
 }) => {
   const t = useT();
   const ref = useRef<HTMLDialogElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const descId = useId();
+  useDeskDialogBlocksShortcuts(open);
 
   useEffect(() => {
     const el = ref.current;
@@ -48,9 +51,13 @@ export const DeskDialog: FC<DeskDialogProps> = ({
     }
     if (open && !el.open) {
       el.showModal();
-      // focus the element marked data-desk-autofocus (the palette input),
-      // else the dialog body, so the close button doesn't start focused
-      el.querySelector<HTMLElement>('[data-desk-autofocus]')?.focus();
+      // focus the element marked data-desk-autofocus (the palette or a
+      // search input), else the dialog body, so the close button doesn't
+      // start focused
+      (
+        el.querySelector<HTMLElement>('[data-desk-autofocus]') ??
+        (bare ? null : bodyRef.current)
+      )?.focus();
     }
     if (!open && el.open) {
       el.close();
@@ -81,9 +88,9 @@ export const DeskDialog: FC<DeskDialogProps> = ({
     >
       {open && (
         <div
+          ref={bodyRef}
           className="flex flex-col outline-none"
           tabIndex={-1}
-          data-desk-autofocus={bare ? undefined : ''}
           data-desk-ring="off"
         >
           {bare ? (

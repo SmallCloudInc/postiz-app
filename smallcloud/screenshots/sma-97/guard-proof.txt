@@ -1,0 +1,41 @@
+## Credential-like env vars in each app container (all set by up.sh)
+-- sma97-backend
+JWT_SECRET=sma97-local-only-not-a-secret
+X_API_KEY=sma97-placeholder
+X_API_SECRET=sma97-placeholder
+
+## Networks and pinned hosts
+sma97-backend: sma97-internal  extraHosts=[api.x.com:127.0.0.1 api.twitter.com:127.0.0.1 upload.twitter.com:127.0.0.1 x.com:127.0.0.1 twitter.com:127.0.0.1]
+sma97-edge: sma97-edge sma97-internal  extraHosts=[api.x.com:127.0.0.1 api.twitter.com:127.0.0.1 upload.twitter.com:127.0.0.1 x.com:127.0.0.1 twitter.com:127.0.0.1]
+sma97-internal Internal=true
+
+## From inside the containers, raw network (no fake-x preload)
+-- sma97-backend
+blocked https://api.x.com/2/tweets -> ECONNREFUSED
+blocked https://api.twitter.com/2/tweets -> ECONNREFUSED
+blocked https://upload.twitter.com/1.1/media/upload.json -> ECONNREFUSED
+blocked https://x.com/ -> ECONNREFUSED
+blocked https://twitter.com/ -> ECONNREFUSED
+blocked https://example.com/ -> EAI_AGAIN
+
+## With the fake-x preload the apps run with: POST /2/tweets hits the fake, the rest is refused
+-- sma97-backend
+REACHED https://api.x.com/2/tweets 201
+blocked https://api.twitter.com/2/tweets -> fake-x: https://api.twitter.com/2/tweets is not stubbed
+blocked https://upload.twitter.com/1.1/media/upload.json -> fake-x: https://upload.twitter.com/1.1/media/upload.json is not stubbed
+blocked https://x.com/ -> fake-x: https://x.com/ is not stubbed
+blocked https://twitter.com/ -> fake-x: https://twitter.com/ is not stubbed
+blocked https://example.com/ -> EAI_AGAIN
+-- fake X log of these probes:
+{"at":"2026-12-06T14:03:46.408Z","pid":117,"call":"POST /2/tweets","body":{},"answered":"1996079000000000001"}
+{"at":"2026-12-06T14:03:46.420Z","pid":117,"call":"POST https://api.twitter.com/2/tweets","refused":true}
+{"at":"2026-12-06T14:03:46.420Z","pid":117,"call":"POST https://upload.twitter.com/1.1/media/upload.json","refused":true}
+{"at":"2026-12-06T14:03:46.420Z","pid":117,"call":"POST https://x.com/","refused":true}
+{"at":"2026-12-06T14:03:46.420Z","pid":117,"call":"POST https://twitter.com/","refused":true}
+
+## Channels in the sma97 database
+   id    | providerIdentifier | profile  |   token   
+---------+--------------------+----------+-----------
+ sma97-x | x                  | viper_fx | fake:fake
+(1 row)
+

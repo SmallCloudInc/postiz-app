@@ -1,6 +1,6 @@
 'use client';
 
-import { FC, useCallback, useMemo, useState } from 'react';
+import { FC, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import useSWR from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
@@ -101,6 +101,13 @@ export const DeskConnectDialog: FC<{ open: boolean; onClose: () => void }> = ({
   const { data, isLoading } = useDeskProviders(open);
   const [query, setQuery] = useState('');
   const [pending, setPending] = useState<string | null>(null);
+
+  // a new search each time it opens
+  useEffect(() => {
+    if (open) {
+      setQuery('');
+    }
+  }, [open]);
 
   const providers = useMemo(() => {
     const q = query.trim().toLowerCase();
