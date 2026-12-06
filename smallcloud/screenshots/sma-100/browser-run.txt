@@ -1,0 +1,28 @@
+# SMA-100 browser run (2026-12-06T14:02:30Z), agent-browser (Chromium) 1440x900, local user sma100@example.com, next dev from 47f5c1ec+working tree
+Links in main on /write/settings: "Finish setup /launches?added=linkedin-page&continue=sma100-li target=_blank | Open /settings target=_blank | Open /media target=_blank | Open /analytics target=_blank | Open /review target=_blank | Open /launches target=_blank"
+
+## AC1: classic links open in a new tab
+Open /settings: target="_blank / rel=noopener noreferrer"
+  tabs 1 -> 2; desk tab still on http://localhost:4100/write/settings; new tab: http://localhost:4100/settings (first heading: "Settings")
+Open /media: target="_blank / rel=noopener noreferrer"
+  tabs 1 -> 2; desk tab still on http://localhost:4100/write/settings; new tab: http://localhost:4100/media (first heading: "Media")
+Open /analytics: target="_blank / rel=noopener noreferrer"
+  tabs 1 -> 2; desk tab still on http://localhost:4100/write/settings; new tab: http://localhost:4100/analytics (first heading: "Analytics")
+Open /review: target="_blank / rel=noopener noreferrer"
+  tabs 1 -> 2; desk tab still on http://localhost:4100/write/settings; new tab: http://localhost:4100/review (first heading: "Postiz Review")
+Open /launches: target="_blank / rel=noopener noreferrer"
+  tabs 1 -> 2; desk tab still on http://localhost:4100/write/settings; new tab: http://localhost:4100/launches (first heading: "Calendar")
+Finish setup (LinkedIn page mid-setup): target="_blank / rel=noopener noreferrer"
+  tabs 1 -> 2; desk tab still on http://localhost:4100/write/settings; new tab: http://localhost:4100/launches?added=linkedin-page&continue=sma100-li (first heading: "Application error: a client-side exception has occurred  (see the browser console for more information).")
+Connect dialog: Classic Postiz: target="_blank / rel=noopener noreferrer"
+  tabs 1 -> 2; desk tab still on http://localhost:4100/write/settings; new tab: http://localhost:4100/launches (first heading: "Calendar")
+  connect dialog still open in the desk tab: true
+
+## AC2: in-desk links still open in the same tab
+rail /queue: target='null'
+  tabs 1 -> 1; this tab now on http://localhost:4100/queue
+rail /write: target='null'
+  tabs 1 -> 1; this tab now on http://localhost:4100/write
+rail /library: target='null'
+  tabs 1 -> 1; this tab now on http://localhost:4100/library
+rail Settings from /write: tabs 1 -> 1; this tab now on http://localhost:4100/write/settings

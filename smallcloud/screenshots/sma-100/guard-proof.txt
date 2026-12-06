@@ -1,0 +1,31 @@
+## Containers in the stack
+sma100-backend  smallcloud/postiz-app:v2.26.0-smallcloud.34
+sma100-edge  smallcloud/postiz-app:v2.26.0-smallcloud.34
+sma100-postgres  postgres:17-alpine
+sma100-redis  redis:7-alpine
+sma100-temporal  temporalio/temporal:latest
+
+## Credential-like env vars in sma100-backend (all set by up.sh)
+JWT_SECRET=sma100-local-only-not-a-secret
+X_API_KEY=sma100-placeholder
+X_API_SECRET=sma100-placeholder
+
+## Networks and pinned hosts
+sma100-backend: sma100-internal  extraHosts=[api.x.com:127.0.0.1 api.twitter.com:127.0.0.1 upload.twitter.com:127.0.0.1 x.com:127.0.0.1 twitter.com:127.0.0.1]
+sma100-edge: sma100-edge sma100-internal  extraHosts=[api.x.com:127.0.0.1 api.twitter.com:127.0.0.1 upload.twitter.com:127.0.0.1 x.com:127.0.0.1 twitter.com:127.0.0.1]
+sma100-internal Internal=true
+
+## From inside sma100-backend
+blocked https://api.x.com/2/tweets -> ECONNREFUSED
+blocked https://api.twitter.com/2/tweets -> ECONNREFUSED
+blocked https://upload.twitter.com/1.1/media/upload.json -> ECONNREFUSED
+blocked https://x.com/ -> ECONNREFUSED
+blocked https://twitter.com/ -> ECONNREFUSED
+blocked https://example.com/ -> EAI_AGAIN
+
+## Channels in the sma100 database (fake tokens)
+sma100-li|linkedin-page|sma100_page|fake:fake|t
+sma100-x|x|sma100_desk|fake:fake|f
+
+## Posts in the sma100 database
+0
