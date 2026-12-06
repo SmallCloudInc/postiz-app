@@ -176,6 +176,12 @@ export type FetchPageInformationResult = {
   username: string;
 };
 
+// Set in a post's settings by the review board when he sends a reply card, and
+// only there: createPost and updatePostSettings drop it from what a client
+// sends. A provider keeps the reply's links (STRIP_LINKS_FROM_X_POSTS) and
+// honours its replySettings only on a post that has it.
+export const REVIEW_REPLY_SETTING = '__review_reply';
+
 export interface SocialProvider
   extends IAuthenticator,
     ISocialMediaIntegration {
@@ -191,6 +197,17 @@ export interface SocialProvider
   refreshRepeat?: boolean;
   convertToJPEG?: boolean;
   stripLinks?: () => boolean;
+  // Replying to someone else's post from the review board (SMA-69): the
+  // settings that make the post a reply to targetId, merged into the post's
+  // settings when he sends it. A provider without it can't send replies.
+  replySettings?(targetId: string): Record<string, any>;
+  // A cheap lookup of the post being replied to: false when it is deleted or
+  // can't be read. Throws when the channel can't be reached.
+  replyTargetExists?(
+    accessToken: string,
+    targetId: string,
+    integration: Integration
+  ): Promise<boolean>;
   refreshCron?: boolean;
   refreshErrorMessage?(err: any): string | undefined;
   dto?: any;

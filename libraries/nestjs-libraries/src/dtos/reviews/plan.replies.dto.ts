@@ -1,6 +1,7 @@
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsDefined,
   IsInt,
   IsNotEmpty,
@@ -108,4 +109,13 @@ export class PlanRepliesDto {
   @IsString({ each: true })
   @IsNotEmpty({ each: true })
   remove?: string[];
+}
+
+// Send on a reply card (session only): publishes its draft now as a reply
+export class SendReplyDto {
+  // checks the card and the post it answers and says what would be sent,
+  // without sending, for the confirm step
+  @IsOptional()
+  @IsBoolean()
+  dryRun?: boolean;
 }

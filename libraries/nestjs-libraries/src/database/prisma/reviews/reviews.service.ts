@@ -24,6 +24,7 @@ import {
   PlanRepliesDto,
   PlanReplyDto,
   SaveReplyTextDto,
+  SendReplyDto,
 } from '@gitroom/nestjs-libraries/dtos/reviews/plan.replies.dto';
 import { IngestStatsDto } from '@gitroom/nestjs-libraries/dtos/reviews/ingest.stats.dto';
 import { GetReviewWinnersDto } from '@gitroom/nestjs-libraries/dtos/reviews/get.review.winners.dto';
@@ -115,6 +116,16 @@ const DISMISSABLE_STATUSES: ReviewStatus[] = [
   'flagged',
   'revising',
 ];
+// a reply card he can send from the board
+const SENDABLE_STATUSES: ReviewStatus[] = [
+  'planned',
+  'edited',
+  'flagged',
+  'revising',
+];
+// the flag a sent reply card gets when another reply to the same post was
+// already sent
+const ALREADY_REPLIED_FLAG = 'already_replied';
 // active reply cards (not dismissed, not published) an ET day can hold
 const REPLY_CARDS_PER_DAY = 5;
 // approving the day schedules these; flagged and revising cards stay drafts
@@ -133,8 +144,8 @@ type ReviewCard = {
 // the card column of a reply suggestion, as plan-replies sent it
 type ReplyCard = {
   kind: 'reply';
-  // the reply as Social sent it: the draft may have lost its links (a
-  // channel that strips them, X with STRIP_LINKS_FROM_X_POSTS)
+  // the reply as Social sent it; a card planned before reply drafts kept
+  // their links (SMA-69) may have a draft without them
   plannedText: string;
   targetPostId: string;
   targetUrl: string;
@@ -696,11 +707,13 @@ export class ReviewsService {
       if (!plan) {
         continue;
       }
+      // a reply keeps its links, even on a channel that strips them
       const [created] = await this._postsService.createPost(
         orgId,
         plan.post,
         'API',
-        !!plan.item.postId
+        !!plan.item.postId,
+        true
       );
       const content = plan.post.posts[0].value[0].content;
       const review = await this._reviewsRepository.upsertPlanned(
@@ -769,8 +782,8 @@ export class ReviewsService {
   }
 
   // Saves his edit of a reply card from the inline editor on the board. The
-  // draft is saved through PostsService.createPost like any draft (a channel
-  // that strips links has them stripped there), always as a draft, then
+  // draft is saved through PostsService.createPost like any draft, its links
+  // kept even on a channel that strips them, always as a draft, then
   // recorded as the post editor's saves are, so originalText stays and the
   // edit becomes approvedText. Reply cards never open the post editor: it
   // could schedule the draft as a post of its own, not as a reply.
@@ -819,8 +832,136 @@ export class ReviewsService {
       } as CreatePostDto,
       orgId
     );
-    await this._postsService.createPost(orgId, draft, 'WEB', true);
+    // a reply keeps its links, even on a channel that strips them
+    await this._postsService.createPost(orgId, draft, 'WEB', true, true);
     return this.recordEditorSave(orgId, postId);
+  }
+
+  // Send on a reply card (SMA-69), the only way a reply goes out: after his
+  // confirm, it publishes the card's text now as a reply to the card's target
+  // post. The text is his edit, else the reply as Social planned it (links
+  // kept), saved back to the draft first. The post it answers is looked up
+  // on the channel: deleted or unreachable is a 422 and nothing is sent.
+  // Another sent reply to the same post doesn't block it, the card is
+  // flagged. A dry run makes the same checks and sends nothing, for the
+  // confirm step. Once published, the post workflow fills the release fields
+  // and PostsService.startReviewStats wakes Social as for any reviewed post.
+  async sendReply(orgId: string, postId: string, body: SendReplyDto) {
+    const review = await this._reviewsRepository.getReplyToSend(orgId, postId);
+    if (!review) {
+      throw new NotFoundException(`Post ${postId} has no review`);
+    }
+    if (!this.isReply(review.card)) {
+      throw new BadRequestException(
+        `Post ${postId} is not a reply card, only reply cards can be sent`
+      );
+    }
+    const status = review.status as ReviewStatus;
+    if (!SENDABLE_STATUSES.includes(status)) {
+      throw new BadRequestException(
+        `Post ${postId} is ${status} on the review board and can't be sent`
+      );
+    }
+    const { post } = review;
+    if (
+      post.state !== 'DRAFT' ||
+      post.parentPostId ||
+      post.childrenPost.length
+    ) {
+      throw new BadRequestException(
+        `Post ${postId} is not a single draft and can't be sent`
+      );
+    }
+
+    const card = this.fromReplyCard(review.card);
+    if (!card.targetPostId) {
+      throw new UnprocessableEntityException(
+        `Post ${postId} has no post to reply to`
+      );
+    }
+    const text = (
+      review.approvedText ??
+      card.plannedText ??
+      review.originalText
+    ).trim();
+    if (!text) {
+      throw new UnprocessableEntityException(`Post ${postId} has no text`);
+    }
+
+    // throws the 422 when the post it answers is gone
+    const settings = await this._postsService.prepareReply(
+      orgId,
+      post.integrationId,
+      card.targetPostId
+    );
+    const alreadyReplied = !!(await this._reviewsRepository.countSentRepliesTo(
+      orgId,
+      postId,
+      card.targetPostId
+    ));
+
+    if (body.dryRun) {
+      return {
+        postId,
+        dryRun: true,
+        text,
+        targetPostId: card.targetPostId,
+        targetUrl: card.targetUrl,
+        alreadyReplied,
+      };
+    }
+
+    // the draft gets the text that is sent, links kept
+    const draft = await this._postsService.mapTypeToPost(
+      {
+        type: 'draft',
+        shortLink: false,
+        date: review.plannedSlot.toISOString(),
+        tags: [],
+        posts: [
+          {
+            integration: { id: post.integrationId },
+            group: post.group,
+            value: [{ id: postId, content: text, image: [] }],
+            settings: {} as any,
+          },
+        ],
+      } as CreatePostDto,
+      orgId
+    );
+    await this._postsService.createPost(orgId, draft, 'WEB', true, true);
+
+    const flags = this.parse<string[]>(review.flags, []);
+    await this._reviewsRepository.sendReply(
+      orgId,
+      postId,
+      {
+        settings,
+        ...(alreadyReplied && !flags.includes(ALREADY_REPLIED_FLAG)
+          ? { flags: JSON.stringify([...flags, ALREADY_REPLIED_FLAG]) }
+          : {}),
+      },
+      SENDABLE_STATUSES
+    );
+
+    // The post is QUEUE from here, as in approveDay; a QUEUE post whose
+    // workflow didn't start is picked up by the missing posts workflow.
+    try {
+      await this._postsService.startWorkflow(
+        post.integration.providerIdentifier.split('-')[0].toLowerCase(),
+        postId,
+        orgId,
+        'QUEUE'
+      );
+    } catch (err) {}
+
+    return {
+      postId,
+      status: 'scheduled',
+      state: 'QUEUE',
+      targetPostId: card.targetPostId,
+      alreadyReplied,
+    };
   }
 
   async getReview(orgId: string, query: GetReviewDto) {
@@ -877,6 +1018,8 @@ export class ReviewsService {
             ...review
           }) => ({
             ...review,
+            // already_replied once another reply to its post was sent
+            flags: this.parse(flags, []),
             ...this.fromReplyCard(card),
             ...this.stats(
               this.parse(review.latestStats, null),

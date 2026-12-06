@@ -30,6 +30,7 @@ import { XDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/x.
 import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
 import { hasExtension } from '@gitroom/helpers/utils/has.extension';
 import { isAllowedUploadPath } from '@gitroom/helpers/utils/valid.url.path';
+import { REVIEW_REPLY_SETTING } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 
 // Travels through the workflow history between postPending, checkPostStatus
 // and finalizePost - keep it small JSON (media ids and the tweet content).
@@ -48,6 +49,10 @@ type XPendingData = {
     post_type?: 'post' | 'article';
     article_title?: string;
     article_status?: 'draft' | 'published';
+    // a reply sent from the review board (REVIEW_REPLY_SETTING): the tweet
+    // it answers, and its links are kept
+    in_reply_to_tweet_id?: string;
+    [REVIEW_REPLY_SETTING]?: boolean;
   };
   mediaIds: string[];
   // Article cover selected in the settings, uploaded separately from the post
@@ -78,6 +83,8 @@ export class XProvider extends SocialAbstract implements SocialProvider {
   isBetweenSteps = false;
   scopes = [] as string[];
   stripLinks = () => !!process.env.STRIP_LINKS_FROM_X_POSTS;
+  // the review board's Send makes the seed tweet a reply to the target
+  replySettings = (targetId: string) => ({ in_reply_to_tweet_id: targetId });
   // X rate limits are per user (300 posts / 3 hours), not per app, so the cap
   // only needs to keep bursts polite. With the pending flow the slot is held
   // for actual API work only (processing waits live in workflow timers), so a
@@ -845,6 +852,8 @@ export class XProvider extends SocialAbstract implements SocialProvider {
       article_title?: string;
       article_status?: 'draft' | 'published';
       article_cover?: { id: string; path: string };
+      in_reply_to_tweet_id?: string;
+      [REVIEW_REPLY_SETTING]?: boolean;
     }>[],
     integration: Integration
   ): Promise<PostResponse[]> {
@@ -909,6 +918,14 @@ export class XProvider extends SocialAbstract implements SocialProvider {
             post_type: firstPost?.settings?.post_type,
             article_title: firstPost?.settings?.article_title,
             article_status: firstPost?.settings?.article_status,
+            // only a reply the review board sent is a reply
+            ...(firstPost?.settings?.[REVIEW_REPLY_SETTING] &&
+            firstPost?.settings?.in_reply_to_tweet_id
+              ? {
+                  in_reply_to_tweet_id: firstPost.settings.in_reply_to_tweet_id,
+                  [REVIEW_REPLY_SETTING]: true,
+                }
+              : {}),
           },
           mediaIds: (media[firstPost.id] || []).filter((f) => f),
           ...(coverMediaId ? { coverMediaId } : {}),
@@ -1333,6 +1350,10 @@ export class XProvider extends SocialAbstract implements SocialProvider {
     const settings = pendingData.settings || {};
     const mediaIds = (pendingData.mediaIds || []).filter((f) => f);
 
+    // a reply sent from the review board keeps its links
+    const reviewReply =
+      !!settings[REVIEW_REPLY_SETTING] && !!settings.in_reply_to_tweet_id;
+
     const tweetUrl = 'https://api.x.com/2/tweets';
     const tweetBody = {
       ...(!settings.who_can_reply_post ||
@@ -1347,10 +1368,14 @@ export class XProvider extends SocialAbstract implements SocialProvider {
             community_id: settings.community?.split('/').pop() || '',
           }
         : {}),
-      text: this.stripLinks()
-        ? removeLinks(pendingData.message)
-        : pendingData.message,
+      text:
+        this.stripLinks() && !reviewReply
+          ? removeLinks(pendingData.message)
+          : pendingData.message,
       ...(mediaIds.length ? { media: { media_ids: mediaIds } } : {}),
+      ...(reviewReply
+        ? { reply: { in_reply_to_tweet_id: settings.in_reply_to_tweet_id } }
+        : {}),
       made_with_ai: this.assetBoolean(settings.made_with_ai),
       paid_partnership: this.assetBoolean(settings.paid_partnership),
     };
@@ -1397,9 +1422,13 @@ export class XProvider extends SocialAbstract implements SocialProvider {
         | 'verified';
       made_with_ai?: boolean;
       paid_partnership?: boolean;
+      in_reply_to_tweet_id?: string;
+      [REVIEW_REPLY_SETTING]?: boolean;
     }>[],
     integration: Integration
   ): Promise<PostResponse[]> {
+    // postPending and finalizePost carry a review board reply's
+    // in_reply_to_tweet_id, so this path sends it as a reply too
     const [response] = await this.postPending(
       id,
       accessToken,
@@ -1648,6 +1677,19 @@ export class XProvider extends SocialAbstract implements SocialProvider {
       console.log(err);
     }
     return [];
+  }
+
+  // Send of a review board reply: is the tweet he answers still there? A
+  // deleted, withheld or protected tweet comes back without data (an
+  // errors entry); a network or auth failure throws.
+  async replyTargetExists(
+    accessToken: string,
+    targetId: string,
+    integration: Integration
+  ): Promise<boolean> {
+    const client = await this.getClient(accessToken);
+    const tweet = await client.v2.singleTweet(targetId);
+    return !!tweet?.data?.id;
   }
 
   async postAnalytics(

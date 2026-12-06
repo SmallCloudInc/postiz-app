@@ -62,6 +62,19 @@ export class XDto {
   })
   article_cover?: MediaDto;
 
+  // Set by the review board when he sends a reply card: the seed tweet
+  // replies to this tweet. On any other post it is ignored, the review board
+  // is the only way to publish a reply.
+  @IsOptional()
+  @Matches(/^\d{1,20}$/, {
+    message: 'in_reply_to_tweet_id must be a tweet id (digits only)',
+  })
+  @JSONSchema({
+    description:
+      'Set by the review board when a reply card is sent, ignored on other posts',
+  })
+  in_reply_to_tweet_id?: string;
+
   @IsOptional()
   @IsBoolean()
   made_with_ai?: boolean;

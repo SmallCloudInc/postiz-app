@@ -537,4 +537,121 @@ export class ReviewsRepository {
       );
     }
   }
+
+  // what sending a reply card needs to check first
+  getReplyToSend(orgId: string, postId: string) {
+    return this._postReview.model.postReview.findFirst({
+      where: {
+        organizationId: orgId,
+        postId,
+        post: { deletedAt: null },
+      },
+      select: {
+        status: true,
+        originalText: true,
+        approvedText: true,
+        flags: true,
+        plannedSlot: true,
+        card: true,
+        post: {
+          select: {
+            state: true,
+            group: true,
+            integrationId: true,
+            parentPostId: true,
+            childrenPost: {
+              where: { deletedAt: null },
+              select: { id: true },
+              take: 1,
+            },
+            integration: {
+              select: {
+                providerIdentifier: true,
+              },
+            },
+          },
+        },
+      },
+    });
+  }
+
+  // Another reply card of the organization that answers the same post and
+  // was sent (queued or published): he already replied in that thread. The
+  // card column is the compact JSON ReviewsService.toReplyCard writes
+  // (JSON.stringify), so the target is matched in it as written there; keep
+  // the two in step.
+  countSentRepliesTo(orgId: string, postId: string, targetPostId: string) {
+    return this._postReview.model.postReview.count({
+      where: {
+        organizationId: orgId,
+        postId: { not: postId },
+        card: {
+          contains: `"targetPostId":${JSON.stringify(targetPostId)}`,
+        },
+        post: {
+          deletedAt: null,
+          state: { in: ['QUEUE', 'PUBLISHED'] },
+        },
+      },
+    });
+  }
+
+  // Sends a reply card now: the draft goes from DRAFT to QUEUE at the current
+  // time with the reply settings merged into its settings, and the card is
+  // marked scheduled, in one transaction. Like scheduleReview, both writes
+  // are conditional on the checks the service made, so a card dismissed or a
+  // post scheduled in between is left as it was, and a second press sends
+  // nothing.
+  sendReply(
+    orgId: string,
+    postId: string,
+    data: { settings: Record<string, any>; flags?: string },
+    statuses: string[]
+  ) {
+    return this._transaction.model.$transaction(async (tx) => {
+      const current = await tx.post.findFirst({
+        where: { organizationId: orgId, id: postId, deletedAt: null },
+        select: { settings: true },
+      });
+      let settings: Record<string, any> = {};
+      try {
+        settings = JSON.parse(current?.settings || '{}');
+      } catch (err) {}
+
+      const review = await tx.postReview.updateMany({
+        where: {
+          organizationId: orgId,
+          postId,
+          status: { in: statuses },
+        },
+        data: {
+          status: 'scheduled',
+          ...(data.flags !== undefined ? { flags: data.flags } : {}),
+        },
+      });
+      const post = await tx.post.updateMany({
+        where: {
+          organizationId: orgId,
+          id: postId,
+          state: 'DRAFT',
+          deletedAt: null,
+          parentPostId: null,
+          childrenPost: { none: { deletedAt: null } },
+        },
+        data: {
+          state: 'QUEUE',
+          publishDate: new Date(),
+          settings: JSON.stringify({ ...settings, ...data.settings }),
+          releaseId: null,
+          releaseURL: null,
+          error: null,
+        },
+      });
+      if (!review.count || !post.count) {
+        throw new BadRequestException(
+          `Post ${postId} changed while sending it, reload the board`
+        );
+      }
+    });
+  }
 }
