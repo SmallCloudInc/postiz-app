@@ -8,7 +8,10 @@ import { GetReviewWinnersDto } from '@gitroom/nestjs-libraries/dtos/reviews/get.
 import { SelectVariantDto } from '@gitroom/nestjs-libraries/dtos/reviews/select.variant.dto';
 import { ApproveDayDto } from '@gitroom/nestjs-libraries/dtos/reviews/approve.day.dto';
 import { MoveReviewSlotDto } from '@gitroom/nestjs-libraries/dtos/reviews/move.review.slot.dto';
-import { SaveReplyTextDto } from '@gitroom/nestjs-libraries/dtos/reviews/plan.replies.dto';
+import {
+  SaveReplyTextDto,
+  SendReplyDto,
+} from '@gitroom/nestjs-libraries/dtos/reviews/plan.replies.dto';
 
 // Review board routes for the signed-in user (the /review page). The API key
 // routes are in PublicReviewsController.
@@ -60,6 +63,17 @@ export class ReviewsController {
     @Body() body: SaveReplyTextDto
   ) {
     return this._reviewsService.saveReplyText(org.id, postId, body);
+  }
+
+  // Send on a reply card: publishes it now as a reply, after the confirm
+  // step (a dry run). Only here, never on the API key routes.
+  @Post('/:postId/send')
+  sendReply(
+    @GetOrgFromRequest() org: Organization,
+    @Param('postId') postId: string,
+    @Body() body: SendReplyDto
+  ) {
+    return this._reviewsService.sendReply(org.id, postId, body);
   }
 
   // a reply card leaves the board; only here, never on the API key routes

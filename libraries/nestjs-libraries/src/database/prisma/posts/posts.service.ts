@@ -3,6 +3,7 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  UnprocessableEntityException,
   ValidationPipe,
 } from '@nestjs/common';
 import { PostsRepository } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.repository';
@@ -54,7 +55,10 @@ import {
   organizationId,
   postId as postIdSearchParam,
 } from '@gitroom/nestjs-libraries/temporal/temporal.search.attribute';
-import { AnalyticsData } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
+import {
+  AnalyticsData,
+  REVIEW_REPLY_SETTING,
+} from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { timer } from '@gitroom/helpers/utils/timer';
 import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { RefreshToken } from '@gitroom/nestjs-libraries/integrations/social.abstract';
@@ -1392,11 +1396,15 @@ export class PostsService {
     );
   }
 
+  // keepLinks: the review board's reply cards keep their links on a channel
+  // that strips them (STRIP_LINKS_FROM_X_POSTS); every other caller leaves it
+  // off.
   async createPost(
     orgId: string,
     body: CreatePostDto,
     creationMethod: CreationMethod,
-    keepGroup = false
+    keepGroup = false,
+    keepLinks = false
   ): Promise<any[]> {
     const postList = [];
     const batchId = uuidv4();
@@ -1428,7 +1436,11 @@ export class PostsService {
       const provider = this._integrationManager.getSocialIntegration(
         (post.settings as any)?.__type
       );
-      const removeLinks = !!provider?.stripLinks?.();
+      const removeLinks = !keepLinks && !!provider?.stripLinks?.();
+      // only the review board's Send sets it, never what a client saves
+      if (post.settings) {
+        delete (post.settings as any)[REVIEW_REPLY_SETTING];
+      }
 
       const messages = (post.value || []).map((p) => p.content);
       // No point shortlinking links on platforms that strip them out anyway
@@ -1702,6 +1714,72 @@ export class PostsService {
       publishDate: post.publishDate,
       canPublish,
       ...(draftIn ? { draftIn } : {}),
+    };
+  }
+
+  // Before the review board sends a reply card (SMA-69): a cheap lookup of the
+  // post it answers on the channel, then the settings that make the post a
+  // reply to it (the channel's replySettings, plus REVIEW_REPLY_SETTING so
+  // its links are kept). A target that is deleted or can't be reached, or a
+  // channel that can't reply, is a 422 and nothing is sent.
+  async prepareReply(orgId: string, integrationId: string, targetId: string) {
+    const integration = await this._integrationService.getIntegrationById(
+      orgId,
+      integrationId
+    );
+    if (!integration || integration.deletedAt || integration.disabled) {
+      throw new UnprocessableEntityException(
+        'The channel of this reply is not connected'
+      );
+    }
+    const provider = this._integrationManager.getSocialIntegration(
+      integration.providerIdentifier
+    );
+    if (!provider?.replySettings || !provider.replyTargetExists) {
+      throw new UnprocessableEntityException(
+        `${provider?.name || 'This channel'} can't send replies`
+      );
+    }
+
+    // an expired token is refreshed as in checkPostAnalytics
+    let token = integration.token;
+    if (dayjs(integration.tokenExpiration).isBefore(dayjs())) {
+      // a refresh that throws is a 422 too, not a 500
+      const data = await this._refreshIntegrationService
+        .refresh(integration)
+        .catch(() => false as const);
+      if (!data || !data.accessToken) {
+        if (data) {
+          await this._integrationService.disconnectChannel(orgId, integration);
+        }
+        throw new UnprocessableEntityException(
+          'The channel of this reply needs to be reconnected'
+        );
+      }
+      token = data.accessToken;
+      if (provider.refreshWait) {
+        await timer(10000);
+      }
+    }
+
+    let found = false;
+    try {
+      found = await provider.replyTargetExists(token, targetId, integration);
+    } catch (err) {
+      console.log(`Reply target ${targetId} could not be read`, err);
+      throw new UnprocessableEntityException(
+        `The post this replies to (${targetId}) could not be reached on ${provider.name}, nothing was sent`
+      );
+    }
+    if (!found) {
+      throw new UnprocessableEntityException(
+        `The post this replies to (${targetId}) was deleted or is not visible on ${provider.name}, nothing was sent`
+      );
+    }
+
+    return {
+      ...provider.replySettings(targetId),
+      [REVIEW_REPLY_SETTING]: true,
     };
   }
 
