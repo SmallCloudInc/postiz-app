@@ -38,6 +38,7 @@ import { SelectVariantDto } from '@gitroom/nestjs-libraries/dtos/reviews/select.
 import { ApproveDayDto } from '@gitroom/nestjs-libraries/dtos/reviews/approve.day.dto';
 import { MoveReviewSlotDto } from '@gitroom/nestjs-libraries/dtos/reviews/move.review.slot.dto';
 import { findLinks } from '@gitroom/helpers/utils/strip.links';
+import { plainTextToPostHtml } from '@gitroom/helpers/utils/sanitize.post.content';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import { State } from '@prisma/client';
 
@@ -180,6 +181,17 @@ type ReplyCard = {
   authorFollowers?: number;
   whyReply: string;
 };
+// a reply written in the desk: his text, and what its card keeps
+type DeskReply = Pick<
+  PlanReplyDto,
+  | 'integrationId'
+  | 'text'
+  | 'targetPostId'
+  | 'targetUrl'
+  | 'authorHandle'
+  | 'authorFollowers'
+  | 'whyReply'
+>;
 // one problem in a plan-day or plan-replies request; index is the item's
 // place in posts (replies), or null for the request itself
 type PlanDayError = {
@@ -881,7 +893,14 @@ export class ReviewsService {
   // flagged. A dry run makes the same checks and sends nothing, for the
   // confirm step. Once published, the post workflow fills the release fields
   // and PostsService.startReviewStats wakes Social as for any reviewed post.
-  async sendReply(orgId: string, postId: string, body: SendReplyDto) {
+  // The desk (SMA-84) has just saved his text in the draft, so it isn't saved
+  // again here, and passes publishDate to send it later.
+  async sendReply(
+    orgId: string,
+    postId: string,
+    body: SendReplyDto,
+    desk?: { publishDate?: Date }
+  ) {
     const review = await this._reviewsRepository.getReplyToSend(orgId, postId);
     if (!review) {
       throw new NotFoundException(`Post ${postId} has no review`);
@@ -923,17 +942,12 @@ export class ReviewsService {
       throw new UnprocessableEntityException(`Post ${postId} has no text`);
     }
 
-    // throws the 422 when the post it answers is gone
-    const settings = await this._postsService.prepareReply(
+    const { settings, alreadyReplied } = await this.checkReplyTarget(
       orgId,
       post.integrationId,
-      card.targetPostId
+      card.targetPostId,
+      postId
     );
-    const alreadyReplied = !!(await this._reviewsRepository.countSentRepliesTo(
-      orgId,
-      postId,
-      card.targetPostId
-    ));
 
     if (body.dryRun) {
       return {
@@ -946,25 +960,27 @@ export class ReviewsService {
       };
     }
 
-    // the draft gets the text that is sent, links kept
-    const draft = await this._postsService.mapTypeToPost(
-      {
-        type: 'draft',
-        shortLink: false,
-        date: review.plannedSlot.toISOString(),
-        tags: [],
-        posts: [
-          {
-            integration: { id: post.integrationId },
-            group: post.group,
-            value: [{ id: postId, content: text, image: [] }],
-            settings: {} as any,
-          },
-        ],
-      } as CreatePostDto,
-      orgId
-    );
-    await this._postsService.createPost(orgId, draft, 'WEB', true, true);
+    if (!desk) {
+      // the draft gets the text that is sent, links kept
+      const draft = await this._postsService.mapTypeToPost(
+        {
+          type: 'draft',
+          shortLink: false,
+          date: review.plannedSlot.toISOString(),
+          tags: [],
+          posts: [
+            {
+              integration: { id: post.integrationId },
+              group: post.group,
+              value: [{ id: postId, content: text, image: [] }],
+              settings: {} as any,
+            },
+          ],
+        } as CreatePostDto,
+        orgId
+      );
+      await this._postsService.createPost(orgId, draft, 'WEB', true, true);
+    }
 
     const flags = this.parse<string[]>(review.flags, []);
     await this._reviewsRepository.sendReply(
@@ -972,6 +988,7 @@ export class ReviewsService {
       postId,
       {
         settings,
+        publishDate: desk?.publishDate,
         ...(alreadyReplied && !flags.includes(ALREADY_REPLIED_FLAG)
           ? { flags: JSON.stringify([...flags, ALREADY_REPLIED_FLAG]) }
           : {}),
@@ -997,6 +1014,172 @@ export class ReviewsService {
       targetPostId: card.targetPostId,
       alreadyReplied,
     };
+  }
+
+  // The post a reply answers, looked up on the channel (throws the 422 when
+  // it is gone), and whether another reply to it was already sent.
+  private async checkReplyTarget(
+    orgId: string,
+    integrationId: string,
+    targetPostId: string,
+    postId = ''
+  ) {
+    const settings = await this._postsService.prepareReply(
+      orgId,
+      integrationId,
+      targetPostId
+    );
+    const alreadyReplied = !!(await this._reviewsRepository.countSentRepliesTo(
+      orgId,
+      postId,
+      targetPostId
+    ));
+    return { settings, alreadyReplied };
+  }
+
+  // The confirm step of a reply written in the desk (SMA-84): sendReply's
+  // checks, before it has a draft or a card. Writes nothing.
+  async checkDeskReply(orgId: string, reply: DeskReply) {
+    await this.checkReplyLength(orgId, reply);
+    const { alreadyReplied } = await this.checkReplyTarget(
+      orgId,
+      reply.integrationId,
+      reply.targetPostId
+    );
+    return { alreadyReplied };
+  }
+
+  // Sends a reply written in the desk (SMA-84), now or at publishDate: its
+  // draft and its reply card are created here, at send time, then sendReply
+  // makes its checks and queues it. `created` runs once the draft exists,
+  // before it can be queued. The card is on the ET day the reply goes out.
+  // A refusal removes the draft and the card again; `removed` tells the
+  // caller, so a reply that may have been queued is never sent again.
+  async sendDeskReply(
+    orgId: string,
+    reply: DeskReply,
+    options: {
+      publishDate?: Date;
+      created: (postId: string) => Promise<unknown>;
+      removed: () => Promise<unknown>;
+    }
+  ) {
+    const content = plainTextToPostHtml(reply.text);
+    const plannedSlot = dayjs(options.publishDate || new Date())
+      .tz(DISPLAY_TIMEZONE)
+      .startOf('day')
+      .toDate();
+    let postId: string | undefined;
+    try {
+      await this.checkReplyLength(orgId, reply);
+      const draft = await this._postsService.mapTypeToPost(
+        {
+          type: 'draft',
+          shortLink: false,
+          date: plannedSlot.toISOString(),
+          tags: [],
+          posts: [
+            {
+              integration: { id: reply.integrationId },
+              value: [{ content, image: [] }],
+              settings: {} as any,
+            },
+          ],
+        } as unknown as CreatePostDto,
+        orgId
+      );
+      // a reply keeps its links, even on a channel that strips them
+      const [created] = await this._postsService.createPost(
+        orgId,
+        draft,
+        'WEB',
+        false,
+        true
+      );
+      postId = created.postId as string;
+      await this._reviewsRepository.upsertPlanned(orgId, postId, {
+        variants: JSON.stringify({ A: reply.text }),
+        selectedVariant: 'A',
+        originalText: reply.text,
+        plannedSlot,
+        card: this.toReplyCard({ ...reply, targetText: '' }),
+      });
+      await options.created(postId);
+      return await this.sendReply(
+        orgId,
+        postId,
+        {},
+        { publishDate: options.publishDate }
+      );
+    } catch (err) {
+      try {
+        if (postId) {
+          await this._reviewsRepository.removePlanned(
+            orgId,
+            postId,
+            REMOVABLE_STATUSES
+          );
+        }
+        await options.removed();
+      } catch (cleanup) {
+        this._logger.error(
+          `Reply ${postId} to ${reply.targetPostId} was not taken back`,
+          cleanup as Error
+        );
+      }
+      throw err;
+    }
+  }
+
+  // where the desk's replies are: queued, published with their link, failed
+  async getDeskReplies(orgId: string, postIds: string[]) {
+    const replies = postIds.length
+      ? await this._reviewsRepository.getReplies(orgId, postIds)
+      : [];
+    return replies
+      .filter((reply) => this.isReply(reply.card))
+      .map(({ postId, originalText, approvedText, post }) => ({
+        postId,
+        text: approvedText ?? originalText,
+        state: post.state,
+        publishDate: post.publishDate,
+        releaseURL: this.release(post).releaseURL,
+      }));
+  }
+
+  // Cancels a reply scheduled in the desk, unless it publishes before
+  // `after`: the post and its card are removed and its workflow stops.
+  async cancelDeskReply(orgId: string, postId: string, after: Date) {
+    const review = await this._reviewsRepository.getReplyToSend(orgId, postId);
+    if (!review || !this.isReply(review.card)) {
+      throw new NotFoundException(`Post ${postId} has no reply card`);
+    }
+    await this._reviewsRepository.cancelReply(orgId, postId, after);
+    await this._postsService.startWorkflow(
+      review.post.integration.providerIdentifier.split('-')[0].toLowerCase(),
+      postId,
+      orgId,
+      'DRAFT'
+    );
+    return { text: review.approvedText ?? review.originalText };
+  }
+
+  // a reply the channel would refuse for its length is a 422 here
+  private async checkReplyLength(orgId: string, reply: DeskReply) {
+    const [validation] = await this._postsService.validatePosts(orgId, [
+      {
+        integration: { id: reply.integrationId },
+        value: [{ content: plainTextToPostHtml(reply.text), image: [] }],
+        settings: {},
+      },
+    ]);
+    if (validation.emptyContent || validation.tooLong) {
+      throw new UnprocessableEntityException(
+        validation.emptyContent
+          ? 'Write your reply first'
+          : `The maximum characters is ${validation.maximumCharacters}`
+      );
+    }
   }
 
   async getReview(orgId: string, query: GetReviewDto) {

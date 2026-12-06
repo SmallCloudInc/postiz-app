@@ -333,6 +333,32 @@ export class GrowthDeskService {
     return this.getResearchItem(orgId, id);
   }
 
+  // Moves a reply item to another status (SMA-84) in one conditional write:
+  // only when it is as the caller read it, so of two presses at the same
+  // moment one goes on and the other is a 409. Returns the item as it is now,
+  // for the caller's next move.
+  async moveReply(
+    orgId: string,
+    read: { id: string; status: string; updatedAt: Date },
+    status: ResearchStatus,
+    usedPostId: string | null = null
+  ) {
+    const current = await this.findResearch(orgId, read.id);
+    if (
+      current.status !== read.status ||
+      current.updatedAt.getTime() !== read.updatedAt.getTime() ||
+      !(await this._growthDeskRepository.updateResearchItem(
+        orgId,
+        read.id,
+        current,
+        { status, payload: current.payload, usedPostId }
+      ))
+    ) {
+      throw new ConflictException('This thread changed, reload the page');
+    }
+    return this.getResearchItem(orgId, read.id);
+  }
+
   // only while it is new: a used or dismissed item stays as a record
   async deleteResearch(orgId: string, id: string) {
     const current = await this.findResearch(orgId, id);

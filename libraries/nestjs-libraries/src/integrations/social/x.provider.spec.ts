@@ -196,3 +196,19 @@ describe('XProvider.quoteSettings', () => {
     expect(provider.quoteSettings()).toEqual({ quote_tweet_id: undefined });
   });
 });
+
+describe('XProvider.postedAt', () => {
+  const provider = new XProvider();
+
+  it('reads when a post was made from its id', () => {
+    // the id and created_at of X's own snowflake example
+    expect(provider.postedAt('1541815603606036480')?.toISOString()).toBe(
+      '2022-06-28T16:07:40.105Z'
+    );
+  });
+
+  it('gives nothing for an id that is not a snowflake', () => {
+    expect(provider.postedAt('42')).toBeUndefined();
+    expect(provider.postedAt('abc')).toBeUndefined();
+  });
+});

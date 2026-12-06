@@ -64,6 +64,7 @@ import { ComposeSlotsRepository } from '@gitroom/nestjs-libraries/database/prism
 import { ComposeSlotsService } from '@gitroom/nestjs-libraries/database/prisma/compose-slots/compose-slots.service';
 import { ComposeRepository } from '@gitroom/nestjs-libraries/database/prisma/compose/compose.repository';
 import { ComposeService } from '@gitroom/nestjs-libraries/database/prisma/compose/compose.service';
+import { DeskRepliesService } from '@gitroom/nestjs-libraries/database/prisma/desk-replies/desk-replies.service';
 import { GrowthDeskRepository } from '@gitroom/nestjs-libraries/database/prisma/growth-desk/growth-desk.repository';
 import { GrowthDeskService } from '@gitroom/nestjs-libraries/database/prisma/growth-desk/growth-desk.service';
 import { InsightsRepository } from '@gitroom/nestjs-libraries/database/prisma/insights/insights.repository';
@@ -137,6 +138,7 @@ import { InsightsService } from '@gitroom/nestjs-libraries/database/prisma/insig
     ComposeSlotsService,
     ComposeRepository,
     ComposeService,
+    DeskRepliesService,
     GrowthDeskRepository,
     GrowthDeskService,
     InsightsRepository,

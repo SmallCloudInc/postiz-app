@@ -214,6 +214,10 @@ export interface SocialProvider
     targetId: string,
     integration: Integration
   ): Promise<boolean>;
+  // When a post of the platform was made, read from its id alone (no call),
+  // for the age of a thread on the desk's Replies page (SMA-84). undefined
+  // when the id doesn't say.
+  postedAt?(postId: string): Date | undefined;
   refreshCron?: boolean;
   refreshErrorMessage?(err: any): string | undefined;
   dto?: any;

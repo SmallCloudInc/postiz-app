@@ -2,7 +2,11 @@ import {
   PrismaRepository,
   PrismaTransaction,
 } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 
 const reviewSelect = {
   postId: true,
@@ -765,6 +769,57 @@ export class ReviewsRepository {
     });
   }
 
+  // the reply cards of these posts, for the desk's Replies page
+  getReplies(orgId: string, postIds: string[]) {
+    return this._postReview.model.postReview.findMany({
+      where: {
+        organizationId: orgId,
+        postId: { in: postIds },
+        post: { deletedAt: null },
+      },
+      select: {
+        postId: true,
+        originalText: true,
+        approvedText: true,
+        card: true,
+        post: {
+          select: {
+            state: true,
+            publishDate: true,
+            releaseId: true,
+            releaseURL: true,
+          },
+        },
+      },
+    });
+  }
+
+  // Takes back a scheduled reply: its post is deleted and its card goes with
+  // it, as in removePlanned, only while it is queued to publish after
+  // `after`. A post already being published is left as it was.
+  cancelReply(orgId: string, postId: string, after: Date) {
+    return this._transaction.model.$transaction(async (tx) => {
+      const review = await tx.postReview.deleteMany({
+        where: { organizationId: orgId, postId, status: 'scheduled' },
+      });
+      const post = await tx.post.updateMany({
+        where: {
+          organizationId: orgId,
+          id: postId,
+          state: 'QUEUE',
+          deletedAt: null,
+          publishDate: { gt: after },
+        },
+        data: { state: 'DRAFT', deletedAt: new Date() },
+      });
+      if (!review.count || !post.count) {
+        throw new UnprocessableEntityException(
+          `Post ${postId} is being sent or is not scheduled any more, it can't be cancelled`
+        );
+      }
+    });
+  }
+
   // Another reply card of the organization that answers the same post and
   // was sent (queued or published): he already replied in that thread. The
   // card column is the compact JSON ReviewsService.toReplyCard writes
@@ -786,8 +841,8 @@ export class ReviewsRepository {
     });
   }
 
-  // Sends a reply card now: the draft goes from DRAFT to QUEUE at the current
-  // time with the reply settings merged into its settings, and the card is
+  // Sends a reply card: the draft goes from DRAFT to QUEUE at the current
+  // time (or at publishDate, the desk's Later) with the reply settings merged into its settings, and the card is
   // marked scheduled, in one transaction. Like scheduleReview, both writes
   // are conditional on the checks the service made, so a card dismissed or a
   // post scheduled in between is left as it was, and a second press sends
@@ -795,7 +850,11 @@ export class ReviewsRepository {
   sendReply(
     orgId: string,
     postId: string,
-    data: { settings: Record<string, any>; flags?: string },
+    data: {
+      settings: Record<string, any>;
+      flags?: string;
+      publishDate?: Date;
+    },
     statuses: string[]
   ) {
     return this._transaction.model.$transaction(async (tx) => {
@@ -830,7 +889,7 @@ export class ReviewsRepository {
         },
         data: {
           state: 'QUEUE',
-          publishDate: new Date(),
+          publishDate: data.publishDate || new Date(),
           settings: JSON.stringify({ ...settings, ...data.settings }),
           releaseId: null,
           releaseURL: null,
