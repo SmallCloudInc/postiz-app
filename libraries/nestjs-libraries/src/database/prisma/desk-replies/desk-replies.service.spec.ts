@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  BadRequestException,
   ConflictException,
   UnprocessableEntityException,
 } from '@nestjs/common';
@@ -59,7 +60,20 @@ const setup = () => {
   };
   const deskRepository = {
     getIntegration: async () => ({ id: 'desk-x' }),
-    getPost: async () => ({ id: 'reply-1' }),
+    getPost: async () => ({
+      id: 'reply-1',
+      state: postState,
+      settings: JSON.stringify({ __review_reply: true }),
+    }),
+    getResearchPage: async (
+      _org: string,
+      _integration: string,
+      filter: { kind?: string; status?: string }
+    ) =>
+      filter.kind === row.kind &&
+      (!filter.status || filter.status === row.status)
+        ? [{ ...row }]
+        : [],
     getResearchItem: async () => ({ ...row }),
     updateResearchItem: async (
       _org: string,
@@ -129,8 +143,29 @@ const setup = () => {
     new ReviewsService(reviewsRepository as any, posts as any),
     new ComposeSlotsService({} as any),
     { getIntegrationById: async () => ({ providerIdentifier: 'x' }) } as any,
-    { getSocialIntegration: () => ({}) } as any
+    {
+      getSocialIntegration: () => ({
+        name: 'X',
+        quoteSettings: (url: string) => {
+          const id = /x\.com\/\w+\/status\/(\d+)/.exec(url)?.[1];
+          return id ? { quote_tweet_id: id } : undefined;
+        },
+      }),
+    } as any
   );
+  const growthDesk = new GrowthDeskService(deskRepository as any);
+  // a post idea from Research, with an X post as its source (SMA-103)
+  const idea = (sourceUrl = 'https://x.com/ada/status/42') =>
+    Object.assign(row, {
+      kind: 'post',
+      payload: JSON.stringify({
+        topic: 'topic',
+        sourceUrl,
+        sourcePostId: '42',
+        authorHandle: 'ada',
+        whyFits: 'why',
+      }),
+    });
   const setPostState = (state: string) => (postState = state);
   return {
     service,
@@ -139,6 +174,8 @@ const setup = () => {
     posts,
     card: () => card,
     setPostState,
+    growthDesk,
+    idea,
   };
 };
 
@@ -331,5 +368,83 @@ describe('DeskRepliesService', () => {
       'DRAFT'
     );
     expect(row).toMatchObject({ status: 'new', usedPostId: null });
+  });
+
+  it('answers the source post of an idea and lists it on Replies', async () => {
+    const { service, row, reviewsRepository, card, idea } = setup();
+    idea();
+    expect((await service.getReplies('org', {})).items).toEqual([]);
+    await service.send('org', 'item', {
+      text: TEXT,
+      mode: 'later',
+      slot: SLOT,
+    });
+    expect(JSON.parse(card().card)).toMatchObject({
+      kind: 'reply',
+      targetPostId: '42',
+      targetUrl: 'https://x.com/ada/status/42',
+    });
+    expect(row).toMatchObject({ status: 'used', usedPostId: 'reply-1' });
+    expect((await service.getReplies('org', {})).items).toMatchObject([
+      {
+        kind: 'post',
+        threadUrl: 'https://x.com/ada/status/42',
+        pointer: 'topic',
+        reply: { postId: 'reply-1', text: TEXT },
+      },
+    ]);
+
+    expect(await service.cancel('org', 'item')).toMatchObject({ text: TEXT });
+    expect(reviewsRepository.cancelReply).toHaveBeenCalledTimes(1);
+    expect(row).toMatchObject({ status: 'new', usedPostId: null });
+  });
+
+  it('refuses an idea whose link is not the X post its id names', async () => {
+    const { service, row, posts, idea } = setup();
+    for (const url of ['https://blog.dev/42', 'https://x.com/ada/status/43']) {
+      idea(url);
+      for (const dryRun of [true, false]) {
+        await expect(
+          service.send('org', 'item', { text: TEXT, mode: 'now', dryRun })
+        ).rejects.toBeInstanceOf(UnprocessableEntityException);
+      }
+    }
+    expect(posts.prepareReply).not.toHaveBeenCalled();
+    expect(row.status).toBe('new');
+  });
+
+  it('leaves an idea that became a post of its own off Replies', async () => {
+    const { service, row, reviewsRepository, idea } = setup();
+    Object.assign(idea(), { status: 'used', usedPostId: 'post-1' });
+    reviewsRepository.getReplies.mockResolvedValue([]);
+    expect((await service.getReplies('org', {})).items).toEqual([]);
+    await expect(
+      service.decide('org', 'item', { status: 'new' })
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(row).toMatchObject({ status: 'used', usedPostId: 'post-1' });
+  });
+
+  it('keeps an answered idea from a Research or Write tab opened before', async () => {
+    const { service, row, growthDesk, setPostState, idea } = setup();
+    idea();
+    await service.send('org', 'item', { text: TEXT, mode: 'now' });
+    for (const body of [
+      { status: 'dismissed' },
+      { status: 'used', usedPostId: 'post-1' },
+    ]) {
+      await expect(
+        growthDesk.updateResearch('org', 'item', body, 'session')
+      ).rejects.toBeInstanceOf(ConflictException);
+    }
+    expect(row).toMatchObject({ status: 'used', usedPostId: 'reply-1' });
+
+    setPostState('ERROR');
+    await growthDesk.updateResearch(
+      'org',
+      'item',
+      { status: 'new' },
+      'session'
+    );
+    expect(row.status).toBe('new');
   });
 });

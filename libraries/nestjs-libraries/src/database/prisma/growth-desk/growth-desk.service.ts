@@ -25,6 +25,7 @@ import {
 import { GetWeeklyReviewDto } from '@gitroom/nestjs-libraries/dtos/weekly-reviews/get.weekly.review.dto';
 import { PutVerifiedDto } from '@gitroom/nestjs-libraries/dtos/weekly-reviews/put.verified.dto';
 import { PutWeeklyReviewDto } from '@gitroom/nestjs-libraries/dtos/weekly-reviews/put.weekly.review.dto';
+import { REVIEW_REPLY_SETTING } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -255,6 +256,9 @@ export class GrowthDeskService {
         `Research item ${id} is ${current.status}: he decided it on the desk, the API changes only a new item`
       );
     }
+    if (from === 'session' && current.status === 'used') {
+      await this.guardAnswered(orgId, current.usedPostId);
+    }
     const nextStatus = (status ?? current.status) as ResearchStatus;
     if (
       usedPostId !== undefined &&
@@ -331,6 +335,26 @@ export class GrowthDeskService {
       );
     }
     return this.getResearchItem(orgId, id);
+  }
+
+  // An item whose reply is queued or published (SMA-84, SMA-103) is changed
+  // on the Replies page only: a Research or Write tab opened before the reply
+  // would otherwise unlink it, and it could no longer be cancelled there.
+  private async guardAnswered(orgId: string, usedPostId: string | null) {
+    const post = usedPostId
+      ? await this._growthDeskRepository.getPost(orgId, usedPostId)
+      : null;
+    if (
+      post &&
+      ['QUEUE', 'PUBLISHED'].includes(post.state) &&
+      this.parse<Record<string, unknown>>(post.settings, {})[
+        REVIEW_REPLY_SETTING
+      ]
+    ) {
+      throw new ConflictException(
+        'You already replied to this post, see the Replies page'
+      );
+    }
   }
 
   // Moves a reply item to another status (SMA-84) in one conditional write:

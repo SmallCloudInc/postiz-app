@@ -21,7 +21,10 @@ import {
   GetDeskRepliesDto,
   SendDeskReplyDto,
 } from '@gitroom/nestjs-libraries/dtos/desk-replies/desk.replies.dto';
-import { ResearchReplyItemDto } from '@gitroom/nestjs-libraries/dtos/research/research.item.dto';
+import {
+  ResearchPostItemDto,
+  ResearchReplyItemDto,
+} from '@gitroom/nestjs-libraries/dtos/research/research.item.dto';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -33,7 +36,8 @@ const OLD_THREAD_HOURS = 6;
 const SENDING_MINUTES = 5;
 
 type ResearchItem = Awaited<ReturnType<GrowthDeskService['getResearchItem']>>;
-// a research item of kind reply, with the fields Social pushed
+// a research item as a thread to answer: one of kind reply, or a post idea
+// whose source post he answers from Research (SMA-103)
 type ReplyItem = ResearchItem & ResearchReplyItemDto;
 
 // The desk's Replies page (SMA-84): the threads Social pointed at for an ET
@@ -50,7 +54,8 @@ export class DeskRepliesService {
     private _integrationManager: IntegrationManager
   ) {}
 
-  // an ET day's threads, each with when it was posted and his reply, if any
+  // An ET day's threads, each with when it was posted and his reply, if any.
+  // The day's post ideas he answered from Research (SMA-103) come after them.
   async getReplies(orgId: string, query: GetDeskRepliesDto) {
     const date =
       query.date || dayjs().tz(COMPOSE_SLOTS.timezone).format('YYYY-MM-DD');
@@ -58,19 +63,30 @@ export class DeskRepliesService {
       date,
       kind: 'reply',
     });
+    const ideas = await this._growthDeskService.getResearch(orgId, {
+      date,
+      kind: 'post',
+      status: 'used',
+    });
+    const all = [...items, ...ideas.items].map((item) =>
+      this.toReplyItem(item)
+    );
     const replies = await this._reviewsService.getDeskReplies(
       orgId,
-      items.flatMap((item) => item.usedPostId || [])
+      all.flatMap((item) => item.usedPostId || [])
     );
     const postedAt = await this.postedAt(orgId);
 
     return {
       date,
-      items: (items as ReplyItem[]).map((item) => ({
-        ...item,
-        postedAt: postedAt(item),
-        reply: replies.find((r) => r.postId === item.usedPostId) || null,
-      })),
+      items: all
+        .map((item) => ({
+          ...item,
+          postedAt: postedAt(item),
+          reply: replies.find((r) => r.postId === item.usedPostId) || null,
+        }))
+        // an idea that became a post of its own is not a reply
+        .filter((item) => item.kind === 'reply' || item.reply),
     };
   }
 
@@ -84,6 +100,9 @@ export class DeskRepliesService {
       throw new ConflictException(
         `This thread is already ${item.status}, reload the page`
       );
+    }
+    if (item.kind === 'post') {
+      await this.checkSourcePost(orgId, item);
     }
     const now = new Date();
     const next =
@@ -189,6 +208,11 @@ export class DeskRepliesService {
     const [reply] = item.usedPostId
       ? await this._reviewsService.getDeskReplies(orgId, [item.usedPostId])
       : [];
+    if (item.kind === 'post' && !reply) {
+      throw new BadRequestException(
+        `Research item ${id} has no reply, change it on the Research page`
+      );
+    }
     const sending =
       (!reply || reply.state === 'DRAFT') &&
       dayjs(item.updatedAt).isAfter(
@@ -213,23 +237,55 @@ export class DeskRepliesService {
   }
 
   private async replyItem(orgId: string, id: string) {
-    const item = await this._growthDeskService.getResearchItem(orgId, id);
-    if (item.kind !== 'reply') {
-      throw new BadRequestException(`Research item ${id} is not a reply`);
+    return this.toReplyItem(
+      await this._growthDeskService.getResearchItem(orgId, id)
+    );
+  }
+
+  // a post idea is answered at its source post, with its topic as the pointer
+  private toReplyItem(item: ResearchItem): ReplyItem {
+    if (item.kind === 'reply') {
+      return item as ReplyItem;
     }
-    return item as ReplyItem;
+    const idea = item as ResearchItem & ResearchPostItemDto;
+    return {
+      ...idea,
+      threadUrl: idea.sourceUrl,
+      targetPostId: idea.sourcePostId,
+      pointer: idea.topic,
+    };
+  }
+
+  // A post idea can come from anywhere: its link must be a post of the
+  // channel's platform, the one sourcePostId names, so a reply never goes to
+  // another post than the one he sees.
+  private async checkSourcePost(orgId: string, item: ReplyItem) {
+    const provider = await this.provider(orgId);
+    const linked = provider?.quoteSettings?.(item.threadUrl) || {};
+    if (!Object.values(linked).includes(item.targetPostId)) {
+      throw new UnprocessableEntityException(
+        `The source of this idea is not a post on ${
+          provider?.name || 'this channel'
+        }, it can't be replied to`
+      );
+    }
+  }
+
+  // the provider of the desk's channel
+  private async provider(orgId: string) {
+    const integration = await this._integrationService.getIntegrationById(
+      orgId,
+      await this._growthDeskService.deskChannel(orgId)
+    );
+    return this._integrationManager.getSocialIntegration(
+      integration?.providerIdentifier || ''
+    );
   }
 
   // When a thread was posted: from its id when the channel's provider can
   // read it, else from the age Social pushed. Null when neither says.
   private async postedAt(orgId: string) {
-    const integration = await this._integrationService.getIntegrationById(
-      orgId,
-      await this._growthDeskService.deskChannel(orgId)
-    );
-    const provider = this._integrationManager.getSocialIntegration(
-      integration?.providerIdentifier || ''
-    );
+    const provider = await this.provider(orgId);
     return (item: ReplyItem & { createdAt: Date }) =>
       provider?.postedAt?.(item.targetPostId) ||
       (item.ageMinutes === undefined

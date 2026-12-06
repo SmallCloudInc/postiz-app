@@ -73,7 +73,7 @@ export class GrowthDeskRepository {
   getPost(orgId: string, id: string) {
     return this._post.model.post.findFirst({
       where: { organizationId: orgId, id, deletedAt: null },
-      select: { id: true },
+      select: { id: true, state: true, settings: true },
     });
   }
 
