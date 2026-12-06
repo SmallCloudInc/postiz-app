@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { DeskDialog } from '@gitroom/frontend/components/desk/ui/dialog';
 import { DeskKbd } from '@gitroom/frontend/components/desk/ui/kbd';
-import { useDeskPages } from '@gitroom/frontend/components/desk/desk.rail';
+import { DESK_SETTINGS_PATH, useDeskPages } from '@gitroom/frontend/components/desk/desk.rail';
 import { useDeskShell } from '@gitroom/frontend/components/desk/desk.shell.context';
 
 interface Command {
@@ -43,6 +43,7 @@ export const DeskCommandPalette: FC<{ open: boolean; onClose: () => void }> = ({
         keys: ['g', p.keys],
         run: () => router.push(p.href),
       })),
+      { id: 'settings', label: t('desk_nav_settings', 'Settings'), hint: t('desk_hint_settings', 'Channels, theme and classic links'), section: navigate, keys: [], run: () => router.push(DESK_SETTINGS_PATH) },
       { id: 'new', label: t('desk_new_draft', 'New draft'), section: actions, keys: ['n'], run: () => router.push('/write') },
       { id: 'focus', label: t('desk_shortcut_focus', 'Focus mode'), section: actions, keys: ['mod', 'period'], run: toggleFocus },
       { id: 'rail', label: t('desk_shortcut_rail', 'Collapse or expand the rail'), section: actions, keys: ['bracketleft'], run: toggleRail },

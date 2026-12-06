@@ -23,6 +23,9 @@ export interface DeskPageLink {
   hint: string;
 }
 
+// The desk settings page. `/settings` belongs to the classic UI.
+export const DESK_SETTINGS_PATH = '/write/settings';
+
 // The desk pages, in rail order. `/media` and `/settings` belong to the
 // classic UI, so the desk media library lives at `/library`.
 export const useDeskPages = (): DeskPageLink[] => {
@@ -232,7 +235,10 @@ export const DeskRail: FC = () => {
             <NavLink
               {...page}
               collapsed={collapsed}
-              active={pathname === page.href || pathname.startsWith(`${page.href}/`)}
+              active={
+                (pathname === page.href || pathname.startsWith(`${page.href}/`)) &&
+                pathname !== DESK_SETTINGS_PATH
+              }
             />
           </li>
         ))}
@@ -243,11 +249,11 @@ export const DeskRail: FC = () => {
 
       <div className={clsx('mt-auto flex flex-col gap-[2px] pt-[8px]', collapsed && 'items-center')}>
         <NavLink
-          href="/settings"
+          href={DESK_SETTINGS_PATH}
           label={t('desk_nav_settings', 'Settings')}
           icon="settings"
           collapsed={collapsed}
-          active={pathname.startsWith('/settings')}
+          active={pathname === DESK_SETTINGS_PATH}
         />
         <div
           className={clsx(
