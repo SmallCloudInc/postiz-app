@@ -15,6 +15,12 @@ import { DeskBadge } from '@gitroom/frontend/components/desk/ui/chip';
 import { DeskEmptyState, DeskSkeleton } from '@gitroom/frontend/components/desk/ui/feedback';
 import { DeskTabs } from '@gitroom/frontend/components/desk/ui/tabs';
 import { DeskIdeaTemplates, useIdeaTemplates } from '@gitroom/frontend/components/desk/ideas/desk.idea.templates';
+import { DeskIdeaSchedule, useSeriesPlan } from '@gitroom/frontend/components/desk/ideas/desk.idea.schedule';
+import {
+  formatDayTime,
+  formatSlotTime,
+  DESK_TIMEZONE,
+} from '@gitroom/frontend/components/desk/write/desk.write.schedule';
 import { DeskIdeaWaiting } from '@gitroom/frontend/components/desk/ideas/desk.idea.waiting';
 import {
   IdeaDetail,
@@ -40,7 +46,10 @@ export const DeskIdeaVariations: FC<{ id: string }> = ({ id }) => {
   return (
     <DeskPage crumb title={t('desk_idea_variations', 'Variations')}>
       {error ? (
-        <p role="alert" className="px-[12px] py-[8px] rounded-[8px] bg-desk-danger-soft text-desk-danger text-[13px] font-[600]">
+        <p
+          role="alert"
+          className="px-[12px] py-[8px] rounded-[8px] bg-desk-danger-soft text-desk-danger text-[13px] font-[600]"
+        >
           {t('desk_idea_error', 'Couldn’t load this idea: {{message}}', { message: error.message })}
         </p>
       ) : (
@@ -58,6 +67,8 @@ const VariationsPage: FC<{ idea: IdeaDetail; reload: () => Promise<unknown> }> =
   const templates = useIdeaTemplates();
   const [picking, setPicking] = useState<IdeaTemplate | null>(null);
   const [busy, setBusy] = useState(false);
+  // the posts in the Schedule dialog
+  const [scheduling, setScheduling] = useState<IdeaVariation | null>(null);
 
   const request = idea.variationsRequest;
   const waiting = isWaiting(request);
@@ -73,6 +84,8 @@ const VariationsPage: FC<{ idea: IdeaDetail; reload: () => Promise<unknown> }> =
   // what "Get more" and an empty view ask for
   const again: IdeaTemplate = template?.id || (view === 'single' ? 'build_log' : view);
 
+  const plan = useSeriesPlan(view === 'series' ? variations : [], reload);
+
   const act = async (method: 'POST' | 'DELETE', body?: object) => {
     setBusy(true);
     await change(method, `/${idea.id}/variations-request`, body);
@@ -85,7 +98,10 @@ const VariationsPage: FC<{ idea: IdeaDetail; reload: () => Promise<unknown> }> =
       crumb
       width={960}
       title={
-        <Link href={`/ideas/${idea.id}`} className="inline-flex items-center gap-[6px] text-desk-muted hover:text-desk-text">
+        <Link
+          href={`/ideas/${idea.id}`}
+          className="inline-flex items-center gap-[6px] text-desk-muted hover:text-desk-text"
+        >
           <DeskIcon name="left" />
           <span className="truncate">{idea.title}</span>
         </Link>
@@ -111,6 +127,11 @@ const VariationsPage: FC<{ idea: IdeaDetail; reload: () => Promise<unknown> }> =
                   : t('desk_idea_more_thread', 'Get 3 more')}
               </DeskButton>
             )}
+            {!!plan.ready.length && (
+              <DeskButton variant="primary" loading={plan.busy} onClick={plan.scheduleReady}>
+                {t('desk_idea_schedule_edited', 'Schedule {{count}} edited', { count: plan.ready.length })}
+              </DeskButton>
+            )}
           </>
         )
       }
@@ -125,8 +146,8 @@ const VariationsPage: FC<{ idea: IdeaDetail; reload: () => Promise<unknown> }> =
               {view === 'series'
                 ? t('desk_idea_series_hint', 'One post a day. Each one stands on its own.')
                 : view === 'thread'
-                ? t('desk_idea_thread_hint', 'A thread goes out together, in one slot.')
-                : t('desk_idea_single_hint', 'Starting points from Grok Bot. You write the final words.')}
+                ? t('desk_idea_thread_hint', 'Edit one in Write to unlock Schedule.')
+                : t('desk_idea_single_hint', 'Starting points from Grok Bot. Edit one in Write to unlock Schedule.')}
             </p>
           </div>
           <DeskTabs<IdeaOutput>
@@ -153,7 +174,10 @@ const VariationsPage: FC<{ idea: IdeaDetail; reload: () => Promise<unknown> }> =
           />
         )}
         {request?.status === 'done' && !!request.message && (
-          <p role="status" className="px-[12px] py-[10px] rounded-[10px] bg-desk-warning-soft text-[13px] leading-[19px] font-[600] text-desk-warning">
+          <p
+            role="status"
+            className="px-[12px] py-[10px] rounded-[10px] bg-desk-warning-soft text-[13px] leading-[19px] font-[600] text-desk-warning"
+          >
             {t('desk_idea_bot_says', 'Grok Bot: {{message}}', { message: request.message })}
           </p>
         )}
@@ -168,17 +192,22 @@ const VariationsPage: FC<{ idea: IdeaDetail; reload: () => Promise<unknown> }> =
             />
           )
         ) : view === 'series' ? (
-          <SeriesView variations={variations} />
+          <SeriesView idea={idea} variations={variations} plan={plan.days} onSchedule={setScheduling} />
         ) : view === 'thread' ? (
-          <ThreadView key={variations[0].requestId} variations={variations} />
+          <ThreadView key={variations[0].requestId} idea={idea} variations={variations} onSchedule={setScheduling} />
         ) : (
           <div className="grid gap-[16px] md:grid-cols-2">
             {variations.map((variation) => (
-              <SingleCard key={variation.id} variation={variation} />
+              <SingleCard key={variation.id} idea={idea} variation={variation} onSchedule={setScheduling} />
             ))}
           </div>
         )}
       </div>
+      <DeskIdeaSchedule
+        postId={scheduling?.post?.id || null}
+        onClose={() => setScheduling(null)}
+        onScheduled={reload}
+      />
       <DeskIdeaTemplates
         idea={idea}
         open={picking}
@@ -203,8 +232,89 @@ const Letter: FC<{ position: number; selected?: boolean }> = ({ position, select
   </span>
 );
 
-const SingleCard: FC<{ variation: IdeaVariation }> = ({ variation }) => {
+// his text once he made a post of it, else Grok Bot's
+const words = (variation: IdeaVariation) => (variation.post?.parts.length ? variation.post.parts : variation.parts);
+
+const VariationBadge: FC<{ variation: IdeaVariation }> = ({ variation: { post } }) => {
   const t = useT();
+  if (post?.state === 'PUBLISHED') {
+    return <DeskBadge tone="success">{t('desk_ideas_posted', 'Posted')}</DeskBadge>;
+  }
+  if (post?.state === 'ERROR') {
+    return <DeskBadge tone="danger">{t('desk_ideas_failed', 'Failed')}</DeskBadge>;
+  }
+  if (post?.state === 'QUEUE') {
+    return (
+      <DeskBadge tone="accent">
+        {t('desk_idea_scheduled_for', 'Scheduled · {{time}}', { time: formatDayTime(new Date(post.publishDate)) })}
+      </DeskBadge>
+    );
+  }
+  return post?.edited ? (
+    <DeskBadge tone="success">{t('desk_idea_edited', 'Edited by you')}</DeskBadge>
+  ) : (
+    <DeskBadge>{t('desk_idea_not_edited', 'Not edited')}</DeskBadge>
+  );
+};
+
+const linkClass =
+  'h-[34px] px-[12px] inline-flex items-center rounded-[8px] text-[13px] font-[600] whitespace-nowrap bg-desk-bg text-desk-text shadow-[inset_0_0_0_1px_var(--desk-border)] hover:bg-desk-surface';
+
+// Edit in Write and Schedule, which unlocks once he changed the words
+const VariationActions: FC<{
+  idea: IdeaDetail;
+  variation: IdeaVariation;
+  primary?: boolean;
+  onSchedule: (variation: IdeaVariation) => void;
+}> = ({ idea, variation, primary, onSchedule }) => {
+  const t = useT();
+  const { post } = variation;
+  if (post?.state === 'PUBLISHED') {
+    return post.releaseURL ? (
+      <a href={post.releaseURL} target="_blank" rel="noreferrer" className={linkClass}>
+        {t('desk_write_view_on_x', 'View on X')}
+      </a>
+    ) : null;
+  }
+  if (post?.state === 'ERROR') {
+    return (
+      <Link href="/queue" className={linkClass}>
+        {t('desk_publish_view_queue', 'View in Queue')}
+      </Link>
+    );
+  }
+  const ready = post?.state === 'DRAFT' && post.edited;
+  const query = new URLSearchParams({
+    ...(post ? { draft: post.id } : {}),
+    idea: idea.id,
+    variation: variation.id,
+  });
+  return (
+    <span className="flex items-center gap-[8px] shrink-0">
+      <Link href={`/write?${query}`} className={linkClass}>
+        {t('desk_idea_edit_in_write', 'Edit in Write')}
+      </Link>
+      {post?.state !== 'QUEUE' && (
+        <DeskButton
+          variant={ready && primary ? 'primary' : 'secondary'}
+          disabled={!ready}
+          onClick={() => onSchedule(variation)}
+        >
+          {t('desk_write_schedule', 'Schedule')}
+        </DeskButton>
+      )}
+    </span>
+  );
+};
+
+interface VariationViewProps {
+  idea: IdeaDetail;
+  onSchedule: (variation: IdeaVariation) => void;
+}
+
+const SingleCard: FC<VariationViewProps & { variation: IdeaVariation }> = ({ idea, variation, onSchedule }) => {
+  const t = useT();
+  const text = words(variation).join('\n\n');
   return (
     <article
       aria-label={variation.angle}
@@ -214,9 +324,12 @@ const SingleCard: FC<{ variation: IdeaVariation }> = ({ variation }) => {
       <h2 className="flex items-center gap-[8px] text-[13px] font-[700] text-desk-text">
         <Letter position={variation.position} />
         {variation.angle}
+        <span className="ms-auto">
+          <VariationBadge variation={variation} />
+        </span>
       </h2>
       <p className="flex-1 text-[15px] leading-[23px] font-[500] text-desk-text whitespace-pre-wrap break-words">
-        {variation.parts[0]}
+        {text}
       </p>
       {!!variation.outline && (
         <details className="text-[13px] leading-[20px] font-[500] text-desk-muted">
@@ -225,44 +338,88 @@ const SingleCard: FC<{ variation: IdeaVariation }> = ({ variation }) => {
         </details>
       )}
       <div className="pt-[14px] flex flex-wrap items-center gap-[8px] border-t border-desk-border text-[12px] font-[600] text-desk-muted">
-        {t('desk_idea_characters', '{{count}} characters', { count: variation.parts[0].length })}
+        {t('desk_idea_characters', '{{count}} characters', { count: text.length })}
         {!!variation.caution && <DeskBadge tone="warning">{variation.caution}</DeskBadge>}
+        <span className="ms-auto">
+          <VariationActions primary idea={idea} variation={variation} onSchedule={onSchedule} />
+        </span>
       </div>
     </article>
   );
 };
 
-const SeriesView: FC<{ variations: IdeaVariation[] }> = ({ variations }) => {
+const etDay = (date: Date, options: Intl.DateTimeFormatOptions) =>
+  date.toLocaleDateString('en-US', { timeZone: DESK_TIMEZONE, ...options });
+
+const SeriesView: FC<VariationViewProps & { variations: IdeaVariation[]; plan: Record<string, Date> }> = ({
+  idea,
+  variations,
+  plan,
+  onSchedule,
+}) => {
   const t = useT();
   return (
-    <ol className="rounded-[12px] shadow-[0_0_0_1px_var(--desk-border)] divide-y divide-desk-border">
-      {variations.map((variation) => (
-        <li key={variation.id} data-variation={variation.id} className="px-[20px] py-[18px] flex items-center gap-[20px]">
-          <span className="w-[56px] shrink-0 text-[16px] font-[700] text-desk-text">
-            {t('desk_idea_day', 'Day {{day}}', { day: variation.position + 1 })}
-          </span>
-          <div className="flex-1 min-w-0 flex flex-col gap-[6px]">
-            <h2 className="min-h-[22px] flex flex-wrap items-center gap-[8px] text-[13px] font-[700] text-desk-muted">
-              {variation.angle}
-              {!!variation.caution && <DeskBadge tone="warning">{variation.caution}</DeskBadge>}
-            </h2>
-            <p className="text-[15px] leading-[23px] font-[500] text-desk-text whitespace-pre-wrap break-words">
-              {variation.parts[0]}
-            </p>
-          </div>
-        </li>
-      ))}
-    </ol>
+    <>
+      <ol className="rounded-[12px] shadow-[0_0_0_1px_var(--desk-border)] divide-y divide-desk-border">
+        {variations.map((variation) => (
+          <li
+            key={variation.id}
+            data-variation={variation.id}
+            className="px-[20px] py-[18px] flex flex-wrap md:flex-nowrap items-center gap-x-[20px] gap-y-[12px]"
+          >
+            <SeriesDay day={variation.position + 1} at={plan[variation.id]} />
+            <div className="order-last md:order-none basis-full md:basis-0 flex-1 min-w-0 flex flex-col gap-[6px]">
+              <h2 className="min-h-[22px] flex flex-wrap items-center gap-[8px] text-[13px] font-[700] text-desk-muted">
+                {variation.angle}
+                <VariationBadge variation={variation} />
+                {!!variation.caution && <DeskBadge tone="warning">{variation.caution}</DeskBadge>}
+              </h2>
+              <p className="text-[15px] leading-[23px] font-[500] text-desk-text whitespace-pre-wrap break-words">
+                {words(variation).join('\n\n')}
+              </p>
+            </div>
+            <span className="ms-auto">
+              <VariationActions idea={idea} variation={variation} onSchedule={onSchedule} />
+            </span>
+          </li>
+        ))}
+      </ol>
+      <p className="text-[13px] leading-[18px] font-[500] text-desk-muted">
+        {t(
+          'desk_idea_series_note',
+          'Posts go into your normal slots with a few minutes of jitter. Move any of them later in Queue.'
+        )}
+      </p>
+    </>
   );
 };
 
-const ThreadView: FC<{ variations: IdeaVariation[] }> = ({ variations }) => {
+const SeriesDay: FC<{ day: number; at?: Date }> = ({ day, at }) => {
+  const t = useT();
+  return (
+    <span className="w-[72px] shrink-0 flex flex-col gap-[2px]">
+      <span className="text-[16px] leading-[22px] font-[700] text-desk-text">
+        {at ? etDay(at, { weekday: 'short' }) : t('desk_idea_day', 'Day {{day}}', { day })}
+      </span>
+      {!!at && (
+        <span className="text-[13px] leading-[18px] font-[600] text-desk-muted">
+          {etDay(at, { month: 'short', day: 'numeric' })}
+          <br />
+          {formatSlotTime(at)}
+        </span>
+      )}
+    </span>
+  );
+};
+
+const ThreadView: FC<VariationViewProps & { variations: IdeaVariation[] }> = ({ idea, variations, onSchedule }) => {
   const t = useT();
   const { data: channelId } = useDeskChannelId();
   const { data: integrations } = useIntegrationList();
   const channel = (integrations || []).find((i: { id: string }) => i.id === channelId);
   const [selected, setSelected] = useState(variations[0].id);
   const thread = variations.find((variation) => variation.id === selected) || variations[0];
+  const parts = words(thread);
   return (
     <div className="flex flex-col md:flex-row items-start gap-[20px]">
       <div className="w-full md:w-[280px] shrink-0 flex flex-col gap-[12px]">
@@ -286,10 +443,11 @@ const ThreadView: FC<{ variations: IdeaVariation[] }> = ({ variations }) => {
                 {variation.angle}
               </span>
               <span className="text-[13px] leading-[19px] font-[500] text-desk-muted line-clamp-2 break-words">
-                {variation.parts[0]}
+                {words(variation)[0]}
               </span>
-              <span className="text-[12px] font-[600] text-desk-muted">
-                {t('desk_idea_posts', '{{count}} posts', { count: variation.parts.length })}
+              <span className="flex items-center justify-between gap-[8px] text-[12px] font-[600] text-desk-muted">
+                {t('desk_idea_posts', '{{count}} posts', { count: words(variation).length })}
+                <VariationBadge variation={variation} />
               </span>
             </button>
           );
@@ -298,35 +456,56 @@ const ThreadView: FC<{ variations: IdeaVariation[] }> = ({ variations }) => {
       <article
         aria-label={thread.angle}
         data-variation={thread.id}
-        className="flex-1 min-w-0 w-full px-[20px] pt-[20px] pb-[4px] rounded-[12px] shadow-[0_0_0_1px_var(--desk-border)]"
+        className="flex-1 min-w-0 w-full rounded-[12px] shadow-[0_0_0_1px_var(--desk-border)]"
       >
-        {thread.parts.map((part, index) => (
-          <div key={index} className="flex gap-[12px]">
-            <div className="flex flex-col items-center gap-[4px]">
-              <DeskAvatar name={channel?.name || ''} src={channel?.picture && !channel.picture.includes('no-picture') ? channel.picture : null} size={32} />
-              {index < thread.parts.length - 1 && <span aria-hidden="true" className="flex-1 w-[2px] bg-desk-border" />}
+        <div className="px-[20px] pt-[20px] pb-[4px]">
+          {parts.map((part, index) => (
+            <div key={index} className="flex gap-[12px]">
+              <div className="flex flex-col items-center gap-[4px]">
+                <DeskAvatar
+                  name={channel?.name || ''}
+                  src={channel?.picture && !channel.picture.includes('no-picture') ? channel.picture : null}
+                  size={32}
+                />
+                {index < parts.length - 1 && <span aria-hidden="true" className="flex-1 w-[2px] bg-desk-border" />}
+              </div>
+              <div className="flex-1 min-w-0 pb-[18px] flex flex-col gap-[2px]">
+                <p className="flex items-baseline gap-[6px] text-[14px] leading-[20px] text-desk-text">
+                  <span className="font-[700] truncate">{channel?.name}</span>
+                  <span className="font-[500] text-desk-muted truncate">
+                    {channel?.display ? `@${channel.display}` : ''}
+                  </span>
+                  <span
+                    className={clsx(
+                      'ms-auto shrink-0 text-[12px] font-[600]',
+                      part.length > 280 ? 'text-desk-danger' : 'text-desk-muted'
+                    )}
+                  >
+                    {t('desk_idea_part_left', '{{part}} of {{count}} · {{left}} left', {
+                      part: index + 1,
+                      count: parts.length,
+                      left: 280 - part.length,
+                    })}
+                  </span>
+                </p>
+                <p className="text-[15px] leading-[23px] font-[500] text-desk-text whitespace-pre-wrap break-words">
+                  {part}
+                </p>
+              </div>
             </div>
-            <div className="flex-1 min-w-0 pb-[18px] flex flex-col gap-[2px]">
-              <p className="flex items-baseline gap-[6px] text-[14px] leading-[20px] text-desk-text">
-                <span className="font-[700] truncate">{channel?.name}</span>
-                <span className="font-[500] text-desk-muted truncate">{channel?.display ? `@${channel.display}` : ''}</span>
-                <span className={clsx('ms-auto shrink-0 text-[12px] font-[600]', part.length > 280 ? 'text-desk-danger' : 'text-desk-muted')}>
-                  {t('desk_idea_part_left', '{{part}} of {{count}} · {{left}} left', {
-                    part: index + 1,
-                    count: thread.parts.length,
-                    left: 280 - part.length,
-                  })}
-                </span>
-              </p>
-              <p className="text-[15px] leading-[23px] font-[500] text-desk-text whitespace-pre-wrap break-words">{part}</p>
-            </div>
-          </div>
-        ))}
-        {!!thread.caution && (
-          <p className="pb-[16px]">
-            <DeskBadge tone="warning">{thread.caution}</DeskBadge>
-          </p>
-        )}
+          ))}
+          {!!thread.caution && (
+            <p className="pb-[16px]">
+              <DeskBadge tone="warning">{thread.caution}</DeskBadge>
+            </p>
+          )}
+        </div>
+        <div className="px-[20px] py-[14px] flex flex-wrap items-center gap-[8px] border-t border-desk-border">
+          <span className="flex-1 text-[13px] font-[600] text-desk-muted">
+            {t('desk_idea_thread_together', 'Goes out together, in one slot')}
+          </span>
+          <VariationActions primary idea={idea} variation={thread} onSchedule={onSchedule} />
+        </div>
       </article>
     </div>
   );

@@ -27,6 +27,19 @@ const IdeaBadge: FC<{ idea: IdeaSummary }> = ({ idea }) => {
   if (isWaiting(idea.variationsRequest)) {
     return <DeskBadge tone="accent">{t('desk_ideas_writing', 'Writing variations')}</DeskBadge>;
   }
+  // the posts made from it: what needs him first
+  if (idea.postStates.includes('ERROR')) {
+    return <DeskBadge tone="danger">{t('desk_ideas_failed', 'Failed')}</DeskBadge>;
+  }
+  if (idea.postStates.includes('DRAFT')) {
+    return <DeskBadge tone="warning">{t('desk_ideas_editing', 'Editing')}</DeskBadge>;
+  }
+  if (idea.postStates.includes('QUEUE')) {
+    return <DeskBadge tone="accent">{t('desk_ideas_scheduled', 'Scheduled')}</DeskBadge>;
+  }
+  if (idea.postStates.length) {
+    return <DeskBadge tone="success">{t('desk_ideas_posted', 'Posted')}</DeskBadge>;
+  }
   if (idea.variationCount) {
     return (
       <DeskBadge>{t('desk_ideas_variation_count', '{{count}} variations', { count: idea.variationCount })}</DeskBadge>

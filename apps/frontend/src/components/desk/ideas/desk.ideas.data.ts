@@ -6,6 +6,7 @@ import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useDeskToast } from '@gitroom/frontend/components/desk/ui/toast';
 import {
+  ComposeView,
   readError,
   useLoad,
   WriteMedia,
@@ -48,6 +49,8 @@ export interface Idea {
 export interface IdeaSummary extends Idea {
   noteCount: number;
   variationCount: number;
+  // of the posts made from its variations
+  postStates: ComposeView['state'][];
 }
 
 export interface IdeaNote {
@@ -73,6 +76,15 @@ export interface IdeaVariation {
   outline: string | null;
   caution: string | null;
   position: number;
+  // the desk post he made from it, with his text
+  post: {
+    id: string;
+    state: ComposeView['state'];
+    publishDate: string;
+    releaseURL: string | null;
+    parts: string[];
+    edited: boolean;
+  } | null;
 }
 
 export interface IdeaDetail extends Idea {
@@ -135,9 +147,10 @@ export const useIdeas = () => {
   });
 };
 
-export const useIdea = (id: string) => {
+// null: none to read
+export const useIdea = (id: string | null) => {
   const load = useLoad();
-  return useSWR<IdeaDetail>(`/ideas/${encodeURIComponent(id)}`, load, {
+  return useSWR<IdeaDetail>(id ? `/ideas/${encodeURIComponent(id)}` : null, load, {
     refreshInterval: (data) => (isBusy(data) ? POLL_MS : 0),
   });
 };
