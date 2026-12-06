@@ -1,1 +1,1 @@
-{"at":"2026-12-06T06:13:52.660Z","call":"POST /2/tweets","body":{"text":"Quote draft: the deploy script you are embarrassed by is the one that works.","quote_tweet_id":"1996069100000000001","made_with_ai":false,"paid_partnership":false},"answered":"1996069000000000003"}
+{"at":"2026-12-06T12:55:50.876Z","call":"POST /2/tweets","body":{"text":"Quote draft: the deploy script you are embarrassed by is the one that works. https://x.com/i/status/1996069100000000001","made_with_ai":false,"paid_partnership":false},"answered":"1996069000000000004"}

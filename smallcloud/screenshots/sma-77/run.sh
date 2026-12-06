@@ -19,16 +19,26 @@ published() { for i in $(seq 1 60); do [ "$($P "select state from \"Post\" where
 create() { code -X POST "${K[@]}" $U/public/v1/posts -d "{\"type\":\"$2\",\"shortLink\":false,\"date\":\"$(date -u -d '+1 hour' +%FT%T.000Z)\",\"tags\":[],\"posts\":[{\"integration\":{\"id\":\"$1\"},\"value\":[{\"content\":\"$3\",\"image\":[]}],\"settings\":$4}]}"; }
 echo "post id | state | content | releaseId | releaseURL | settings"
 
-echo "## 1 a quote post, published now through POST /public/v1/posts (with a link in the text, STRIP_LINKS_FROM_X_POSTS on)"
+echo "## 1 a quote post, published now through POST /public/v1/posts (with a link of its own in the text, STRIP_LINKS_FROM_X_POSTS on)"
 create sma77-x now "My take: ship the boring version first. Notes: https://smallcloud.ai/blog/boring" "{\"__type\":\"x\",\"who_can_reply_post\":\"everyone\",\"quote_tweet_id\":\"$QUOTED\"}"
 Q=$(postid); published $Q; post $Q
-echo "-- what X got: quote_tweet_id $QUOTED, the link stripped from the text only:"; cat $FAKE_X_LOG
+echo "-- stored content keeps only the take (above). What X got: his link stripped, the quote link https://x.com/i/status/$QUOTED kept at the end, no quote_tweet_id field:"; cat $FAKE_X_LOG
 
-echo; echo "## 2 the same post without quote_tweet_id is a plain tweet"
+echo; echo "## 2 the same post without quote_tweet_id is a plain tweet, no link added"
 : > $FAKE_X_LOG
 create sma77-x now "Plain post, no quote" '{"__type":"x","who_can_reply_post":"everyone"}'
 N=$(postid); published $N; post $N
-echo "-- what X got (no quote_tweet_id):"; cat $FAKE_X_LOG
+echo "-- what X got (no quote link):"; cat $FAKE_X_LOG
+
+echo; echo "## 2b the quote link counts toward the limit: 256 characters + quote is allowed (280 on X), 257 + quote is refused"
+: > $FAKE_X_LOG
+create sma77-x now "$(printf 'a%.0s' $(seq 1 256))" "{\"__type\":\"x\",\"who_can_reply_post\":\"everyone\",\"quote_tweet_id\":\"$QUOTED\"}"
+M=$(postid); published $M
+echo "-- X's own count of what it got (twitter-text weightedLength):"
+node -e "const t=require('twitter-text');const l=require('fs').readFileSync('$FAKE_X_LOG','utf8').trim().split('\n').map(JSON.parse);for(const x of l)console.log('  ',t.parseTweet(x.body.text).weightedLength,'characters, ends with',x.body.text.slice(-44))"
+: > $FAKE_X_LOG
+create sma77-x now "$(printf 'a%.0s' $(seq 1 257))" "{\"__type\":\"x\",\"who_can_reply_post\":\"everyone\",\"quote_tweet_id\":\"$QUOTED\"}"
+echo "-- X calls: $(wc -l < $FAKE_X_LOG)"
 
 echo; echo "## 3 a quote_tweet_id that is not a tweet id (a URL) is refused, nothing saved, nothing sent"
 : > $FAKE_X_LOG
