@@ -1,4 +1,4 @@
-# SMA-75 local run (2026-12-06, forge)
+# SMA-75 local run (2026-12-06, forge; re-run after rebasing onto #36)
 
 Backend only: this ticket has no UI (the desk pages are SMA-76), so every route was exercised over HTTP the way its callers use it: the API key as Social calls it, a signed-in session as the Research, Replies and Weekly pages call it.
 

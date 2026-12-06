@@ -1,10 +1,10 @@
 ## 1 push 3 post items and 2 reply items for 2026-12-07
-{"items":[{"result":"created","id":"179820db-9a0c-4fae-9180-6f4da381a880","kind":"post","date":"2026-12-07","status":"new","sourcePostId":"1000","targetPostId":null},{"result":"created","id":"db41c09d-f277-4c2b-a554-840d1a8aa818","kind":"post","date":"2026-12-07","status":"new","sourcePostId":"1001","targetPostId":null},{"result":"created","id":"f3eb3d17-7c65-4fd0-a935-7586a589af14","kind":"post","date":"2026-12-07","status":"new","sourcePostId":"1002","targetPostId":null},{"result":"created","id":"a85e9520-7960-4cbc-b6fb-747d764a00b2","kind":"reply","date":"2026-12-07","status":"new","sourcePostId":null,"targetPostId":"2000"},{"result":"created","id":"de85bcff-36d7-4b00-acea-c152569f6282","kind":"reply","date":"2026-12-07","status":"new","sourcePostId":null,"targetPostId":"2001"}],"skipped":[]}
+{"items":[{"result":"created","id":"53510f14-e086-4c4b-9dad-1840bc7a432a","kind":"post","date":"2026-12-07","status":"new","sourcePostId":"1000","targetPostId":null},{"result":"created","id":"19fda9e1-2d14-42cf-a524-dc40adfca0ff","kind":"post","date":"2026-12-07","status":"new","sourcePostId":"1001","targetPostId":null},{"result":"created","id":"7cd751d3-44dc-4e17-a006-483b402ec604","kind":"post","date":"2026-12-07","status":"new","sourcePostId":"1002","targetPostId":null},{"result":"created","id":"2d9d8618-1a65-44d7-a210-9d9536e8ef0d","kind":"reply","date":"2026-12-07","status":"new","sourcePostId":null,"targetPostId":"2000"},{"result":"created","id":"0cb4bcc1-c560-4c06-a1a4-3505c099a44c","kind":"reply","date":"2026-12-07","status":"new","sourcePostId":null,"targetPostId":"2001"}],"skipped":[]}
 HTTP 201
 one item in full:
 {
   "result": "created",
-  "id": "179820db-9a0c-4fae-9180-6f4da381a880",
+  "id": "53510f14-e086-4c4b-9dad-1840bc7a432a",
   "kind": "post",
   "date": "2026-12-07",
   "integrationId": "sma75-viperfx",
@@ -25,25 +25,25 @@ one item in full:
   "material": "SMA-75 schema PR",
   "suggestedType": "build_log",
   "suggestedSlot": "2026-12-07T09:30:00-05:00",
-  "createdAt": "2026-12-06T06:20:52.024Z",
-  "updatedAt": "2026-12-06T06:20:52.024Z"
+  "createdAt": "2026-12-06T06:25:03.874Z",
+  "updatedAt": "2026-12-06T06:25:03.874Z"
 }
-ResearchItem: 6dba76404a183dc5f9ef38c9c6685fa7 (5 rows)
+ResearchItem: 24d5908e909e173ce5c96c82cb73bb60 (5 rows)
 
 ## 2 the same request again: same ids, every item unchanged, the rows identical
 ["unchanged","unchanged","unchanged","unchanged","unchanged"]
 []
 same ids
-ResearchItem: 6dba76404a183dc5f9ef38c9c6685fa7 (5 rows)
+ResearchItem: 24d5908e909e173ce5c96c82cb73bb60 (5 rows)
 every row identical (updatedAt included)
 
 ## 3 a new item: 10 identical pushes at the same moment give one row
-      1 HTTP 201 created 35a0adc0-654a-4fae-a0c0-2fa660a9a2a3
-      9 HTTP 201 unchanged 35a0adc0-654a-4fae-a0c0-2fa660a9a2a3
+      1 HTTP 201 created d0f02341-be2e-4ed8-805b-0bbe0d8bc281
+      9 HTTP 201 unchanged d0f02341-be2e-4ed8-805b-0bbe0d8bc281
 rows for sourcePostId 3000: 1
 -- the index itself: a second row for the same org, kind, source post and day
 ERROR:  duplicate key value violates unique constraint "ResearchItem_organizationId_kind_sourcePostId_boardDate_key"
-DETAIL:  Key ("organizationId", kind, "sourcePostId", "boardDate")=(f816fa42-3484-4b90-ba40-728db3bddb0b, post, 3000, 2026-12-08) already exists.
+DETAIL:  Key ("organizationId", kind, "sourcePostId", "boardDate")=(99f33c93-a5fc-4fd3-8a8c-b0f86a25c77f, post, 3000, 2026-12-08) already exists.
 
 ## 4 caps: 15 post and 8 reply items an ET day, in one transaction
 -- 13 more posts on 2026-12-08 (it has 1): 14, fine
@@ -55,8 +55,8 @@ rows identical
 -- 9 replies on 2026-12-08: refused
 ["2026-12-08 would have 9 reply items, an ET day holds at most 8 (every status counted); nothing was written"]
 -- two pushes at the same moment, 1 post each, on 2026-12-08 (14 now, cap 15): one passes, the other is refused
-HTTP 201 ["created"]
 HTTP 422 ["2026-12-08 would have 16 post items, an ET day holds at most 15 (every status counted); nothing was written"]
+HTTP 201 ["created"]
 post items on 2026-12-08: 15
 
 ## 5 refusals: one request with a problem in every item, one 422 listing them all, nothing written
@@ -97,39 +97,39 @@ ids read: 135, distinct: 135, in the table: 135
 ["status must be one of the following values: new, used, dismissed"]
 
 ## 7 one item: read, change, use, delete
-{"id":"179820db-9a0c-4fae-9180-6f4da381a880","kind":"post","date":"2026-12-07","status":"new","topic":"Topic 1000","whyFits":"Same build-in-public angle as his week"}
+{"id":"53510f14-e086-4c4b-9dad-1840bc7a432a","kind":"post","date":"2026-12-07","status":"new","topic":"Topic 1000","whyFits":"Same build-in-public angle as his week"}
 -- PATCH its fields while new
 {"status":"new","whyFits":"Sharper reason","medianMultiple":6,"material":null}
 -- PATCH a text field, an unknown field, its source post and its day: one 422
 ["sourcePostId can't be changed, push a new item instead","date can't be changed, push a new item instead","text is a text field: research holds pointers, never the text of a post or a draft","mood is not a post field"]
 -- mark it used, with the post it became
 {"status":"used","usedPostId":"sma75-draft"}
-["Research item 179820db-9a0c-4fae-9180-6f4da381a880 is used: he decided it on the desk, the API changes only a new item","Post not-a-post was not found"]
+["Research item 53510f14-e086-4c4b-9dad-1840bc7a432a is used: he decided it on the desk, the API changes only a new item","Post not-a-post was not found"]
 -- a used item's fields can't change, and it can't be deleted
-["Research item 179820db-9a0c-4fae-9180-6f4da381a880 is used: he decided it on the desk, the API changes only a new item","Only a new item's fields can be changed, this one is used"]
-"Research item 179820db-9a0c-4fae-9180-6f4da381a880 is used, only a new item can be deleted"
+["Research item 53510f14-e086-4c4b-9dad-1840bc7a432a is used: he decided it on the desk, the API changes only a new item","Only a new item's fields can be changed, this one is used"]
+"Research item 53510f14-e086-4c4b-9dad-1840bc7a432a is used, only a new item can be deleted"
 -- re-pushing the used item: skipped, unchanged
-{"items":[],"skipped":[{"index":0,"id":"179820db-9a0c-4fae-9180-6f4da381a880","kind":"post","date":"2026-12-07","sourcePostId":"1000","status":"used","reason":"It is used, only a new item is updated"}]}
+{"items":[],"skipped":[{"index":0,"id":"53510f14-e086-4c4b-9dad-1840bc7a432a","kind":"post","date":"2026-12-07","sourcePostId":"1000","status":"used","reason":"It is used, only a new item is updated"}]}
 -- a new item of a day that has passed (written as stored, Dec 5) can still be changed and decided
 {"date":"2026-12-05","status":"new","whyFits":"Still worth it"}
 {"date":"2026-12-05","status":"dismissed"}
 -- delete a new item
-{"id":"f3eb3d17-7c65-4fd0-a935-7586a589af14","deleted":true}
-"Research item f3eb3d17-7c65-4fd0-a935-7586a589af14 was not found"
+{"id":"7cd751d3-44dc-4e17-a006-483b402ec604","deleted":true}
+"Research item 7cd751d3-44dc-4e17-a006-483b402ec604 was not found"
 -- the other organization's API key: refused, the desk channel isn't one of its channels
 ["The growth desk's channel sma75-viperfx is not a channel of this organization"]
 ["The growth desk's channel sma75-viperfx is not a channel of this organization"]
 
 ## 8 session routes (the Research and Replies pages): read and decide
-[{"id":"de85bcff-36d7-4b00-acea-c152569f6282","kind":"reply","status":"new","pointer":"Share the number from his own launch"},{"id":"a85e9520-7960-4cbc-b6fb-747d764a00b2","kind":"reply","status":"new","pointer":"Share the number from his own launch"}]
-{"id":"a85e9520-7960-4cbc-b6fb-747d764a00b2","kind":"reply","status":"dismissed","usedPostId":null}
-{"id":"a85e9520-7960-4cbc-b6fb-747d764a00b2","status":"dismissed"}
+[{"id":"0cb4bcc1-c560-4c06-a1a4-3505c099a44c","kind":"reply","status":"new","pointer":"Share the number from his own launch"},{"id":"2d9d8618-1a65-44d7-a210-9d9536e8ef0d","kind":"reply","status":"new","pointer":"Share the number from his own launch"}]
+{"id":"2d9d8618-1a65-44d7-a210-9d9536e8ef0d","kind":"reply","status":"dismissed","usedPostId":null}
+{"id":"2d9d8618-1a65-44d7-a210-9d9536e8ef0d","status":"dismissed"}
 -- an unknown status (the DTO): 400
 HTTP 400
 -- Social re-pushes the dismissed reply: skipped
-{"items":[],"skipped":[{"index":0,"id":"a85e9520-7960-4cbc-b6fb-747d764a00b2","kind":"reply","date":"2026-12-07","sourcePostId":"2000","status":"dismissed","reason":"It is dismissed, only a new item is updated"}]}
+{"items":[],"skipped":[{"index":0,"id":"2d9d8618-1a65-44d7-a210-9d9536e8ef0d","kind":"reply","date":"2026-12-07","sourcePostId":"2000","status":"dismissed","reason":"It is dismissed, only a new item is updated"}]}
 -- the API key can't undo his decision
-["Research item a85e9520-7960-4cbc-b6fb-747d764a00b2 is dismissed: he decided it on the desk, the API changes only a new item"]
+["Research item 2d9d8618-1a65-44d7-a210-9d9536e8ef0d is dismissed: he decided it on the desk, the API changes only a new item"]
 -- he undoes it: new again, and Social can update it
 {"status":"new"}
 {"items":[{"result":"updated","pointer":"A better angle"}],"skipped":[]}
@@ -138,7 +138,7 @@ HTTP 401
 
 ## 9 weekly review for the week of 2026-11-30
 -- Social pushes the payload
-{"id":"5dd3ebbd-36e4-4e1e-82a4-dad746d83330","weekStart":"2026-11-30","integrationId":"sma75-viperfx","payload":{"impressions":182000,"followers":2140,"winners":["1000"],"notes":"Build logs did best"},"verifiedImpressions":null,"verifiedFollowers":null,"verifiedAsOf":null,"createdAt":"2026-12-06T06:20:54.377Z","updatedAt":"2026-12-06T06:20:54.377Z"}
+{"id":"8f7301a3-c972-4177-8293-7645f52ddbe7","weekStart":"2026-11-30","integrationId":"sma75-viperfx","payload":{"impressions":182000,"followers":2140,"winners":["1000"],"notes":"Build logs did best"},"verifiedImpressions":null,"verifiedFollowers":null,"verifiedAsOf":null,"createdAt":"2026-12-06T06:25:05.242Z","updatedAt":"2026-12-06T06:25:05.242Z"}
 -- he enters the verified figures on the Weekly page (session)
    (the API key can't reach the verified box: no such public route, and the session route needs a session)
 HTTP 404
