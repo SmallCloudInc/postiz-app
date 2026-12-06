@@ -1,0 +1,58 @@
+post id | state | content | releaseId | releaseURL | settings
+## 1 a quote post, published now through POST /public/v1/posts (with a link in the text, STRIP_LINKS_FROM_X_POSTS on)
+HTTP 201
+[
+ {
+  "postId": "cmxbg1bgp0000fwy65kdw9rvd",
+  "integration": "sma77-x"
+ }
+]
+cmxbg1bgp0000fwy65kdw9rvd|PUBLISHED|My take: ship the boring version first. Notes:|1996069000000000001|https://twitter.com/sma77local/status/1996069000000000001|{"__type":"x","who_can_reply_post":"everyone","quote_tweet_id":"1996069100000000001"}
+-- what X got: quote_tweet_id 1996069100000000001, the link stripped from the text only:
+{"at":"2026-12-06T06:11:51.665Z","call":"POST /2/tweets","body":{"text":"My take: ship the boring version first. Notes:","quote_tweet_id":"1996069100000000001","made_with_ai":false,"paid_partnership":false},"answered":"1996069000000000001"}
+
+## 2 the same post without quote_tweet_id is a plain tweet
+HTTP 201
+[
+ {
+  "postId": "cmxbg1sv90001fwy6sydmrq1s",
+  "integration": "sma77-x"
+ }
+]
+cmxbg1sv90001fwy6sydmrq1s|PUBLISHED|Plain post, no quote|1996069000000000002|https://twitter.com/sma77local/status/1996069000000000002|{"__type":"x","who_can_reply_post":"everyone"}
+-- what X got (no quote_tweet_id):
+{"at":"2026-12-06T06:12:14.127Z","call":"POST /2/tweets","body":{"text":"Plain post, no quote","made_with_ai":false,"paid_partnership":false},"answered":"1996069000000000002"}
+
+## 3 a quote_tweet_id that is not a tweet id (a URL) is refused, nothing saved, nothing sent
+HTTP 400
+{
+ "message": [
+  "posts.0.settings.quote_tweet_id must be a tweet id (digits only)"
+ ],
+ "error": "Bad Request",
+ "statusCode": 400
+}
+-- X calls: 0
+
+## 4 other providers ignore it: a LinkedIn draft with quote_tweet_id in its settings
+HTTP 201
+[
+ {
+  "postId": "cmxbg2aaj0002fwy6ik5wl7as",
+  "integration": "sma77-li"
+ }
+]
+cmxbg2aaj0002fwy6ik5wl7as|DRAFT|LinkedIn post with a stray quote_tweet_id|-|-|{"__type":"linkedin","post_as_images_carousel":false,"quote_tweet_id":"1996069100000000001"}
+-- no provider other than X reads quote_tweet_id:
+  libraries/nestjs-libraries/src/dtos/posts/providers-settings/x.dto.ts
+  libraries/nestjs-libraries/src/integrations/social/x.provider.ts
+
+## 5 a quote draft, published later with Post now (the browser run clicks this one)
+HTTP 201
+[
+ {
+  "postId": "cmxbg2ae10003fwy6shdjzvnq",
+  "integration": "sma77-x"
+ }
+]
+cmxbg2ae10003fwy6shdjzvnq|DRAFT|Quote draft: the deploy script you are embarrassed by is the one that works.|-|-|{"__type":"x","who_can_reply_post":"everyone","quote_tweet_id":"1996069100000000001"}
