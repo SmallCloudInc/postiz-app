@@ -47,7 +47,7 @@ export const useDeskPages = (): DeskPageLink[] => {
 };
 
 // The id of the growth desk's channel, null when it isn't set up.
-const useDeskChannelId = () => {
+export const useDeskChannelId = () => {
   const fetch = useFetch();
   const load = useCallback(
     async (path: string) => (await (await fetch(path)).json()).integrationId,

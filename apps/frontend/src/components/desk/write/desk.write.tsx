@@ -1,0 +1,889 @@
+'use client';
+
+import { FC, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
+import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { useUser } from '@gitroom/frontend/components/layout/user.context';
+import { useIntegrationList } from '@gitroom/frontend/components/launches/helpers/use.integration.list';
+import { DeskPage } from '@gitroom/frontend/components/desk/desk.shell';
+import { useDeskShell } from '@gitroom/frontend/components/desk/desk.shell.context';
+import { useDeskChannelId } from '@gitroom/frontend/components/desk/desk.rail';
+import {
+  useDeskShortcut,
+  useDeskShortcutScope,
+} from '@gitroom/frontend/components/desk/shortcuts/desk.shortcuts';
+import { DeskButton } from '@gitroom/frontend/components/desk/ui/button';
+import { DeskIconButton } from '@gitroom/frontend/components/desk/ui/icon.button';
+import { DeskTooltip } from '@gitroom/frontend/components/desk/ui/tooltip';
+import { DeskDialog } from '@gitroom/frontend/components/desk/ui/dialog';
+import { DeskKbd } from '@gitroom/frontend/components/desk/ui/kbd';
+import { useDeskToast } from '@gitroom/frontend/components/desk/ui/toast';
+import { DeskIcon } from '@gitroom/frontend/components/desk/desk.icons';
+import { DeskMediaPicker } from '@gitroom/frontend/components/desk/media/desk.media.picker';
+import {
+  ComposeView,
+  readError,
+  useComposeDrafts,
+  useComposeQueue,
+  useComposeSlots,
+  useLinkedMedia,
+  usePublishedLink,
+  useResearchItem,
+  WriteMedia,
+} from '@gitroom/frontend/components/desk/write/desk.write.data';
+import {
+  DeskWriteComposer,
+  MAX_IMAGES,
+  WriteChannel,
+  WritePart,
+} from '@gitroom/frontend/components/desk/write/desk.write.composer';
+import {
+  DeskWritePreview,
+  DeskWriteResearch,
+} from '@gitroom/frontend/components/desk/write/desk.write.preview';
+import { DeskWriteList } from '@gitroom/frontend/components/desk/write/desk.write.list';
+import {
+  DESK_TIMEZONE,
+  DeskWriteSchedule,
+  formatClock,
+  formatDayTime,
+  formatSlotTime,
+  ReplySetting,
+} from '@gitroom/frontend/components/desk/write/desk.write.schedule';
+
+interface WriteDoc {
+  parts: WritePart[];
+  quoteUrl: string;
+  reply: ReplySetting;
+}
+
+type SaveMode = 'auto' | 'draft' | 'now' | 'next' | 'slot' | 'at';
+
+let keys = 0;
+const newPart = (text = '', media: WriteMedia[] = []): WritePart => ({
+  key: `part-${++keys}`,
+  text,
+  media,
+});
+const emptyDoc = (): WriteDoc => ({ parts: [newPart()], quoteUrl: '', reply: 'everyone' });
+const REPLY_SETTINGS: ReplySetting[] = ['everyone', 'following', 'mentionedUsers'];
+
+// A saved post back in the editor. The quote comes back as its post id
+// (quote_tweet_id); /i/status/<id> is a link X and quoteSettings both read.
+const docFromView = (view: ComposeView): WriteDoc => ({
+  parts: view.parts.length
+    ? view.parts.map((p) => newPart(p.text, p.media || []))
+    : [newPart()],
+  quoteUrl: view.settings?.quote_tweet_id
+    ? `https://x.com/i/status/${view.settings.quote_tweet_id}`
+    : '',
+  reply: REPLY_SETTINGS.includes(view.settings?.who_can_reply_post)
+    ? view.settings.who_can_reply_post
+    : 'everyone',
+});
+const isEmpty = (doc: WriteDoc) =>
+  doc.parts.every((p) => !p.text.trim() && !p.media.length);
+// what POST /compose takes, without the mode. Empty posts in the thread
+// are left out: X has nothing to post for them.
+const payload = (doc: WriteDoc) => ({
+  parts: doc.parts.filter((p) => p.text.trim() || p.media.length).map((p) => ({
+    text: p.text,
+    media: p.media.map(({ id, path, alt }) => ({ id, path, ...(alt ? { alt } : {}) })),
+  })),
+  quoteUrl: doc.quoteUrl.trim() || undefined,
+  settings: { who_can_reply_post: doc.reply },
+});
+const sameDay = (a: Date, b: Date) =>
+  a.toLocaleDateString('en-US', { timeZone: DESK_TIMEZONE }) ===
+  b.toLocaleDateString('en-US', { timeZone: DESK_TIMEZONE });
+// the post being typed in, from the focused box
+const focusedPart = () => {
+  const index = (document.activeElement as HTMLElement | null)?.dataset?.writePart;
+  return index === undefined ? null : +index;
+};
+
+// /write: the writing-first editor (SMA-82). His thread on the desk's channel,
+// saved as a draft as he types, then queued in a slot, at a typed time, or
+// published now through /compose.
+export const DeskWrite: FC = () => {
+  const t = useT();
+  const router = useRouter();
+  const params = useSearchParams();
+  const draftParam = params.get('draft');
+  const researchId = params.get('research');
+  const mediaId = params.get('media');
+  const fetch = useFetch();
+  const toast = useDeskToast();
+  const user = useUser();
+  const { togglePanel, panelOpen, toggleFocus } = useDeskShell();
+  useDeskShortcutScope('editor');
+
+  const { data: channelId } = useDeskChannelId();
+  const { data: integrations } = useIntegrationList();
+  const integration = (integrations || []).find((i: { id: string }) => i.id === channelId);
+  const channel: WriteChannel = {
+    name: integration?.name || user?.name || '',
+    handle: integration?.display ? `@${integration.display}` : '',
+    picture:
+      integration?.picture && !integration.picture.includes('no-picture')
+        ? integration.picture
+        : null,
+    stripLinks: !!integration?.stripLinks,
+  };
+
+  const drafts = useComposeDrafts();
+  const queue = useComposeQueue();
+  const slots = useComposeSlots();
+  const research = useResearchItem(researchId);
+  const linkedMedia = useLinkedMedia(draftParam ? null : mediaId);
+
+  const [doc, setDoc] = useState<WriteDoc>(emptyDoc);
+  const [post, setPost] = useState<ComposeView | null>(null);
+  const [status, setStatus] = useState<'new' | 'unsaved' | 'saving' | 'saved' | 'error'>('new');
+  const [saveError, setSaveError] = useState('');
+  const [busy, setBusy] = useState<null | 'draft' | 'queue' | 'now'>(null);
+  const [showQuote, setShowQuote] = useState(false);
+  const [focusRequest, setFocusRequest] = useState<{ index: number; at: 'start' | 'end'; n: number } | null>(null);
+  const [activePart, setActivePart] = useState(0);
+  const [pickerFor, setPickerFor] = useState<number | null>(null);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [confirmNow, setConfirmNow] = useState(false);
+  const [published, setPublished] = useState<{ postId: string; at: number } | null>(null);
+
+  const docRef = useRef(doc);
+  docRef.current = doc;
+  const postRef = useRef(post);
+  postRef.current = post;
+  // the last payload the server has, to know what is unsaved
+  const savedRef = useRef('');
+  // saves run one after the other, so a new post is created once
+  const chain = useRef<Promise<unknown>>(Promise.resolve());
+  // the post the editor holds, so its own ?draft= doesn't reload it
+  const loadedRef = useRef<string | null>(null);
+  const prefilledRef = useRef<string | null>(null);
+  const mediaAddedRef = useRef<string | null>(null);
+  const researchRef = useRef(research.data);
+  researchRef.current = research.data;
+
+  const focusPart = useCallback(
+    (index: number, at: 'start' | 'end' = 'end') =>
+      setFocusRequest({ index, at, n: Date.now() }),
+    []
+  );
+
+  const reset = useCallback(() => {
+    loadedRef.current = null;
+    prefilledRef.current = null;
+    mediaAddedRef.current = null;
+    savedRef.current = '';
+    setDoc(emptyDoc());
+    setPost(null);
+    postRef.current = null;
+    setStatus('new');
+    setSaveError('');
+    setShowQuote(false);
+    focusPart(0);
+  }, [focusPart]);
+
+  // ?draft=<postId> opens a draft or a queued post. Leaving ?draft= for
+  // /write (New draft, N) starts a new one; the first save's own replace to
+  // ?draft= comes from /write, so it never resets.
+  const previousParam = useRef(draftParam);
+  useEffect(() => {
+    const left = !!previousParam.current && !draftParam;
+    previousParam.current = draftParam;
+    if (!draftParam) {
+      if (left) {
+        reset();
+      }
+      return;
+    }
+    if (draftParam === loadedRef.current) {
+      return;
+    }
+    const view = [...(drafts.data?.posts || []), ...(queue.data?.posts || [])].find(
+      (p) => p.postId === draftParam
+    );
+    if (view) {
+      const loaded = docFromView(view);
+      loadedRef.current = view.postId;
+      savedRef.current = JSON.stringify(payload(loaded));
+      setDoc(loaded);
+      setPost(view);
+      setStatus('saved');
+      setSaveError('');
+      setShowQuote(!!loaded.quoteUrl);
+      return;
+    }
+    if (drafts.data && queue.data) {
+      toast.warning(t('desk_write_not_found', 'That post isn’t a draft or in the queue any more'));
+      router.replace('/write');
+    }
+  }, [draftParam, drafts.data, queue.data]);
+
+  // ?research=<id>: only the quote link is prefilled, never text
+  useEffect(() => {
+    const item = research.data;
+    if (draftParam || !item || prefilledRef.current === item.id) {
+      return;
+    }
+    prefilledRef.current = item.id;
+    const postId = item.kind === 'post' ? item.sourcePostId : item.targetPostId;
+    if (postId) {
+      setDoc((d) => ({
+        ...d,
+        quoteUrl: `https://x.com/${item.authorHandle || 'i'}/status/${postId}`,
+      }));
+      setShowQuote(true);
+    }
+  }, [research.data, draftParam]);
+
+  // ?media=<id>: Media's "Use in new post" attaches that file
+  useEffect(() => {
+    const media = linkedMedia.data;
+    if (draftParam || !media || mediaAddedRef.current === media.id) {
+      return;
+    }
+    mediaAddedRef.current = media.id;
+    setDoc((d) => ({
+      ...d,
+      parts: d.parts.map((p, i) =>
+        i || p.media.some((m) => m.id === media.id)
+          ? p
+          : { ...p, media: [...p.media, { id: media.id, path: media.path, alt: media.alt || undefined }].slice(0, MAX_IMAGES) }
+      ),
+    }));
+  }, [linkedMedia.data, draftParam]);
+  useEffect(() => {
+    if (linkedMedia.error) {
+      toast.warning(t('desk_write_media_missing', 'That media file couldn’t be found'));
+    }
+  }, [linkedMedia.error]);
+
+  const save = useCallback(
+    (mode: SaveMode, extra: Record<string, string> = {}): Promise<ComposeView | null> => {
+      const run = async () => {
+        const current = docRef.current;
+        const existing = postRef.current;
+        const body = payload(current);
+        if (mode === 'auto') {
+          if (isEmpty(current) || existing?.locked || JSON.stringify(body) === savedRef.current) {
+            return existing;
+          }
+        }
+        // a queued post saved with next keeps its slot and publish time
+        const apiMode = mode === 'auto' ? (existing?.state === 'QUEUE' ? 'next' : 'draft') : mode;
+        setStatus('saving');
+        const res = await fetch('/compose', {
+          method: 'POST',
+          body: JSON.stringify({
+            ...(existing ? { postId: existing.postId } : {}),
+            ...body,
+            mode: apiMode,
+            ...extra,
+          }),
+        });
+        if (!res.ok) {
+          const message = await readError(res);
+          setStatus('error');
+          setSaveError(message);
+          throw new Error(message);
+        }
+        const view: ComposeView = await res.json();
+        savedRef.current = JSON.stringify(body);
+        loadedRef.current = view.postId;
+        postRef.current = view;
+        setPost(view);
+        setSaveError('');
+        setStatus(JSON.stringify(payload(docRef.current)) === savedRef.current ? 'saved' : 'unsaved');
+        if (!existing) {
+          const query = new URLSearchParams({ draft: view.postId });
+          if (researchId) {
+            query.set('research', researchId);
+          }
+          router.replace(`/write?${query.toString()}`, { scroll: false });
+        }
+        // saving a post written from research marks the item used
+        const item = researchRef.current;
+        if (item && item.usedPostId !== view.postId) {
+          const patched = await fetch(`/research/${encodeURIComponent(item.id)}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ status: 'used', usedPostId: view.postId }),
+          });
+          if (patched.ok) {
+            research.mutate();
+          }
+        }
+        drafts.mutate();
+        queue.mutate();
+        slots.mutate();
+        return view;
+      };
+      const next = chain.current.then(run, run);
+      chain.current = next.catch(() => undefined);
+      return next;
+    },
+    [fetch, researchId, router]
+  );
+
+  // autosave: a moment after he stops typing
+  useEffect(() => {
+    if (JSON.stringify(payload(doc)) === savedRef.current) {
+      return;
+    }
+    if (status !== 'new' || !isEmpty(doc)) {
+      setStatus((s) => (s === 'saving' ? s : 'unsaved'));
+    }
+    if (isEmpty(doc)) {
+      return;
+    }
+    const timer = setTimeout(() => save('auto').catch(() => undefined), 1200);
+    return () => clearTimeout(timer);
+  }, [doc]);
+
+  // warn before leaving with changes the server doesn't have yet
+  useEffect(() => {
+    const onLeave = (e: BeforeUnloadEvent) => {
+      if (!isEmpty(docRef.current) && JSON.stringify(payload(docRef.current)) !== savedRef.current) {
+        e.preventDefault();
+      }
+    };
+    window.addEventListener('beforeunload', onLeave);
+    return () => window.removeEventListener('beforeunload', onLeave);
+  }, []);
+
+  const startNew = useCallback(() => {
+    reset();
+    router.push('/write');
+  }, [reset, router]);
+
+  const empty = isEmpty(doc);
+  const queued = post?.state === 'QUEUE';
+  const locked = !!post?.locked;
+
+  const nextFree = useMemo(
+    () => slots.data?.slots.find((s) => s.free || (!!post && s.postId === post.postId)),
+    [slots.data, post]
+  );
+
+  const saveDraft = useCallback(async () => {
+    if (empty || busy || locked) {
+      return;
+    }
+    setBusy('draft');
+    try {
+      await save('draft');
+      toast.success(
+        queued
+          ? t('desk_write_moved_to_drafts', 'Moved to drafts')
+          : t('desk_write_draft_saved', 'Draft saved')
+      );
+    } catch (e) {
+      toast.warning((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }, [empty, busy, locked, queued, save]);
+
+  const schedule = useCallback(
+    async (mode: 'next' | 'slot' | 'at', extra: Record<string, string> = {}) => {
+      if (busy || locked) {
+        return;
+      }
+      if (empty) {
+        toast.warning(t('desk_write_empty', 'Write something first'));
+        return;
+      }
+      setBusy('queue');
+      try {
+        const view = await save(mode, extra);
+        if (!view) {
+          return;
+        }
+        setScheduleOpen(false);
+        const at = new Date(view.publishDate);
+        const slot = view.slot ? new Date(view.slot) : at;
+        const day = sameDay(slot, new Date())
+          ? ''
+          : `${slot.toLocaleDateString('en-US', { timeZone: DESK_TIMEZONE, weekday: 'short' })} `;
+        toast.success(
+          mode === 'at'
+            ? t('desk_write_scheduled_for', 'Scheduled for {{time}} ET, exactly', { time: formatDayTime(at) })
+            : t('desk_write_queued', '{{day}}{{slot}} slot · posts ≈{{time}}', {
+                day,
+                slot: formatSlotTime(slot),
+                time: formatClock(at),
+              }),
+          {
+            label: t('desk_write_open', 'Open'),
+            run: () => router.push(`/write?draft=${encodeURIComponent(view.postId)}`),
+          }
+        );
+        startNew();
+      } catch (e) {
+        toast.warning((e as Error).message);
+      } finally {
+        setBusy(null);
+      }
+    },
+    [busy, locked, empty, save, startNew, router]
+  );
+  const addToQueue = useCallback(() => schedule('next'), [schedule]);
+
+  const publishNow = useCallback(async () => {
+    if (busy || empty) {
+      return;
+    }
+    setBusy('now');
+    try {
+      const view = await save('now');
+      setConfirmNow(false);
+      if (view) {
+        setPublished({ postId: view.postId, at: Date.now() });
+        reset();
+        router.push('/write');
+      }
+    } catch (e) {
+      toast.warning((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }, [busy, empty, save, reset, router]);
+
+  const updatePart = useCallback(
+    (index: number, change: (part: WritePart) => WritePart) =>
+      setDoc((d) => ({ ...d, parts: d.parts.map((p, i) => (i === index ? change(p) : p)) })),
+    []
+  );
+  const addPart = useCallback(
+    (after: number) => {
+      setDoc((d) => {
+        const parts = [...d.parts];
+        parts.splice(after + 1, 0, newPart());
+        return { ...d, parts };
+      });
+      focusPart(after + 1, 'start');
+    },
+    [focusPart]
+  );
+  const removePart = useCallback(
+    (index: number) => {
+      setDoc((d) => (d.parts.length > 1 ? { ...d, parts: d.parts.filter((_, i) => i !== index) } : d));
+      focusPart(Math.max(0, index - 1));
+    },
+    [focusPart]
+  );
+  const movePart = useCallback(
+    (from: number, to: number) => {
+      setDoc((d) => {
+        if (to < 0 || to >= d.parts.length) {
+          return d;
+        }
+        const parts = [...d.parts];
+        const [moved] = parts.splice(from, 1);
+        parts.splice(to, 0, moved);
+        return { ...d, parts };
+      });
+      focusPart(to);
+    },
+    [focusPart]
+  );
+
+  const openSchedule = useCallback(() => {
+    if (!locked) {
+      setScheduleOpen(true);
+    }
+  }, [locked]);
+  const toggleQuote = useCallback(() => {
+    setShowQuote(true);
+    setTimeout(() => document.querySelector<HTMLInputElement>('[data-write-quote]')?.focus(), 0);
+  }, []);
+
+  // Global: the post as a whole
+  useDeskShortcut('mod+s', saveDraft, {
+    description: t('desk_shortcut_save_draft', 'Save draft'),
+    allowInInputs: true,
+  });
+  useDeskShortcut('mod+enter', addToQueue, {
+    description: t('desk_shortcut_add_to_queue', 'Add to queue (outside the editor)'),
+  });
+  useDeskShortcut('mod+alt+enter', addToQueue, {
+    description: t('desk_shortcut_next_slot', 'Schedule in the next free slot'),
+    allowInInputs: true,
+  });
+  useDeskShortcut('s', openSchedule, {
+    description: t('desk_shortcut_pick_slot', 'Pick a slot or a time'),
+  });
+  useDeskShortcut('mod+shift+enter', () => !empty && setConfirmNow(true), {
+    description: t('desk_shortcut_post_now', 'Publish now'),
+    allowInInputs: true,
+  });
+  // Editor: the post being typed in
+  useDeskShortcut(
+    'mod+enter',
+    () => {
+      const index = focusedPart();
+      if (index !== null && !locked) {
+        addPart(index);
+      }
+    },
+    {
+      description: t('desk_shortcut_add_part', 'Add a post to the thread'),
+      group: 'editor',
+      scope: 'editor',
+      allowInInputs: true,
+    }
+  );
+  useDeskShortcut(
+    'alt+up',
+    () => {
+      const index = focusedPart();
+      if (index !== null && index > 0) {
+        movePart(index, index - 1);
+      }
+    },
+    {
+      description: t('desk_shortcut_move_up', 'Move the post up'),
+      group: 'editor',
+      scope: 'editor',
+      allowInInputs: true,
+    }
+  );
+  useDeskShortcut(
+    'alt+down',
+    () => {
+      const index = focusedPart();
+      if (index !== null) {
+        movePart(index, index + 1);
+      }
+    },
+    {
+      description: t('desk_shortcut_move_down', 'Move the post down'),
+      group: 'editor',
+      scope: 'editor',
+      allowInInputs: true,
+    }
+  );
+  useDeskShortcut('alt+i', () => !locked && setPickerFor(focusedPart() ?? activePart), {
+    description: t('desk_shortcut_add_image', 'Add an image to the post'),
+    group: 'editor',
+    scope: 'editor',
+    allowInInputs: true,
+  });
+  useDeskShortcut('alt+q', toggleQuote, {
+    description: t('desk_shortcut_quote', 'Quote a post'),
+    group: 'editor',
+    scope: 'editor',
+    allowInInputs: true,
+  });
+
+  const statusText = locked
+    ? t('desk_write_locked', 'Publishing now, it can’t change')
+    : status === 'saving'
+    ? t('desk_write_saving', 'Saving…')
+    : status === 'error'
+    ? t('desk_write_not_saved', 'Not saved: {{message}}', { message: saveError })
+    : status === 'unsaved'
+    ? t('desk_write_unsaved', 'Unsaved')
+    : status === 'saved'
+    ? queued && post?.slot
+      ? t('desk_write_queued_for', 'Queued · {{time}} ET', { time: formatDayTime(new Date(post.slot)) })
+      : t('desk_write_saved', 'Saved')
+    : '';
+
+  const replySetting = (reply: ReplySetting) => setDoc((d) => ({ ...d, reply }));
+
+  return (
+    <DeskPage
+      crumb
+      title={
+        <span className="inline-flex items-center gap-[10px]">
+          <span>{t('desk_nav_write', 'Write')}</span>
+          <span
+            role="status"
+            className={
+              status === 'error'
+                ? 'text-desk-danger font-[600] max-w-[360px] truncate'
+                : 'text-desk-muted font-[500]'
+            }
+          >
+            {statusText}
+          </span>
+        </span>
+      }
+      width={600}
+      panelLabel={t('desk_write_preview_label', 'Preview on X')}
+      rail={<DeskWriteList current={post?.postId || null} />}
+      panel={
+        <>
+          {!!research.data && <DeskWriteResearch item={research.data} />}
+          <DeskWritePreview parts={doc.parts} quoteUrl={doc.quoteUrl} channel={channel} />
+        </>
+      }
+      actions={
+        <>
+          <DeskTooltip content={t('desk_shortcut_save_draft', 'Save draft')} shortcut="⌘S" describe={false}>
+            <DeskButton
+              variant="ghost"
+              className="hidden sm:inline-flex"
+              disabled={empty || locked}
+              loading={busy === 'draft'}
+              onClick={saveDraft}
+            >
+              {queued ? t('desk_write_move_to_drafts', 'Move to drafts') : t('desk_write_save_draft', 'Save draft')}
+            </DeskButton>
+          </DeskTooltip>
+          <div className="inline-flex">
+            <DeskTooltip content={t('desk_write_schedule_hint', 'Pick a slot or type a time')} shortcut="S" describe={false}>
+              <DeskButton
+                variant="primary"
+                className="rounded-e-none"
+                disabled={empty || locked}
+                onClick={openSchedule}
+              >
+                {t('desk_write_schedule', 'Schedule')}
+              </DeskButton>
+            </DeskTooltip>
+            <DeskTooltip
+              content={
+                <span className="flex flex-col items-start gap-[2px] py-[2px]">
+                  <span className="font-[700]">{t('desk_write_next_free_slot', 'Next free slot')}</span>
+                  <span className="font-[500]">
+                    {nextFree
+                      ? `${formatDayTime(new Date(nextFree.slot))} (America › Toronto)`
+                      : t('desk_write_no_free_slot', 'No free slot in the next 7 days')}
+                  </span>
+                  <span className="font-[500] opacity-80">
+                    {t('desk_write_jitter', 'A few minutes of jitter are added on top.')}
+                  </span>
+                </span>
+              }
+              shortcut="⌘⌥↵"
+            >
+              <button
+                type="button"
+                aria-label={t('desk_write_add_next_slot', 'Add to queue in the next free slot')}
+                disabled={empty || locked || busy === 'queue'}
+                onClick={addToQueue}
+                className="h-[34px] w-[34px] inline-flex items-center justify-center rounded-e-[8px] bg-desk-accent text-desk-on-accent border-s border-[rgba(255,255,255,0.35)] hover:opacity-90 disabled:opacity-45"
+              >
+                <DeskIcon name="arrow" />
+              </button>
+            </DeskTooltip>
+          </div>
+          <DeskTooltip content={t('desk_shortcut_post_now', 'Publish now')} shortcut="⌘⇧↵" describe={false}>
+            <DeskButton disabled={empty || locked} onClick={() => setConfirmNow(true)}>
+              {t('desk_write_publish', 'Publish')}
+            </DeskButton>
+          </DeskTooltip>
+          <span aria-hidden="true" className="hidden lg:block w-px h-[20px] bg-desk-border mx-[2px]" />
+          <DeskTooltip content={t('desk_write_preview_label', 'Preview on X')} shortcut="]" describe={false}>
+            <DeskIconButton
+              icon="eye"
+              className="hidden lg:inline-flex"
+              active={panelOpen}
+              aria-pressed={panelOpen}
+              label={t('desk_write_preview_label', 'Preview on X')}
+              onClick={togglePanel}
+            />
+          </DeskTooltip>
+        </>
+      }
+    >
+      <h1 className="sr-only">{t('desk_nav_write', 'Write')}</h1>
+      {!channelId && channelId !== undefined && (
+        <p role="alert" className="mb-[16px] px-[12px] py-[8px] rounded-[8px] bg-desk-warning-soft text-desk-warning text-[13px] font-[600]">
+          {t('desk_write_no_channel', 'The desk has no channel yet (GROWTH_DESK_INTEGRATION_ID), so nothing can be saved.')}
+        </p>
+      )}
+      {locked && (
+        <p role="status" className="mb-[16px] px-[12px] py-[8px] rounded-[8px] bg-desk-accent-soft text-desk-accent text-[13px] font-[600]">
+          {t('desk_write_locked_note', 'This post is due in under 2 minutes and is being published. It can’t be edited now.')}
+        </p>
+      )}
+      <DeskWriteComposer
+        parts={doc.parts}
+        quoteUrl={doc.quoteUrl}
+        showQuote={showQuote}
+        channel={channel}
+        readOnly={locked}
+        onText={(index, text) => updatePart(index, (p) => ({ ...p, text }))}
+        onAddPart={addPart}
+        onRemovePart={removePart}
+        onMovePart={movePart}
+        onPickMedia={setPickerFor}
+        onRemoveMedia={(index, id) => updatePart(index, (p) => ({ ...p, media: p.media.filter((m) => m.id !== id) }))}
+        onAlt={(index, id, alt) =>
+          updatePart(index, (p) => ({
+            ...p,
+            media: p.media.map((m) => (m.id === id ? { ...m, alt: alt || undefined } : m)),
+          }))
+        }
+        onQuoteUrl={(quoteUrl) => setDoc((d) => ({ ...d, quoteUrl }))}
+        onFocusPart={setActivePart}
+        focusRequest={focusRequest}
+      />
+
+      {!locked && (
+        <div className="sticky bottom-[20px] mt-[24px] flex justify-center pointer-events-none">
+          <div
+            role="toolbar"
+            aria-label={t('desk_write_toolbar', 'Write')}
+            className="pointer-events-auto flex items-center gap-[2px] px-[8px] py-[6px] rounded-full bg-desk-bg shadow-[var(--desk-shadow-lg),0_0_0_1px_var(--desk-border)]"
+          >
+            <DeskTooltip content={t('desk_shortcut_quote', 'Quote a post')} shortcut="⌥Q" describe={false}>
+              <DeskButton variant="ghost" size="sm" onClick={toggleQuote}>
+                <DeskIcon name="quote" size={14} />
+                {t('desk_write_quote', 'Quote')}
+              </DeskButton>
+            </DeskTooltip>
+            <DeskTooltip content={t('desk_shortcut_add_image', 'Add an image to the post')} shortcut="⌥I" describe={false}>
+              <DeskIconButton
+                size="sm"
+                icon="media"
+                label={t('desk_shortcut_add_image', 'Add an image to the post')}
+                onClick={() => setPickerFor(activePart)}
+              />
+            </DeskTooltip>
+            <span aria-hidden="true" className="w-px h-[18px] bg-desk-border mx-[4px]" />
+            <DeskTooltip content={t('desk_shortcut_add_part', 'Add a post to the thread')} shortcut="⌘↵" describe={false}>
+              <DeskButton variant="ghost" size="sm" onClick={() => addPart(doc.parts.length - 1)}>
+                <DeskIcon name="plus" size={14} />
+                {t('desk_write_add_post', 'Add post')}
+              </DeskButton>
+            </DeskTooltip>
+            <DeskTooltip content={t('desk_shortcut_focus', 'Focus mode')} shortcut="⌘." describe={false}>
+              <DeskIconButton size="sm" icon="focus" label={t('desk_shortcut_focus', 'Focus mode')} onClick={toggleFocus} />
+            </DeskTooltip>
+          </div>
+        </div>
+      )}
+
+      <DeskMediaPicker
+        open={pickerFor !== null}
+        onClose={() => setPickerFor(null)}
+        max={Math.max(1, MAX_IMAGES - (pickerFor !== null ? doc.parts[pickerFor]?.media.length || 0 : 0))}
+        limitHint={t('desk_media_picker_x_limit', 'up to 4 images or 1 video on X')}
+        onSelect={(picked) => {
+          if (pickerFor === null) {
+            return;
+          }
+          const index = pickerFor;
+          updatePart(index, (p) => ({
+            ...p,
+            media: [
+              ...p.media,
+              ...picked
+                .filter((m) => !p.media.some((x) => x.id === m.id))
+                .map((m) => ({ id: m.id, path: m.path, alt: m.alt || undefined })),
+            ].slice(0, MAX_IMAGES),
+          }));
+          focusPart(index);
+        }}
+      />
+
+      <DeskWriteSchedule
+        open={scheduleOpen}
+        onClose={() => setScheduleOpen(false)}
+        slots={slots.data?.slots}
+        slotsLoading={slots.isLoading}
+        queue={queue.data?.posts || []}
+        postId={post?.postId || null}
+        busy={busy === 'queue'}
+        onNext={() => schedule('next')}
+        onSlot={(slot) => schedule('slot', { slot })}
+        onAt={(at) => schedule('at', { publishAt: at.toISOString() })}
+        reply={doc.reply}
+        onReply={replySetting}
+        onPreview={() => {
+          setScheduleOpen(false);
+          if (!panelOpen) {
+            togglePanel();
+          }
+        }}
+        channel={{ name: channel.name, handle: channel.handle, picture: channel.picture }}
+        bestTime={null}
+      />
+
+      <DeskDialog
+        open={confirmNow}
+        onClose={() => setConfirmNow(false)}
+        role="alertdialog"
+        title={t('desk_write_publish_now_title', 'Publish now to {{handle}}?', { handle: channel.handle || 'X' })}
+        description={
+          doc.parts.length > 1
+            ? t('desk_write_publish_now_thread', 'The thread of {{count}} posts goes out on X right away.', { count: doc.parts.length })
+            : t('desk_write_publish_now_single', 'It goes out on X right away.')
+        }
+        footer={
+          <>
+            <DeskButton onClick={() => setConfirmNow(false)}>{t('desk_cancel', 'Cancel')}</DeskButton>
+            <DeskButton variant="primary" data-desk-autofocus loading={busy === 'now'} onClick={publishNow}>
+              {t('desk_write_publish_now', 'Publish now')}
+            </DeskButton>
+          </>
+        }
+      />
+
+      <DeskPublished published={published} onClose={() => setPublished(null)} />
+    </DeskPage>
+  );
+};
+
+// After Post now: waits for X to confirm, then shows the post's link.
+const DeskPublished: FC<{
+  published: { postId: string; at: number } | null;
+  onClose: () => void;
+}> = ({ published, onClose }) => {
+  const t = useT();
+  const { data } = usePublishedLink(published?.postId || null);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    setSlow(false);
+    if (!published) {
+      return;
+    }
+    const timer = setTimeout(() => setSlow(true), 30000);
+    return () => clearTimeout(timer);
+  }, [published]);
+  const link = data?.releaseURL;
+  return (
+    <DeskDialog
+      open={!!published}
+      onClose={onClose}
+      title={link ? t('desk_write_published', 'Published') : t('desk_write_publishing', 'Publishing…')}
+      footer={
+        <>
+          <DeskButton onClick={onClose}>
+            {t('desk_write_write_another', 'Write another')} <DeskKbd keys={['escape']} />
+          </DeskButton>
+          {!!link && (
+            <a
+              href={link}
+              target="_blank"
+              rel="noreferrer"
+              data-desk-autofocus
+              className="h-[34px] px-[12px] inline-flex items-center gap-[6px] rounded-[8px] bg-desk-accent text-desk-on-accent text-[13px] font-[700] hover:opacity-90"
+            >
+              {t('desk_write_view_on_x', 'View on X')}
+              <DeskIcon name="external" size={14} />
+            </a>
+          )}
+        </>
+      }
+    >
+      {link ? (
+        <a href={link} target="_blank" rel="noreferrer" className="text-[14px] font-[600] text-desk-accent break-all hover:underline">
+          {link}
+        </a>
+      ) : (
+        <p className="text-[14px] font-[500] text-desk-muted" aria-live="polite">
+          {slow
+            ? t('desk_write_publishing_slow', 'X hasn’t confirmed it yet. It stays in the queue until it does; check Queue in a minute.')
+            : t('desk_write_publishing_wait', 'Waiting for X to confirm the post…')}
+        </p>
+      )}
+    </DeskDialog>
+  );
+};
