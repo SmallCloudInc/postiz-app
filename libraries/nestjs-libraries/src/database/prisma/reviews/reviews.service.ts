@@ -27,6 +27,7 @@ import {
   SendReplyDto,
 } from '@gitroom/nestjs-libraries/dtos/reviews/plan.replies.dto';
 import { IngestStatsDto } from '@gitroom/nestjs-libraries/dtos/reviews/ingest.stats.dto';
+import { GetReviewsRangeDto } from '@gitroom/nestjs-libraries/dtos/reviews/get.reviews.range.dto';
 import { GetReviewWinnersDto } from '@gitroom/nestjs-libraries/dtos/reviews/get.review.winners.dto';
 import { CreatePostDto } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
 import { SelectVariantDto } from '@gitroom/nestjs-libraries/dtos/reviews/select.variant.dto';
@@ -34,6 +35,7 @@ import { ApproveDayDto } from '@gitroom/nestjs-libraries/dtos/reviews/approve.da
 import { MoveReviewSlotDto } from '@gitroom/nestjs-libraries/dtos/reviews/move.review.slot.dto';
 import { findLinks } from '@gitroom/helpers/utils/strip.links';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
+import { State } from '@prisma/client';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -134,7 +136,23 @@ const SCHEDULABLE_STATUSES: ReviewStatus[] = ['planned', 'edited', 'approved'];
 const SCHEDULE_MIN_MINUTES = 2;
 const SCHEDULE_MAX_DAYS = 92;
 
+// a range read covers at most this many ET days, both ends included
+const RANGE_MAX_DAYS = 62;
+// cards per page of a range read
+const RANGE_PAGE_SIZE = 200;
+// where a card's post is: a draft is still planned, a queued post scheduled
+const PUBLISH_STATUSES: Record<State, string> = {
+  DRAFT: 'planned',
+  QUEUE: 'scheduled',
+  PUBLISHED: 'published',
+  ERROR: 'error',
+};
+
 type StatsEntry = { capturedAt: string; metrics: Record<string, number> };
+// a card as review reads select it
+type ReviewRow = Awaited<
+  ReturnType<ReviewsRepository['getReviewsBetween']>
+>[number];
 // what the card column holds, each field only when plan-day sent it
 type ReviewCard = {
   format?: ReviewCardFormat;
@@ -987,54 +1005,108 @@ export class ReviewsService {
       boardUrl: this.boardUrl(date),
       posts: reviews
         .filter((review) => !this.isReply(review.card))
-        .map(({ post, statsHistory, card, ...review }) => ({
-          ...review,
-          variants: this.parse(review.variants, {}),
-          flags: this.parse(review.flags, []),
-          ...this.fromCard(card),
-          settings: this.providerSettings(post.settings),
-          ...this.stats(
-            this.parse(review.latestStats, null),
-            review.statsUpdatedAt,
-            this.parse<StatsEntry[]>(statsHistory, []),
-            post.publishDate
-          ),
-          integrationId: post.integrationId,
-          state: post.state,
-          publishDate: post.publishDate,
-          ...this.release(post),
-        })),
+        .map((review) => this.postCard(review)),
       // the day's reply suggestions, dismissed ones included (with their
       // status), apart from the posts: they are in no slot
       replies: reviews
         .filter((review) => this.isReply(review.card))
-        .map(
-          ({
-            post,
-            statsHistory,
-            card,
-            variants,
-            selectedVariant,
-            flags,
-            rewriteNote,
-            ...review
-          }) => ({
-            ...review,
-            // already_replied once another reply to its post was sent
-            flags: this.parse(flags, []),
-            ...this.fromReplyCard(card),
-            ...this.stats(
-              this.parse(review.latestStats, null),
-              review.statsUpdatedAt,
-              this.parse<StatsEntry[]>(statsHistory, []),
-              post.publishDate
-            ),
-            integrationId: post.integrationId,
-            state: post.state,
-            publishDate: post.publishDate,
-            ...this.release(post),
-          })
-        ),
+        .map((review) => this.replyCard(review)),
+    };
+  }
+
+  // Every card of the ET board days `from` to `to` (both included, at most
+  // RANGE_MAX_DAYS), for an audit over weeks: each card as getReview returns
+  // it, plus its board day, its times in ET, its publish status, and its
+  // hook and final text. Posts and replies stay apart. Read-only: one query
+  // per page, nothing written, no provider called. Pages hold RANGE_PAGE_SIZE
+  // cards of both kinds in date then slot order, so a page filtered by
+  // `kind` can hold fewer, even none; keep reading until `nextCursor` is null.
+  async getReviewsRange(orgId: string, query: GetReviewsRangeDto) {
+    for (const date of [query.from, query.to]) {
+      if (
+        !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+        dayjs.utc(date, 'YYYY-MM-DD').format('YYYY-MM-DD') !== date
+      ) {
+        throw new UnprocessableEntityException(
+          `Invalid date ${date}, expected YYYY-MM-DD`
+        );
+      }
+    }
+    const days = dayjs.utc(query.to).diff(dayjs.utc(query.from), 'day') + 1;
+    if (days < 1) {
+      throw new UnprocessableEntityException(
+        `from ${query.from} is after to ${query.to}`
+      );
+    }
+    if (days > RANGE_MAX_DAYS) {
+      throw new UnprocessableEntityException(
+        `The range has ${days} days, at most ${RANGE_MAX_DAYS} can be read at once`
+      );
+    }
+
+    const kind = query.kind || 'all';
+    // each end is a midnight in ET, so a clock change in between is kept
+    const midnight = (date: string) =>
+      dayjs.tz(date, 'YYYY-MM-DD', DISPLAY_TIMEZONE).toDate();
+    const reviews = await this._reviewsRepository.getReviewsPage(
+      orgId,
+      midnight(query.from),
+      midnight(dayjs.utc(query.to).add(1, 'day').format('YYYY-MM-DD')),
+      RANGE_PAGE_SIZE + 1,
+      query.cursor ? this.fromRangeCursor(query.cursor) : undefined
+    );
+    const page = reviews.slice(0, RANGE_PAGE_SIZE);
+    const last = page[page.length - 1];
+    const cards = page.map(({ createdAt, ...review }) => review);
+
+    return {
+      from: query.from,
+      to: query.to,
+      timezone: DISPLAY_TIMEZONE,
+      kind,
+      posts:
+        kind === 'reply'
+          ? []
+          : cards
+              .filter((review) => !this.isReply(review.card))
+              .map((review) => {
+                const card = this.postCard(review);
+                return {
+                  ...this.rangeFields(review),
+                  ...card,
+                  // replies carry kind: 'reply' already
+                  kind: 'post' as const,
+                  hook: {
+                    variant: card.selectedVariant,
+                    text: card.variants[card.selectedVariant] ?? null,
+                  },
+                  finalText:
+                    card.approvedText ??
+                    card.variants[card.selectedVariant] ??
+                    card.originalText,
+                  edited: card.approvedText !== null,
+                };
+              }),
+      replies:
+        kind === 'post'
+          ? []
+          : cards
+              .filter((review) => this.isReply(review.card))
+              .map((review) => {
+                const card = this.replyCard(review);
+                return {
+                  ...this.rangeFields(review),
+                  ...card,
+                  // what Send publishes (or published), as sendReply picks it
+                  finalText:
+                    card.approvedText ?? card.plannedText ?? card.originalText,
+                  edited: card.approvedText !== null,
+                };
+              }),
+      nextCursor:
+        reviews.length > RANGE_PAGE_SIZE && last
+          ? this.toRangeCursor(last)
+          : null,
     };
   }
 
@@ -1865,6 +1937,106 @@ export class ReviewsService {
       source: card.source ?? null,
       backfilled: !!card.backfilled,
     };
+  }
+
+  // a post card as review reads return it
+  private postCard({ post, statsHistory, card, ...review }: ReviewRow) {
+    return {
+      ...review,
+      variants: this.parse<Record<string, string>>(review.variants, {}),
+      flags: this.parse(review.flags, []),
+      ...this.fromCard(card),
+      settings: this.providerSettings(post.settings),
+      ...this.stats(
+        this.parse(review.latestStats, null),
+        review.statsUpdatedAt,
+        this.parse<StatsEntry[]>(statsHistory, []),
+        post.publishDate
+      ),
+      integrationId: post.integrationId,
+      state: post.state,
+      publishDate: post.publishDate,
+      ...this.release(post),
+    };
+  }
+
+  // a reply card as review reads return it: no hooks, no slot
+  private replyCard({
+    post,
+    statsHistory,
+    card,
+    variants,
+    selectedVariant,
+    flags,
+    rewriteNote,
+    ...review
+  }: ReviewRow) {
+    return {
+      ...review,
+      // already_replied once another reply to its post was sent
+      flags: this.parse(flags, []),
+      ...this.fromReplyCard(card),
+      ...this.stats(
+        this.parse(review.latestStats, null),
+        review.statsUpdatedAt,
+        this.parse<StatsEntry[]>(statsHistory, []),
+        post.publishDate
+      ),
+      integrationId: post.integrationId,
+      state: post.state,
+      publishDate: post.publishDate,
+      ...this.release(post),
+    };
+  }
+
+  // what a range read adds to a card: its board day, its times in ET and
+  // where its post is on the way out
+  private rangeFields(review: ReviewRow) {
+    return {
+      boardDate: this.boardDate(review.plannedSlot),
+      plannedSlotET: this.describeSlot(review.plannedSlot),
+      publishDateET: this.describeSlot(review.post.publishDate),
+      publishStatus: PUBLISH_STATUSES[review.post.state],
+    };
+  }
+
+  // the last card of a range page, so the next page starts after it
+  private toRangeCursor(review: {
+    plannedSlot: Date;
+    createdAt: Date;
+    postId: string;
+  }) {
+    return Buffer.from(
+      JSON.stringify([
+        review.plannedSlot.toISOString(),
+        review.createdAt.toISOString(),
+        review.postId,
+      ])
+    ).toString('base64url');
+  }
+
+  private fromRangeCursor(cursor: string) {
+    const value = this.parse<unknown>(
+      Buffer.from(cursor, 'base64url').toString(),
+      null
+    );
+    if (
+      Array.isArray(value) &&
+      value.length === 3 &&
+      value.every((part) => typeof part === 'string')
+    ) {
+      const [plannedSlot, createdAt, postId] = value as string[];
+      if (dayjs(plannedSlot).isValid() && dayjs(createdAt).isValid()) {
+        return {
+          plannedSlot: new Date(plannedSlot),
+          createdAt: new Date(createdAt),
+          postId,
+        };
+      }
+    }
+    throw new UnprocessableEntityException(
+      'Invalid cursor, pass the nextCursor of the previous page'
+    );
   }
 
   // a reply suggestion's card, planned by plan-replies

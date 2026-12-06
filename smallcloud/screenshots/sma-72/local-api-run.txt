@@ -1,0 +1,197 @@
+## 0 backfill the post published before the board (SMA-66), so the range has a backfilled card
+{"updated":["sma72-old"],"backfilled":["sma72-old"],"notFound":[]}
+
+## 1 refusals: each is a 422 and writes nothing
+-- from=2026-10-01&to=2026-12-05
+{"message":"The range has 66 days, at most 62 can be read at once","error":"Unprocessable Entity","statusCode":422}
+HTTP 422
+-- from=2026-12-05&to=2026-12-01
+{"message":"from 2026-12-05 is after to 2026-12-01","error":"Unprocessable Entity","statusCode":422}
+HTTP 422
+-- from=2026-02-30&to=2026-03-01
+{"message":"Invalid date 2026-02-30, expected YYYY-MM-DD","error":"Unprocessable Entity","statusCode":422}
+HTTP 422
+-- from=2026-12-1&to=2026-12-05
+{"message":"Invalid date 2026-12-1, expected YYYY-MM-DD","error":"Unprocessable Entity","statusCode":422}
+HTTP 422
+-- from=2026-12-01&to=2026-12-05&cursor=bm90LWEtY3Vyc29y
+{"message":"Invalid cursor, pass the nextCursor of the previous page","error":"Unprocessable Entity","statusCode":422}
+HTTP 422
+-- kind=tweets (an unknown kind, refused by validation)
+{"message":["kind must be one of the following values: post, reply, all"],"error":"Bad Request","statusCode":400}
+HTTP 400
+
+
+## 2 the whole 62 days (Oct 5 to Dec 5 ET), page by page, checked card by card against get_review
+page 1: 120 posts, 80 replies, first 2026-10-05, nextCursor yes
+page 2: 66 posts, 44 replies, first 2026-11-13, nextCursor null
+2026-10-05 to 2026-12-05 kind=all: 2 pages, 186 posts, 124 replies, 310 distinct (duplicates: 0), backfilled: 1, replies in posts: 0, posts in replies: 0
+posts in date and slot order: true, replies: true
+get_review, 62 days: 310 cards identical to the range, 0 differences, 0 cards in the range and in no day
+
+## 3 kind=post and kind=reply: only that kind, in the same pages
+page 1: 20 posts, 0 replies, first 2026-11-29, nextCursor null
+2026-11-29 to 2026-12-05 kind=post: 1 pages, 20 posts, 0 replies, 20 distinct (duplicates: 0), backfilled: 0, replies in posts: 0, posts in replies: 0
+posts in date and slot order: true, replies: true
+get_review, 7 days: 20 cards identical to the range, 0 differences, 0 cards in the range and in no day
+page 1: 0 posts, 14 replies, first 2026-11-29, nextCursor null
+2026-11-29 to 2026-12-05 kind=reply: 1 pages, 0 posts, 14 replies, 14 distinct (duplicates: 0), backfilled: 0, replies in posts: 0, posts in replies: 0
+posts in date and slot order: true, replies: true
+get_review, 7 days: 14 cards identical to the range, 0 differences, 0 cards in the range and in no day
+
+## 4 Dec 1 to Dec 5 ET in full: an edited card, a failed one, a queued one, a draft; the deleted post (sma72-1202-3) is left out
+{"from":"2026-12-01","to":"2026-12-05","timezone":"America/Toronto","kind":"all","nextCursor":null,"posts":14,"replies":10}
+{"postId":"sma72-1201-1","boardDate":"2026-12-01","plannedSlotET":"Tue Dec 1, 2026 9:00 AM ET (14:00 UTC)","status":"scheduled","publishStatus":"published","format":"how_to","hook":{"variant":"B","text":"Hook B sma72-1201-1"},"edited":true,"finalText":"His edit of post 1","releaseId":"1992012011"}
+{"postId":"sma72-1201-2","boardDate":"2026-12-01","plannedSlotET":"Tue Dec 1, 2026 12:30 PM ET (17:30 UTC)","status":"scheduled","publishStatus":"error","format":"how_to","hook":{"variant":"B","text":"Hook B sma72-1201-2"},"edited":false,"finalText":"Hook B sma72-1201-2","releaseId":null}
+{"postId":"sma72-1201-3","boardDate":"2026-12-01","plannedSlotET":"Tue Dec 1, 2026 8:00 PM ET (01:00 UTC)","status":"scheduled","publishStatus":"published","format":"wins_list","hook":{"variant":"C","text":"Hook C sma72-1201-3"},"edited":false,"finalText":"Hook C sma72-1201-3","releaseId":"1992012013"}
+{"postId":"sma72-1202-1","boardDate":"2026-12-02","plannedSlotET":"Wed Dec 2, 2026 9:00 AM ET (14:00 UTC)","status":"scheduled","publishStatus":"published","format":"wins_list","hook":{"variant":"C","text":"Hook C sma72-1202-1"},"edited":false,"finalText":"Hook C sma72-1202-1","releaseId":"1992012021"}
+{"postId":"sma72-1202-2","boardDate":"2026-12-02","plannedSlotET":"Wed Dec 2, 2026 12:30 PM ET (17:30 UTC)","status":"scheduled","publishStatus":"published","format":"wins_list","hook":{"variant":"C","text":"Hook C sma72-1202-2"},"edited":false,"finalText":"Hook C sma72-1202-2","releaseId":"1992012022"}
+{"postId":"sma72-1203-1","boardDate":"2026-12-03","plannedSlotET":"Thu Dec 3, 2026 9:00 AM ET (14:00 UTC)","status":"scheduled","publishStatus":"published","format":"other","hook":{"variant":"A","text":"Hook A sma72-1203-1"},"edited":false,"finalText":"Hook A sma72-1203-1","releaseId":"1992012031"}
+{"postId":"sma72-1203-2","boardDate":"2026-12-03","plannedSlotET":"Thu Dec 3, 2026 12:30 PM ET (17:30 UTC)","status":"scheduled","publishStatus":"published","format":"other","hook":{"variant":"A","text":"Hook A sma72-1203-2"},"edited":false,"finalText":"Hook A sma72-1203-2","releaseId":"1992012032"}
+{"postId":"sma72-1203-3","boardDate":"2026-12-03","plannedSlotET":"Thu Dec 3, 2026 8:00 PM ET (01:00 UTC)","status":"scheduled","publishStatus":"published","format":"build_log","hook":{"variant":"B","text":"Hook B sma72-1203-3"},"edited":false,"finalText":"Hook B sma72-1203-3","releaseId":"1992012033"}
+{"postId":"sma72-1204-1","boardDate":"2026-12-04","plannedSlotET":"Fri Dec 4, 2026 9:00 AM ET (14:00 UTC)","status":"scheduled","publishStatus":"published","format":"build_log","hook":{"variant":"B","text":"Hook B sma72-1204-1"},"edited":false,"finalText":"Hook B sma72-1204-1","releaseId":"1992012041"}
+{"postId":"sma72-1204-2","boardDate":"2026-12-04","plannedSlotET":"Fri Dec 4, 2026 12:30 PM ET (17:30 UTC)","status":"scheduled","publishStatus":"published","format":"build_log","hook":{"variant":"B","text":"Hook B sma72-1204-2"},"edited":false,"finalText":"Hook B sma72-1204-2","releaseId":"1992012042"}
+{"postId":"sma72-1204-3","boardDate":"2026-12-04","plannedSlotET":"Fri Dec 4, 2026 8:00 PM ET (01:00 UTC)","status":"scheduled","publishStatus":"published","format":"how_to","hook":{"variant":"C","text":"Hook C sma72-1204-3"},"edited":false,"finalText":"Hook C sma72-1204-3","releaseId":"1992012043"}
+{"postId":"sma72-1205-1","boardDate":"2026-12-05","plannedSlotET":"Sat Dec 5, 2026 9:00 AM ET (14:00 UTC)","status":"scheduled","publishStatus":"published","format":"how_to","hook":{"variant":"C","text":"Hook C sma72-1205-1"},"edited":false,"finalText":"Hook C sma72-1205-1","releaseId":"1992012051"}
+{"postId":"sma72-1205-2","boardDate":"2026-12-05","plannedSlotET":"Sat Dec 5, 2026 12:30 PM ET (17:30 UTC)","status":"planned","publishStatus":"planned","format":"how_to","hook":{"variant":"C","text":"Hook C sma72-1205-2"},"edited":false,"finalText":"Hook C sma72-1205-2","releaseId":null}
+{"postId":"sma72-1205-3","boardDate":"2026-12-05","plannedSlotET":"Sat Dec 5, 2026 8:00 PM ET (01:00 UTC)","status":"scheduled","publishStatus":"scheduled","format":"wins_list","hook":{"variant":"A","text":"Hook A sma72-1205-3"},"edited":false,"finalText":"Hook A sma72-1205-3","releaseId":null}
+one post card in full:
+{
+ "boardDate": "2026-12-01",
+ "plannedSlotET": "Tue Dec 1, 2026 9:00 AM ET (14:00 UTC)",
+ "publishDateET": "Tue Dec 1, 2026 9:00 AM ET (14:00 UTC)",
+ "publishStatus": "published",
+ "postId": "sma72-1201-1",
+ "status": "scheduled",
+ "variants": {
+  "A": "Hook A sma72-1201-1",
+  "B": "Hook B sma72-1201-1",
+  "C": "Hook C sma72-1201-1"
+ },
+ "selectedVariant": "B",
+ "originalText": "Hook A sma72-1201-1",
+ "approvedText": "His edit of post 1",
+ "flags": [],
+ "rewriteNote": null,
+ "plannedSlot": "2026-12-01T14:00:00.000Z",
+ "latestStats": {
+  "impressions": 1235,
+  "likes": 20
+ },
+ "statsUpdatedAt": "2026-12-02T15:00:00.000Z",
+ "takingOff": false,
+ "updatedAt": "2026-12-06T04:06:13.370Z",
+ "format": "how_to",
+ "notes": null,
+ "source": null,
+ "backfilled": false,
+ "settings": {},
+ "statsUpdatedAtET": "Wed Dec 2, 2026 10:00 AM ET (15:00 UTC)",
+ "statsWindows": {
+  "1h": {
+   "capturedAt": "2026-12-01T15:05:00.000Z",
+   "capturedAtET": "Tue Dec 1, 2026 10:05 AM ET (15:05 UTC)",
+   "metrics": {
+    "impressions": 100,
+    "likes": 3
+   }
+  },
+  "24h": {
+   "capturedAt": "2026-12-02T15:00:00.000Z",
+   "capturedAtET": "Wed Dec 2, 2026 10:00 AM ET (15:00 UTC)",
+   "metrics": {
+    "impressions": 1235,
+    "likes": 20
+   }
+  },
+  "7d": null
+ },
+ "statsHistory": [
+  {
+   "capturedAt": "2026-12-01T15:05:00.000Z",
+   "capturedAtET": "Tue Dec 1, 2026 10:05 AM ET (15:05 UTC)",
+   "metrics": {
+    "impressions": 100,
+    "likes": 3
+   }
+  },
+  {
+   "capturedAt": "2026-12-02T15:00:00.000Z",
+   "capturedAtET": "Wed Dec 2, 2026 10:00 AM ET (15:00 UTC)",
+   "metrics": {
+    "impressions": 1235,
+    "likes": 20
+   }
+  }
+ ],
+ "integrationId": "sma72-x",
+ "state": "PUBLISHED",
+ "publishDate": "2026-12-01T14:00:00.000Z",
+ "releaseURL": "https://x.com/sma72local/status/1992012011",
+ "releaseId": "1992012011",
+ "kind": "post",
+ "hook": {
+  "variant": "B",
+  "text": "Hook B sma72-1201-1"
+ },
+ "finalText": "His edit of post 1",
+ "edited": true
+}
+one reply card in full:
+{
+ "boardDate": "2026-12-01",
+ "plannedSlotET": "Tue Dec 1, 2026 12:00 AM ET (05:00 UTC)",
+ "publishDateET": "Tue Dec 1, 2026 12:00 AM ET (05:00 UTC)",
+ "publishStatus": "planned",
+ "postId": "sma72-r1201-2",
+ "status": "planned",
+ "originalText": "Reply draft sma72-r1201-2",
+ "approvedText": null,
+ "plannedSlot": "2026-12-01T05:00:00.000Z",
+ "latestStats": null,
+ "statsUpdatedAt": null,
+ "takingOff": false,
+ "updatedAt": "2026-12-06T04:06:13.370Z",
+ "flags": [],
+ "kind": "reply",
+ "plannedText": "Reply as Social sent it sma72-r1201-2",
+ "targetPostId": "188801201",
+ "targetUrl": "https://x.com/someone/status/188801201",
+ "targetText": "The post he replies to",
+ "authorHandle": "someone",
+ "authorFollowers": 1200,
+ "whyReply": "On topic",
+ "statsUpdatedAtET": null,
+ "statsWindows": {
+  "1h": null,
+  "24h": null,
+  "7d": null
+ },
+ "statsHistory": [],
+ "integrationId": "sma72-x",
+ "state": "DRAFT",
+ "publishDate": "2026-12-01T05:00:00.000Z",
+ "releaseURL": null,
+ "releaseId": null,
+ "finalText": "Reply as Social sent it sma72-r1201-2",
+ "edited": false
+}
+HTTP 200
+
+## 5 the backfilled card on its ET publish day (Nov 3)
+{"postId":"sma72-1103-1","backfilled":false,"publishStatus":"published","publishDateET":"Tue Nov 3, 2026 9:00 AM ET (14:00 UTC)","latestStats":{"impressions":1207,"likes":20},"history":2}
+{"postId":"sma72-old","backfilled":true,"publishStatus":"published","publishDateET":"Tue Nov 3, 2026 11:00 AM ET (16:00 UTC)","latestStats":{"impressions":4200,"likes":77},"history":1}
+{"postId":"sma72-1103-2","backfilled":false,"publishStatus":"published","publishDateET":"Tue Nov 3, 2026 12:30 PM ET (17:30 UTC)","latestStats":{"impressions":1207,"likes":20},"history":2}
+{"postId":"sma72-1103-3","backfilled":false,"publishStatus":"published","publishDateET":"Tue Nov 3, 2026 8:00 PM ET (01:00 UTC)","latestStats":{"impressions":1208,"likes":20},"history":2}
+
+## 6 queries per page: Postgres statement log while reading the 62 days (2 pages)
+page 1: 120 posts, 80 replies, first 2026-10-05, nextCursor yes
+page 2: 66 posts, 44 replies, first 2026-11-13, nextCursor null
+2026-10-05 to 2026-12-05 kind=all: 2 pages, 186 posts, 124 replies, 310 distinct (duplicates: 0), backfilled: 1, replies in posts: 0, posts in replies: 0
+      2 SELECT Organization
+      2 SELECT Post
+      2 SELECT PostReview
+      2 SELECT Subscription
+
+## 7 nothing was written by any range read
+PostReview and Post tables identical
