@@ -20,6 +20,10 @@ import {
   GetReviewDto,
   ReviewStatus,
 } from '@gitroom/nestjs-libraries/dtos/reviews/get.review.dto';
+import {
+  PlanRepliesDto,
+  PlanReplyDto,
+} from '@gitroom/nestjs-libraries/dtos/reviews/plan.replies.dto';
 import { IngestStatsDto } from '@gitroom/nestjs-libraries/dtos/reviews/ingest.stats.dto';
 import { GetReviewWinnersDto } from '@gitroom/nestjs-libraries/dtos/reviews/get.review.winners.dto';
 import { CreatePostDto } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
@@ -103,6 +107,15 @@ const REPLANNABLE_STATUSES: ReviewStatus[] = ['planned', 'flagged', 'revising'];
 // only these cards can be removed by plan-day, one by one or by replacing
 // their day; any other card stays on the board
 const REMOVABLE_STATUSES: ReviewStatus[] = ['planned'];
+// a reply card he can still dismiss on the board
+const DISMISSABLE_STATUSES: ReviewStatus[] = [
+  'planned',
+  'edited',
+  'flagged',
+  'revising',
+];
+// active reply cards (not dismissed, not published) an ET day can hold
+const REPLY_CARDS_PER_DAY = 5;
 // approving the day schedules these; flagged and revising cards stay drafts
 const SCHEDULABLE_STATUSES: ReviewStatus[] = ['planned', 'edited', 'approved'];
 // the same window as postiz-drafts.schedule
@@ -115,6 +128,16 @@ type ReviewCard = {
   format?: ReviewCardFormat;
   notes?: string;
   source?: string;
+};
+// the card column of a reply suggestion, as plan-replies sent it
+type ReplyCard = {
+  kind: 'reply';
+  targetPostId: string;
+  targetUrl: string;
+  targetText: string;
+  authorHandle: string;
+  authorFollowers?: number;
+  whyReply: string;
 };
 // one problem in a plan-day request; index is the post's place in posts, or
 // null for the request itself (the timezone)
@@ -195,6 +218,8 @@ export class ReviewsService {
         ? 'It is also in posts'
         : !post || post.deletedAt
         ? 'It was not found'
+        : this.isReply(post.review?.card)
+        ? 'It is a reply card, remove it with plan-replies'
         : this.refuseToRemove(post.review?.status as ReviewStatus, post);
       if (reason) {
         errors.push({
@@ -219,7 +244,7 @@ export class ReviewsService {
           if (first !== index) {
             problems.push(`Post ${item.postId} is also at posts[${first}]`);
           }
-          const reason = this.refuseToPlan(item.postId, existingPost);
+          const reason = this.refuseToPlan(item.postId, existingPost, false);
           if (reason) {
             problems.push(reason);
           }
@@ -326,16 +351,18 @@ export class ReviewsService {
 
     // The cards in the request's slots and on the day it replaces. Replacing
     // the day removes its planned cards that are not in the request; the
-    // others stay and are listed as skipped, with the reason.
+    // others stay and are listed as skipped, with the reason. Reply cards
+    // are in no slot, plan-day leaves them alone.
     const inSlots = slots.filter(Boolean) as Date[];
-    const cards =
+    const cards = (
       inSlots.length || day
         ? await this._reviewsRepository.getCardsToPlanAround(
             orgId,
             inSlots,
             day
           )
-        : [];
+        : []
+    ).filter((card) => !this.isReply(card.card));
     const toRemove = new Set(removeIds);
     const skipped = [];
     for (const card of cards) {
@@ -490,6 +517,271 @@ export class ReviewsService {
     };
   }
 
+  // Plans the reply suggestions of an ET day: each one is a draft post (never
+  // queued or scheduled) with a review card of kind "reply", on that day but
+  // in no slot. Replies with a postId keep their id; `remove` removes planned
+  // reply cards. A day holds at most REPLY_CARDS_PER_DAY active reply cards
+  // (not dismissed, not published). Like planDay, the whole request is
+  // checked first, and a 422 lists every problem before anything is written.
+  async planReplies(orgId: string, body: PlanRepliesDto) {
+    const replies = body.replies || [];
+    const removeIds = [...new Set(body.remove || [])];
+    const errors: PlanDayError[] = [];
+    const refuse = (index: number | null, messages: string[]) => {
+      const item = index === null ? undefined : replies[index];
+      for (const message of messages) {
+        errors.push({
+          index,
+          ...(item?.postId ? { postId: item.postId } : {}),
+          message,
+        });
+      }
+    };
+
+    // the day, from midnight to midnight in ET; its cards are planned at
+    // midnight, the board shows them apart from the slots
+    const from = dayjs
+      .tz(body.date, 'YYYY-MM-DD', DISPLAY_TIMEZONE)
+      .startOf('day');
+    const day = from.isValid()
+      ? { from: from.toDate(), to: from.add(1, 'day').toDate() }
+      : undefined;
+    if (!day) {
+      refuse(null, [`Invalid date ${body.date}`]);
+    } else if (body.date < this.boardDate(new Date())) {
+      refuse(null, [`The date ${body.date} has passed`]);
+    }
+
+    if (!replies.length && !removeIds.length) {
+      refuse(null, ['Nothing to plan or remove']);
+    }
+
+    const requested = replies.map((r) => r.postId).filter(Boolean) as string[];
+    const ids = [...new Set([...requested, ...removeIds])];
+    const existing = ids.length
+      ? await this._reviewsRepository.getPostsToPlan(orgId, ids)
+      : [];
+
+    for (const postId of removeIds) {
+      const post = existing.find((p) => p.id === postId);
+      const reason = requested.includes(postId)
+        ? 'It is also in replies'
+        : !post || post.deletedAt
+        ? 'It was not found'
+        : !this.isReply(post.review?.card)
+        ? 'It is not a reply card, remove it with plan-day'
+        : this.refuseToRemove(post.review?.status as ReviewStatus, post);
+      if (reason) {
+        errors.push({
+          index: null,
+          postId,
+          message: `Post ${postId} can't be removed. ${reason}`,
+        });
+      }
+    }
+
+    const planned = await Promise.all(
+      replies.map(async (item, index) => {
+        const problems: string[] = [];
+        const existingPost = existing.find((p) => p.id === item.postId);
+
+        if (item.postId) {
+          const first = replies.findIndex((r) => r.postId === item.postId);
+          if (first !== index) {
+            problems.push(`Post ${item.postId} is also at replies[${first}]`);
+          }
+          const reason = this.refuseToPlan(item.postId, existingPost, true);
+          if (reason) {
+            problems.push(reason);
+          }
+        }
+
+        let post: CreatePostDto | undefined;
+        try {
+          post = await this._postsService.mapTypeToPost(
+            {
+              type: 'draft',
+              shortLink: false,
+              date: (day?.from || new Date()).toISOString(),
+              tags: [],
+              posts: [
+                {
+                  integration: { id: item.integrationId },
+                  ...(existingPost?.group ? { group: existingPost.group } : {}),
+                  value: [
+                    {
+                      ...(item.postId ? { id: item.postId } : {}),
+                      content: item.text,
+                      image: [],
+                    },
+                  ],
+                  settings: {} as any,
+                },
+              ],
+            } as CreatePostDto,
+            orgId
+          );
+        } catch (err) {
+          problems.push(...this.inputErrors(err));
+        }
+
+        refuse(index, problems);
+        if (problems.length || !post || !day) {
+          return undefined;
+        }
+        return { item, post, plannedSlot: day.from };
+      })
+    );
+
+    // the day's active reply cards once the request is applied: those that
+    // stay, the ones re-planned onto it and the new ones
+    if (day) {
+      const toRemove = new Set(removeIds);
+      const active = new Set(
+        (
+          await this._reviewsRepository.getReviewsBetween(
+            orgId,
+            day.from,
+            day.to
+          )
+        )
+          .filter(
+            (card) =>
+              this.isReply(card.card) &&
+              card.status !== 'dismissed' &&
+              card.post.state !== 'PUBLISHED' &&
+              !toRemove.has(card.postId)
+          )
+          .map((card) => card.postId)
+      );
+      requested.forEach((postId) => active.add(postId));
+      const count = active.size + replies.filter((r) => !r.postId).length;
+      if (count > REPLY_CARDS_PER_DAY) {
+        refuse(null, [
+          `${body.date} would have ${count} active reply cards, at most ${REPLY_CARDS_PER_DAY} are allowed: remove some or plan them on another day`,
+        ]);
+      }
+    }
+
+    if (errors.length) {
+      errors.sort((a, b) => (a.index ?? -1) - (b.index ?? -1));
+      throw new UnprocessableEntityException({
+        statusCode: 422,
+        error: 'Unprocessable Entity',
+        message: errors.map(({ index, message }) =>
+          index === null ? message : `replies[${index}]: ${message}`
+        ),
+        errors,
+      });
+    }
+
+    const removed = [];
+    const skipped = [];
+    for (const postId of removeIds) {
+      const post = existing.find((p) => p.id === postId);
+      const plannedSlot = post?.review?.plannedSlot;
+      try {
+        await this._reviewsRepository.removePlanned(
+          orgId,
+          postId,
+          REMOVABLE_STATUSES
+        );
+      } catch (err) {
+        // a refused conditional write means it changed since it was read
+        if (!(err instanceof BadRequestException)) {
+          throw err;
+        }
+        skipped.push({
+          postId,
+          status: post?.review?.status,
+          state: post?.state,
+          reason: 'It changed while removing it, reload the board',
+        });
+        continue;
+      }
+      removed.push({
+        postId,
+        boardDate: plannedSlot ? this.boardDate(plannedSlot) : null,
+      });
+    }
+
+    const result = [];
+    for (const plan of planned) {
+      if (!plan) {
+        continue;
+      }
+      const [created] = await this._postsService.createPost(
+        orgId,
+        plan.post,
+        'API',
+        !!plan.item.postId
+      );
+      const content = plan.post.posts[0].value[0].content;
+      const review = await this._reviewsRepository.upsertPlanned(
+        orgId,
+        created.postId,
+        {
+          variants: JSON.stringify({ A: content }),
+          selectedVariant: 'A',
+          originalText: content,
+          plannedSlot: plan.plannedSlot,
+          card: this.toReplyCard(plan.item),
+        }
+      );
+      result.push({
+        postId: review.postId,
+        status: review.status,
+        originalText: content,
+        ...this.fromReplyCard(review.card),
+        integrationId: created.integration,
+        boardDate: body.date,
+      });
+    }
+
+    return {
+      boardDate: body.date,
+      boardUrl: this.boardUrl(body.date),
+      replies: result,
+      removed,
+      skipped,
+    };
+  }
+
+  // Dismisses a reply card on the board: it leaves the Replies section and
+  // the API can no longer re-plan or remove it. Its draft stays a draft, so
+  // nothing is published or deleted.
+  async dismissReply(orgId: string, postId: string) {
+    const review = await this._reviewsRepository.getReviewForSlot(
+      orgId,
+      postId
+    );
+    if (!review) {
+      throw new NotFoundException(`Post ${postId} has no review`);
+    }
+    if (!this.isReply(review.card)) {
+      throw new BadRequestException(
+        `Post ${postId} is not a reply card, only reply cards can be dismissed`
+      );
+    }
+    const status = review.status as ReviewStatus;
+    if (!DISMISSABLE_STATUSES.includes(status)) {
+      throw new BadRequestException(
+        `Post ${postId} is ${status} on the review board and can't be dismissed`
+      );
+    }
+    if (review.post.state !== 'DRAFT') {
+      throw new BadRequestException(
+        `Post ${postId} is not a draft (${review.post.state}) and can't be dismissed`
+      );
+    }
+    await this._reviewsRepository.dismissReply(
+      orgId,
+      postId,
+      DISMISSABLE_STATUSES
+    );
+    return { postId, status: 'dismissed' };
+  }
+
   async getReview(orgId: string, query: GetReviewDto) {
     const tz = this.timezone(query.timezone);
     const date = query.date || dayjs().tz(tz).format('YYYY-MM-DD');
@@ -509,23 +801,54 @@ export class ReviewsService {
       date,
       timezone: tz,
       boardUrl: this.boardUrl(date),
-      posts: reviews.map(({ post, statsHistory, card, ...review }) => ({
-        ...review,
-        variants: this.parse(review.variants, {}),
-        flags: this.parse(review.flags, []),
-        ...this.fromCard(card),
-        settings: this.providerSettings(post.settings),
-        ...this.stats(
-          this.parse(review.latestStats, null),
-          review.statsUpdatedAt,
-          this.parse<StatsEntry[]>(statsHistory, []),
-          post.publishDate
+      posts: reviews
+        .filter((review) => !this.isReply(review.card))
+        .map(({ post, statsHistory, card, ...review }) => ({
+          ...review,
+          variants: this.parse(review.variants, {}),
+          flags: this.parse(review.flags, []),
+          ...this.fromCard(card),
+          settings: this.providerSettings(post.settings),
+          ...this.stats(
+            this.parse(review.latestStats, null),
+            review.statsUpdatedAt,
+            this.parse<StatsEntry[]>(statsHistory, []),
+            post.publishDate
+          ),
+          integrationId: post.integrationId,
+          state: post.state,
+          publishDate: post.publishDate,
+          ...this.release(post),
+        })),
+      // the day's reply suggestions, dismissed ones included (with their
+      // status), apart from the posts: they are in no slot
+      replies: reviews
+        .filter((review) => this.isReply(review.card))
+        .map(
+          ({
+            post,
+            statsHistory,
+            card,
+            variants,
+            selectedVariant,
+            flags,
+            rewriteNote,
+            ...review
+          }) => ({
+            ...review,
+            ...this.fromReplyCard(card),
+            ...this.stats(
+              this.parse(review.latestStats, null),
+              review.statsUpdatedAt,
+              this.parse<StatsEntry[]>(statsHistory, []),
+              post.publishDate
+            ),
+            integrationId: post.integrationId,
+            state: post.state,
+            publishDate: post.publishDate,
+            ...this.release(post),
+          })
         ),
-        integrationId: post.integrationId,
-        state: post.state,
-        publishDate: post.publishDate,
-        ...this.release(post),
-      })),
     };
   }
 
@@ -605,7 +928,11 @@ export class ReviewsService {
     if (!review) {
       throw new NotFoundException(`Post ${postId} has no review`);
     }
-
+    if (this.isReply(review.card)) {
+      throw new BadRequestException(
+        `Post ${postId} is a reply card, it has no hook variants`
+      );
+    }
     const status = review.status as ReviewStatus;
     if (!REPLANNABLE_STATUSES.includes(status)) {
       throw new BadRequestException(
@@ -674,7 +1001,10 @@ export class ReviewsService {
         : review.status === 'scheduled'
         ? 'approved'
         : review.status;
+    // a reply card is in no slot, it stays on its day whatever date the
+    // editor sets
     const moved =
+      !this.isReply(review.card) &&
       review.post.publishDate.getTime() !== review.plannedSlot.getTime();
 
     if (!changed && !moved && status === review.status) {
@@ -706,11 +1036,14 @@ export class ReviewsService {
       throw new BadRequestException(`Invalid date ${body.date}`);
     }
 
-    const reviews = await this._reviewsRepository.getReviewsToSchedule(
-      orgId,
-      from.toDate(),
-      from.add(1, 'day').toDate()
-    );
+    // reply cards are never scheduled with the day
+    const reviews = (
+      await this._reviewsRepository.getReviewsToSchedule(
+        orgId,
+        from.toDate(),
+        from.add(1, 'day').toDate()
+      )
+    ).filter((review) => !this.isReply(review.card));
 
     const scheduled = [];
     const refused = [];
@@ -819,18 +1152,29 @@ export class ReviewsService {
     };
   }
 
-  // why an existing post can't be planned again, or nothing when it can
+  // why an existing post can't be planned again, or nothing when it can;
+  // plan-replies (reply) only re-plans reply cards, plan-day only the others
   private refuseToPlan(
     postId: string,
-    post?: {
-      state: string;
-      deletedAt: Date | null;
-      parentPostId: string | null;
-      review: { status: string } | null;
-    }
+    post:
+      | {
+          state: string;
+          deletedAt: Date | null;
+          parentPostId: string | null;
+          review: { status: string; card: string | null } | null;
+        }
+      | undefined,
+    reply: boolean
   ) {
     if (!post || post.deletedAt) {
       return `Post ${postId} not found`;
+    }
+    const isReply = this.isReply(post.review?.card);
+    if (reply && !isReply) {
+      return `Post ${postId} is not a reply card, plan it with plan-day`;
+    }
+    if (!reply && isReply) {
+      return `Post ${postId} is a reply card, plan it with plan-replies`;
     }
     if (post.parentPostId) {
       return `Post ${postId} is part of a thread, only single posts can be planned`;
@@ -960,7 +1304,11 @@ export class ReviewsService {
     if (!review) {
       throw new NotFoundException(`Post ${postId} has no review`);
     }
-
+    if (this.isReply(review.card)) {
+      throw new BadRequestException(
+        `Post ${postId} is a reply card, it has no slot to move`
+      );
+    }
     if (
       review.post.state !== 'DRAFT' ||
       review.post.parentPostId ||
@@ -1278,6 +1626,39 @@ export class ReviewsService {
       format: card.format ?? null,
       notes: card.notes ?? null,
       source: card.source ?? null,
+    };
+  }
+
+  // a reply suggestion's card, planned by plan-replies
+  private isReply(value: string | null | undefined) {
+    return this.parse<{ kind?: string }>(value ?? null, {}).kind === 'reply';
+  }
+
+  private toReplyCard(item: PlanReplyDto) {
+    const card: ReplyCard = {
+      kind: 'reply',
+      targetPostId: item.targetPostId,
+      targetUrl: item.targetUrl,
+      targetText: item.targetText,
+      authorHandle: item.authorHandle.replace(/^@/, ''),
+      ...(item.authorFollowers !== undefined
+        ? { authorFollowers: item.authorFollowers }
+        : {}),
+      whyReply: item.whyReply,
+    };
+    return JSON.stringify(card);
+  }
+
+  private fromReplyCard(value: string | null) {
+    const card = this.parse<Partial<ReplyCard>>(value, {});
+    return {
+      kind: 'reply' as const,
+      targetPostId: card.targetPostId ?? null,
+      targetUrl: card.targetUrl ?? null,
+      targetText: card.targetText ?? null,
+      authorHandle: card.authorHandle ?? null,
+      authorFollowers: card.authorFollowers ?? null,
+      whyReply: card.whyReply ?? null,
     };
   }
 

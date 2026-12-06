@@ -10,6 +10,7 @@ import {
 } from '@gitroom/backend/services/auth/permissions/permission.exception.class';
 import { ReviewsService } from '@gitroom/nestjs-libraries/database/prisma/reviews/reviews.service';
 import { PlanDayDto } from '@gitroom/nestjs-libraries/dtos/reviews/plan.day.dto';
+import { PlanRepliesDto } from '@gitroom/nestjs-libraries/dtos/reviews/plan.replies.dto';
 import { GetReviewDto } from '@gitroom/nestjs-libraries/dtos/reviews/get.review.dto';
 import { IngestStatsDto } from '@gitroom/nestjs-libraries/dtos/reviews/ingest.stats.dto';
 
@@ -25,6 +26,18 @@ export class PublicReviewsController {
   planDay(@GetOrgFromRequest() org: Organization, @Body() body: PlanDayDto) {
     Sentry.metrics.count('public_api-request', 1);
     return this._reviewsService.planDay(org.id, body);
+  }
+
+  // reply suggestions for an ET day: plan, re-plan or remove reply cards,
+  // never dismiss, send or schedule them
+  @Post('/plan-replies')
+  @CheckPolicies([AuthorizationActions.Create, Sections.POSTS_PER_MONTH])
+  planReplies(
+    @GetOrgFromRequest() org: Organization,
+    @Body() body: PlanRepliesDto
+  ) {
+    Sentry.metrics.count('public_api-request', 1);
+    return this._reviewsService.planReplies(org.id, body);
   }
 
   @Get()

@@ -1010,5 +1010,14 @@
   "review_winners_ranked": "ranked by public impressions, then engagements",
   "review_winners_failed": "Could not load the winners",
   "review_winners_none": "No stats have been ingested for this period yet",
-  "review_engagements": "Engagements"
+  "review_engagements": "Engagements",
+  "review_replies": "Replies",
+  "review_replies_hint": "Reply drafts for this day, not on the timeline. Nothing here is sent.",
+  "review_reply_to": "Reply to",
+  "review_reply_followers": "{{followers}} followers",
+  "review_reply_why": "Why reply",
+  "review_reply_length": "{{length}} characters",
+  "review_reply_length_of": "{{length}} / {{limit}} characters",
+  "review_reply_dismiss": "Dismiss",
+  "review_reply_dismiss_failed": "Could not dismiss the reply"
 }

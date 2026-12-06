@@ -51,6 +51,15 @@ export class ReviewsController {
     return this._reviewsService.recordEditorSave(org.id, postId);
   }
 
+  // a reply card leaves the board; only here, never on the API key routes
+  @Post('/:postId/dismiss')
+  dismissReply(
+    @GetOrgFromRequest() org: Organization,
+    @Param('postId') postId: string
+  ) {
+    return this._reviewsService.dismissReply(org.id, postId);
+  }
+
   // The human go for a day: schedules its cards at their planned slots. Only
   // here, never on the API key routes.
   @Post('/approve-day')

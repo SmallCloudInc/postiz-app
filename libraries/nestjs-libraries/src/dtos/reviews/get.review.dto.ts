@@ -7,17 +7,21 @@ export const REVIEW_STATUSES = [
   'flagged',
   'scheduled',
   'revising',
+  // a reply card he dismissed on the board; it leaves the board
+  'dismissed',
 ] as const;
 
 export type ReviewStatus = (typeof REVIEW_STATUSES)[number];
 
 // still being planned on the review board: while the post is a draft it stays
-// off the calendar until it is approved or scheduled
+// off the calendar until it is approved or scheduled. A dismissed reply card
+// stays off it too.
 export const PLANNING_REVIEW_STATUSES: ReviewStatus[] = [
   'planned',
   'edited',
   'flagged',
   'revising',
+  'dismissed',
 ];
 
 export class GetReviewDto {

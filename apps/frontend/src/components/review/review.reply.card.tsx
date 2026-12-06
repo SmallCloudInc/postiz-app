@@ -1,0 +1,199 @@
+'use client';
+
+import { FC } from 'react';
+import clsx from 'clsx';
+import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { countLength } from '@gitroom/helpers/utils/count.length';
+import { PlatformIcon } from '@gitroom/frontend/components/ui/platform.icon.component';
+
+// the most a reply can hold on X without a premium account
+const X_REPLY_LIMIT = 280;
+
+// a reply suggestion on the board, what GET /reviews returns in `replies`
+export interface ReviewReply {
+  postId: string;
+  status: string;
+  originalText: string;
+  approvedText: string | null;
+  integrationId: string;
+  state: string;
+  targetPostId: string | null;
+  targetUrl: string | null;
+  targetText: string | null;
+  authorHandle: string | null;
+  authorFollowers: number | null;
+  whyReply: string | null;
+}
+
+interface ReviewIntegration {
+  id: string;
+  name: string;
+  picture?: string;
+  identifier?: string;
+  display?: string;
+}
+
+const compact = new Intl.NumberFormat('en-US', {
+  notation: 'compact',
+  maximumFractionDigits: 1,
+});
+
+// still on the board: not dismissed and not published
+export const isActiveReply = (reply: ReviewReply) =>
+  reply.status !== 'dismissed' && reply.state !== 'PUBLISHED';
+
+export const ReviewReplyCard: FC<{
+  reply: ReviewReply;
+  integration?: ReviewIntegration;
+  saving: boolean;
+  // any card on the board is saving
+  busy: boolean;
+  // opens the reply's draft in the post editor, as a post card does
+  onEdit: () => void;
+  onDismiss: () => void;
+}> = ({ reply, integration, saving, busy, onEdit, onDismiss }) => {
+  const t = useT();
+  const text = reply.approvedText ?? reply.originalText;
+  const length = countLength(integration?.identifier || '', text);
+  const isX = integration?.identifier === 'x';
+
+  return (
+    <div className="bg-newBgColorInner border border-newTableBorder rounded-[12px] p-[20px] mobile:p-[14px] flex flex-col gap-[16px]">
+      <div className="flex items-center gap-[8px] text-[14px]">
+        <div className="font-[600] break-all">
+          {t('review_reply_to', 'Reply to')}{' '}
+          {reply.targetUrl ? (
+            <a
+              href={reply.targetUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline hover:no-underline"
+            >
+              @{reply.authorHandle}
+            </a>
+          ) : (
+            <>@{reply.authorHandle}</>
+          )}
+        </div>
+        {reply.authorFollowers !== null && (
+          <div className="text-textItemBlur whitespace-nowrap">
+            {t('review_reply_followers', '{{followers}} followers', {
+              followers: compact.format(reply.authorFollowers),
+            })}
+          </div>
+        )}
+        <div className="flex-1" />
+        <div className="inline-flex items-center rounded-full h-[22px] px-[10px] text-[12px] font-bold uppercase tracking-wide bg-newBgColor border border-newTableBorder">
+          {reply.status}
+        </div>
+      </div>
+
+      {!!reply.targetText && (
+        <div
+          dir="auto"
+          className="text-[14px] leading-[20px] text-textItemBlur whitespace-pre-wrap break-words border-s-[3px] border-newTableBorder ps-[12px] max-h-[240px] overflow-auto"
+        >
+          {reply.targetText}
+        </div>
+      )}
+
+      {!!reply.whyReply && (
+        <div className="text-[13px]">
+          <span className="font-[600]">
+            {t('review_reply_why', 'Why reply')}:
+          </span>{' '}
+          {reply.whyReply}
+        </div>
+      )}
+
+      <div className="flex gap-[12px]">
+        <div className="flex shrink-0 rounded-full relative w-[44px] h-[44px]">
+          <img
+            className="w-full h-full bg-newBgColor aspect-square rounded-full"
+            alt={integration?.name || ''}
+            src={integration?.picture || '/no-picture.jpg'}
+          />
+          {!!integration?.identifier && (
+            <PlatformIcon
+              identifier={integration.identifier}
+              size={20}
+              className="absolute -end-[5px] -bottom-[5px]"
+              iconClassName="w-[20px] h-[20px] bg-newBgColor aspect-square rounded-full"
+              markClassName="bg-newBgColorInner"
+            />
+          )}
+        </div>
+        <div className="flex-1 flex flex-col gap-[6px] min-w-0">
+          <button
+            type="button"
+            dir="auto"
+            disabled={busy}
+            onClick={onEdit}
+            title={t('review_open_in_editor', 'Open in the post editor')}
+            className="text-start text-[15px] leading-[22px] whitespace-pre-wrap break-words rounded-[8px] -m-[4px] p-[4px] hover:bg-newBgColor disabled:cursor-not-allowed"
+          >
+            {text}
+          </button>
+          {reply.approvedText !== null &&
+            reply.approvedText !== reply.originalText && (
+              <details className="text-[13px] text-textItemBlur">
+                <summary className="cursor-pointer select-none">
+                  {t('review_original_text', 'Original draft')}
+                </summary>
+                <div
+                  dir="auto"
+                  className="mt-[6px] whitespace-pre-wrap break-words"
+                >
+                  {reply.originalText}
+                </div>
+              </details>
+            )}
+        </div>
+      </div>
+
+      <div className="flex items-center gap-[8px]">
+        <div
+          className={clsx(
+            'text-[13px]',
+            isX && length > X_REPLY_LIMIT ? 'text-red-500' : 'text-textItemBlur'
+          )}
+        >
+          {isX
+            ? t('review_reply_length_of', '{{length}} / {{limit}} characters', {
+                length,
+                limit: X_REPLY_LIMIT,
+              })
+            : t('review_reply_length', '{{length}} characters', { length })}
+        </div>
+        <div className="flex-1" />
+        {!saving && (
+          <>
+            {reply.state === 'DRAFT' && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={onDismiss}
+                className="h-[32px] px-[14px] rounded-[8px] border border-newTableBorder hover:bg-newBgColor text-[14px] disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                {t('review_reply_dismiss', 'Dismiss')}
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={onEdit}
+              className="h-[32px] px-[14px] rounded-[8px] border border-newTableBorder hover:bg-newBgColor text-[14px] disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              {t('review_edit', 'Edit')}
+            </button>
+          </>
+        )}
+        {saving && (
+          <div className="text-[13px] text-textItemBlur">
+            {t('review_saving', 'Saving…')}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

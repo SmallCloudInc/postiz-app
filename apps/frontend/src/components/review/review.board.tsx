@@ -31,6 +31,11 @@ import {
   ApproveDayResult,
 } from '@gitroom/frontend/components/review/review.approve.day';
 import { ReviewWinnersList } from '@gitroom/frontend/components/review/review.winners';
+import {
+  isActiveReply,
+  ReviewReply,
+  ReviewReplyCard,
+} from '@gitroom/frontend/components/review/review.reply.card';
 
 dayjs.extend(utc);
 
@@ -38,6 +43,8 @@ interface ReviewDay {
   date: string;
   timezone: string;
   posts: ReviewPost[];
+  // reply suggestions of the day, in no slot
+  replies: ReviewReply[];
 }
 
 const HOUR = 3600000;
@@ -343,7 +350,43 @@ export const ReviewBoard: FC = () => {
     [saving, fetch, toaster, mutate, t]
   );
 
+  // dismisses a reply card, it leaves the Replies section
+  const dismissReply = useCallback(
+    async (postId: string) => {
+      if (saving) {
+        return;
+      }
+      setSaving(postId);
+      try {
+        const response = await fetch(`/reviews/${postId}/dismiss`, {
+          method: 'POST',
+        });
+        if (!response.ok) {
+          const body = await response.json().catch(() => ({}));
+          toaster.show(
+            body?.message ||
+              t('review_reply_dismiss_failed', 'Could not dismiss the reply'),
+            'warning'
+          );
+        }
+      } catch (err) {
+        toaster.show(
+          t('review_reply_dismiss_failed', 'Could not dismiss the reply'),
+          'warning'
+        );
+      } finally {
+        setSaving(null);
+        mutate();
+      }
+    },
+    [saving, fetch, toaster, mutate, t]
+  );
+
   const hours = useMemo(() => hoursOfDay(date), [date]);
+  const replies = useMemo(
+    () => (data?.replies || []).filter(isActiveReply),
+    [data]
+  );
 
   // After the editor saved the post (or deleted it): the board records the
   // saved text on the card's review, then reloads the day.
@@ -443,7 +486,17 @@ export const ReviewBoard: FC = () => {
         title: ``,
       });
     },
-    [saving, opening, fetch, toaster, mutate, modal, integrations, editorSaved, t]
+    [
+      saving,
+      opening,
+      fetch,
+      toaster,
+      mutate,
+      modal,
+      integrations,
+      editorSaved,
+      t,
+    ]
   );
 
   return (
@@ -531,39 +584,73 @@ export const ReviewBoard: FC = () => {
         <div className="text-center text-textItemBlur py-[40px]">
           {t('review_load_failed', 'Could not load the review board')}
         </div>
-      ) : !data?.posts?.length ? (
+      ) : !data?.posts?.length && !replies.length ? (
         <div className="text-center text-textItemBlur py-[40px]">
           {t('review_nothing_planned', 'Nothing is planned for this day')}
         </div>
       ) : (
-        <DNDProvider>
-          <div className="flex flex-col gap-[4px]">
-            {hours.map((hour) => (
-              <ReviewSlot key={hour} hour={hour} onMove={moveSlot}>
-                {data.posts
-                  .filter((post) => {
-                    const at = new Date(post.plannedSlot).getTime();
-                    return at >= hour && at < hour + HOUR;
-                  })
-                  .map((post) => (
-                    <ReviewCard
-                      key={post.postId}
-                      post={post}
-                      integration={integrations?.find(
-                        (p: any) => p.id === post.integrationId
-                      )}
-                      saving={saving === post.postId}
-                      busy={!!saving || !!opening}
-                      onSelectVariant={(variant) =>
-                        selectVariant(post, variant)
-                      }
-                      onEdit={openEditor(post.postId)}
-                    />
-                  ))}
-              </ReviewSlot>
-            ))}
-          </div>
-        </DNDProvider>
+        <>
+          {!!replies.length && (
+            <div className="flex flex-col gap-[12px]">
+              <div className="flex flex-wrap items-baseline gap-x-[12px]">
+                <h3 className="text-[16px] font-[600]">
+                  {t('review_replies', 'Replies')}
+                </h3>
+                <div className="text-[13px] text-textItemBlur">
+                  {t(
+                    'review_replies_hint',
+                    'Reply drafts for this day, not on the timeline. Nothing here is sent.'
+                  )}
+                </div>
+              </div>
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-[12px] items-start">
+                {replies.map((reply) => (
+                  <ReviewReplyCard
+                    key={reply.postId}
+                    reply={reply}
+                    integration={integrations?.find(
+                      (p: any) => p.id === reply.integrationId
+                    )}
+                    saving={saving === reply.postId}
+                    busy={!!saving || !!opening}
+                    onEdit={openEditor(reply.postId)}
+                    onDismiss={() => dismissReply(reply.postId)}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+          {!!data?.posts?.length && (
+            <DNDProvider>
+              <div className="flex flex-col gap-[4px]">
+                {hours.map((hour) => (
+                  <ReviewSlot key={hour} hour={hour} onMove={moveSlot}>
+                    {data.posts
+                      .filter((post) => {
+                        const at = new Date(post.plannedSlot).getTime();
+                        return at >= hour && at < hour + HOUR;
+                      })
+                      .map((post) => (
+                        <ReviewCard
+                          key={post.postId}
+                          post={post}
+                          integration={integrations?.find(
+                            (p: any) => p.id === post.integrationId
+                          )}
+                          saving={saving === post.postId}
+                          busy={!!saving || !!opening}
+                          onSelectVariant={(variant) =>
+                            selectVariant(post, variant)
+                          }
+                          onEdit={openEditor(post.postId)}
+                        />
+                      ))}
+                  </ReviewSlot>
+                ))}
+              </div>
+            </DNDProvider>
+          )}
+        </>
       )}
     </div>
   );
