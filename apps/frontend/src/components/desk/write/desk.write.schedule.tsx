@@ -9,13 +9,15 @@ import { DeskTooltip } from '@gitroom/frontend/components/desk/ui/tooltip';
 import { DeskAvatar } from '@gitroom/frontend/components/desk/ui/avatar';
 import { DeskSkeleton } from '@gitroom/frontend/components/desk/ui/feedback';
 import { DeskIcon } from '@gitroom/frontend/components/desk/desk.icons';
+import { REVIEW_TIMEZONE } from '@gitroom/frontend/components/review/review.card';
 import {
   ComposeSlot,
   ComposeView,
 } from '@gitroom/frontend/components/desk/write/desk.write.data';
 
-// The desk posts in Eastern time, whatever the browser's timezone.
-export const DESK_TIMEZONE = 'America/Toronto';
+// The desk posts in Eastern time, whatever the browser's timezone: the
+// review board's ET.
+export const DESK_TIMEZONE = REVIEW_TIMEZONE;
 
 const etFormat = (options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat('en-US', { timeZone: DESK_TIMEZONE, ...options });

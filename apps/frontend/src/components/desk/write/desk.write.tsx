@@ -661,15 +661,16 @@ export const DeskWrite: FC = () => {
               }
               shortcut="⌘⌥↵"
             >
-              <button
-                type="button"
+              <DeskButton
+                variant="primary"
                 aria-label={t('desk_write_add_next_slot', 'Add to queue in the next free slot')}
-                disabled={empty || locked || busy === 'queue'}
+                disabled={empty || locked}
+                loading={busy === 'queue'}
                 onClick={addToQueue}
-                className="h-[34px] w-[34px] inline-flex items-center justify-center rounded-e-[8px] bg-desk-accent text-desk-on-accent border-s border-[rgba(255,255,255,0.35)] hover:opacity-90 disabled:opacity-45"
+                className="w-[34px] !px-0 rounded-s-none shadow-[inset_1px_0_0_rgba(255,255,255,0.35)]"
               >
                 <DeskIcon name="arrow" />
-              </button>
+              </DeskButton>
             </DeskTooltip>
           </div>
           <DeskTooltip content={t('desk_shortcut_post_now', 'Publish now')} shortcut="⌘⇧↵" describe={false}>
