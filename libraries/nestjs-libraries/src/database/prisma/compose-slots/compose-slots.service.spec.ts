@@ -362,5 +362,111 @@ describe('ComposeSlotsService', () => {
         slots.checkSlotFree('org', 'x-channel', SLOT)
       ).rejects.toBeInstanceOf(UnprocessableEntityException);
     });
+
+    it('does not count a desk draft, only a queued desk post', async () => {
+      const desk = '{"origin":"compose"}';
+      const { slots } = service([
+        { id: 'draft-1', state: 'DRAFT', review: { card: desk } },
+      ]);
+      await expect(
+        slots.checkSlotFree('org', 'x-channel', SLOT)
+      ).resolves.toBeUndefined();
+
+      const queued = service([
+        { id: 'draft-1', state: 'DRAFT', review: { card: desk } },
+        { id: 'queued-1', state: 'QUEUE', review: { card: desk } },
+      ]);
+      await expect(
+        queued.slots.findPostInSlot('org', 'x-channel', SLOT)
+      ).resolves.toMatchObject({ id: 'queued-1' });
+    });
+
+    it('counts a draft planned on the board', async () => {
+      const { slots } = service([
+        { id: 'board-1', state: 'DRAFT', review: { card: null } },
+      ]);
+      await expect(
+        slots.findPostInSlot('org', 'x-channel', SLOT)
+      ).resolves.toMatchObject({ id: 'board-1' });
+    });
+  });
+
+  describe('slotsAhead', () => {
+    // Sat Dec 12 2026, 12:00 ET: the 10:00 slot has started
+    const NOW = new Date('2026-12-12T17:00:00.000Z');
+
+    it('lists the slots of today and the next days in one read, each with its post', async () => {
+      const { slots, repository } = service([
+        {
+          id: 'queued-1',
+          state: 'QUEUE',
+          publishDate: new Date('2026-12-13T18:07:00.000Z'), // Sun 1 PM slot
+          review: { card: '{"origin":"compose"}' },
+        },
+      ]);
+      const list = await slots.slotsAhead('org', 'x-channel', 2, NOW);
+
+      expect(repository.getPostsInSlot).toHaveBeenCalledTimes(1);
+      expect(repository.getPostsInSlot).toHaveBeenCalledWith(
+        'org',
+        'x-channel',
+        new Date('2026-12-12T18:00:00.000Z'), // Sat 1 PM
+        new Date('2026-12-14T01:18:00.000Z'), // Sun 8 PM + jitter
+        undefined
+      );
+      expect(
+        list.map(({ date, time, post }) => [date, time, post?.id || null])
+      ).toEqual([
+        ['2026-12-12', '13:00', null],
+        ['2026-12-12', '16:00', null],
+        ['2026-12-12', '20:00', null],
+        ['2026-12-13', '10:00', null],
+        ['2026-12-13', '13:00', 'queued-1'],
+        ['2026-12-13', '16:00', null],
+        ['2026-12-13', '20:00', null],
+      ]);
+    });
+  });
+
+  describe('nextFreeSlot', () => {
+    const NOW = new Date('2026-12-12T17:00:00.000Z');
+
+    it('gives the first slot with no post', async () => {
+      const { slots } = service([
+        {
+          id: 'queued-1',
+          state: 'QUEUE',
+          publishDate: new Date('2026-12-12T18:05:00.000Z'), // Sat 1 PM
+          review: null,
+        },
+      ]);
+      const free = await slots.nextFreeSlot('org', 'x-channel', { now: NOW });
+      expect(free).toEqual({
+        date: '2026-12-12',
+        time: '16:00',
+        slot: new Date('2026-12-12T21:00:00.000Z'),
+      });
+    });
+
+    it('gives the first free slot after `after`', async () => {
+      const { slots } = service();
+      const free = await slots.nextFreeSlot('org', 'x-channel', {
+        now: NOW,
+        after: new Date('2026-12-13T18:00:00.000Z'),
+      });
+      expect(free.time).toBe('16:00');
+      expect(free.date).toBe('2026-12-13');
+    });
+
+    it('refuses with a 422 when no slot is free in the next 30 days', async () => {
+      const { slots } = service();
+      const err = await slots
+        .nextFreeSlot('org', 'x-channel', {
+          now: NOW,
+          after: new Date('2027-06-01T00:00:00.000Z'),
+        })
+        .catch((e) => e);
+      expect(err).toBeInstanceOf(UnprocessableEntityException);
+    });
   });
 });

@@ -71,3 +71,19 @@ export const postContentPlainText = (value: unknown): string => {
 
   return walk(parseFragment(sanitizePostContent(value)).childNodes as any[]);
 };
+
+// Plain text as the HTML the editor saves: one paragraph per line, a blank
+// line an empty paragraph, so stripHtmlValidation gives the same text back
+// when the post is published. Markup in the text is kept as text.
+export const plainTextToPostHtml = (text: string): string =>
+  text
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map(
+      (line) =>
+        `<p>${line
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')}</p>`
+    )
+    .join('');

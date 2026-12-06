@@ -62,6 +62,8 @@ import { ReviewsRepository } from '@gitroom/nestjs-libraries/database/prisma/rev
 import { ReviewsService } from '@gitroom/nestjs-libraries/database/prisma/reviews/reviews.service';
 import { ComposeSlotsRepository } from '@gitroom/nestjs-libraries/database/prisma/compose-slots/compose-slots.repository';
 import { ComposeSlotsService } from '@gitroom/nestjs-libraries/database/prisma/compose-slots/compose-slots.service';
+import { ComposeRepository } from '@gitroom/nestjs-libraries/database/prisma/compose/compose.repository';
+import { ComposeService } from '@gitroom/nestjs-libraries/database/prisma/compose/compose.service';
 import { GrowthDeskRepository } from '@gitroom/nestjs-libraries/database/prisma/growth-desk/growth-desk.repository';
 import { GrowthDeskService } from '@gitroom/nestjs-libraries/database/prisma/growth-desk/growth-desk.service';
 
@@ -131,6 +133,8 @@ import { GrowthDeskService } from '@gitroom/nestjs-libraries/database/prisma/gro
     ReviewsService,
     ComposeSlotsRepository,
     ComposeSlotsService,
+    ComposeRepository,
+    ComposeService,
     GrowthDeskRepository,
     GrowthDeskService,
   ],

@@ -20,6 +20,9 @@ export const COMPOSE_SLOTS = {
 export const SLOT_JITTER_MIN_SECONDS = 3 * 60;
 export const SLOT_JITTER_MAX_SECONDS = 17 * 60 + 59;
 
+// how far ahead the next free slot is looked for
+export const NEXT_SLOT_MAX_DAYS = 30;
+
 export interface ComposeSlot {
   // the ET day and time of the slot, e.g. 2026-12-07 and 13:00
   date: string;
@@ -73,7 +76,8 @@ export class ComposeSlotsService {
 
   // The original post already in the slot on this channel, if any: one
   // whose publish time is between the slot and the end of its jitter.
-  // Thread replies and reply cards don't take a slot.
+  // Thread replies, reply cards and drafts written in the desk don't take a
+  // slot.
   async findPostInSlot(
     orgId: string,
     integrationId: string,
@@ -84,12 +88,84 @@ export class ComposeSlotsService {
       orgId,
       integrationId,
       slot,
-      dayjs(slot)
-        .add(SLOT_JITTER_MAX_SECONDS + 1, 'second')
-        .toDate(),
+      this.slotEnd(slot),
       ignorePostId
     );
-    return posts.find((post) => !this.isReply(post.review?.card));
+    return posts.find((post) => this.takesSlot(post));
+  }
+
+  // The slots of `days` ET days from today on, the ones that have started
+  // left out, each with the post that takes it on the channel, if any. One
+  // read for the whole range.
+  async slotsAhead(
+    orgId: string,
+    integrationId: string,
+    days: number,
+    now = new Date(),
+    ignorePostId?: string
+  ) {
+    const today = dayjs(now).tz(COMPOSE_SLOTS.timezone);
+    const slots = Array.from({ length: days }, (_, i) =>
+      this.slotsForDay(today.add(i, 'day').format('YYYY-MM-DD'), now)
+    ).flat();
+    if (!slots.length) {
+      return [];
+    }
+
+    const posts = (
+      await this._composeSlotsRepository.getPostsInSlot(
+        orgId,
+        integrationId,
+        slots[0].slot,
+        this.slotEnd(slots[slots.length - 1].slot),
+        ignorePostId
+      )
+    ).filter((post) => this.takesSlot(post));
+
+    return slots.map((slot) => ({
+      ...slot,
+      post:
+        posts.find(
+          (post) =>
+            post.publishDate.getTime() >= slot.slot.getTime() &&
+            post.publishDate.getTime() < this.slotEnd(slot.slot).getTime()
+        ) || null,
+    }));
+  }
+
+  // The first free slot on the channel after `after` (now by default), within
+  // NEXT_SLOT_MAX_DAYS ET days; a 422 when there is none.
+  async nextFreeSlot(
+    orgId: string,
+    integrationId: string,
+    options: { after?: Date; ignorePostId?: string; now?: Date } = {}
+  ) {
+    const now = options.now || new Date();
+    const after = options.after || now;
+    const free = (
+      await this.slotsAhead(
+        orgId,
+        integrationId,
+        NEXT_SLOT_MAX_DAYS,
+        now,
+        options.ignorePostId
+      )
+    ).find(
+      ({ slot, post }) => !post && slot.getTime() > after.getTime()
+    );
+    if (!free) {
+      throw new UnprocessableEntityException(
+        `There is no free slot in the next ${NEXT_SLOT_MAX_DAYS} days`
+      );
+    }
+    const { post, ...slot } = free;
+    return slot;
+  }
+
+  // a UTC slot as its ET day and time, e.g. 2026-12-07 and 13:00
+  slotOf(slot: Date) {
+    const et = dayjs(slot).tz(COMPOSE_SLOTS.timezone);
+    return { date: et.format('YYYY-MM-DD'), time: et.format('HH:mm') };
   }
 
   // Refuses a slot that already has an original post on the channel with a
@@ -151,19 +227,42 @@ export class ComposeSlotsService {
     return SLOT_JITTER_MIN_SECONDS + Math.max(offset, 0);
   }
 
-  private isReply(value: string | null | undefined) {
+  // the end of a slot's jitter: a post publishing before it is in the slot
+  private slotEnd(slot: Date) {
+    return dayjs(slot)
+      .add(SLOT_JITTER_MAX_SECONDS + 1, 'second')
+      .toDate();
+  }
+
+  // A reply card is in no slot, and a draft written in the desk holds none
+  // until it is queued. Any other post takes the slot it publishes in.
+  private takesSlot(post: {
+    state: string;
+    review: { card: string | null } | null;
+  }) {
+    const card = this.parseCard(post.review?.card);
+    return (
+      card.kind !== 'reply' &&
+      !(card.origin === 'compose' && post.state === 'DRAFT')
+    );
+  }
+
+  private parseCard(value: string | null | undefined): {
+    kind?: string;
+    origin?: string;
+  } {
     if (!value) {
-      return false;
+      return {};
     }
     try {
-      return JSON.parse(value)?.kind === 'reply';
+      return JSON.parse(value) || {};
     } catch (err) {
-      return false;
+      return {};
     }
   }
 
   // e.g. "Mon Dec 7, 2026 1:00 PM ET (18:00 UTC)", as review refusals show it
-  private describeSlot(slot: Date) {
+  describeSlot(slot: Date) {
     return `${dayjs(slot)
       .tz(COMPOSE_SLOTS.timezone)
       .format('ddd MMM D, YYYY h:mm A')} ET (${dayjs(slot)

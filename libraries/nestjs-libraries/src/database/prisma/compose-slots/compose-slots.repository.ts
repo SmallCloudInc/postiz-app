@@ -6,8 +6,8 @@ export class ComposeSlotsRepository {
   constructor(private _post: PrismaRepository<'post'>) {}
 
   // The channel's posts publishing in [from, to), deleted ones and thread
-  // replies (a post with a parent) left out. Reply cards are in here too:
-  // the service tells them apart by their review card.
+  // replies (a post with a parent) left out. Reply cards and desk drafts are
+  // in here too: the service tells them apart by their state and review card.
   getPostsInSlot(
     orgId: string,
     integrationId: string,
@@ -28,6 +28,7 @@ export class ComposeSlotsRepository {
       select: {
         id: true,
         publishDate: true,
+        state: true,
         review: {
           select: {
             card: true,

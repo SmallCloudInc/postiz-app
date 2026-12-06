@@ -201,6 +201,12 @@ export interface SocialProvider
   // settings that make the post a reply to targetId, merged into the post's
   // settings when he sends it. A provider without it can't send replies.
   replySettings?(targetId: string): Record<string, any>;
+  // Quoting a post from the desk (SMA-79): the settings that make the post a
+  // quote of the post at url, merged into the post's settings when it is
+  // saved. Without a url, the settings that clear a quote. undefined when the
+  // url is not a post of this channel's platform. A provider without it
+  // can't quote.
+  quoteSettings?(url?: string): Record<string, any> | undefined;
   // A cheap lookup of the post being replied to: false when it is deleted or
   // can't be read. Throws when the channel can't be reached.
   replyTargetExists?(

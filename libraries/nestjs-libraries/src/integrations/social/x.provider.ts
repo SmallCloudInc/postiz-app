@@ -87,6 +87,18 @@ export class XProvider extends SocialAbstract implements SocialProvider {
   stripLinks = () => !!process.env.STRIP_LINKS_FROM_X_POSTS;
   // the review board's Send makes the seed tweet a reply to the target
   replySettings = (targetId: string) => ({ in_reply_to_tweet_id: targetId });
+  // the desk's quoteUrl: a post's link on x.com or twitter.com becomes
+  // quote_tweet_id, which finalizePost turns back into a quote link
+  quoteSettings = (url?: string) => {
+    if (!url) {
+      return { quote_tweet_id: undefined };
+    }
+    const id =
+      /^https?:\/\/(?:www\.|mobile\.)?(?:x|twitter)\.com\/(?:[A-Za-z0-9_]{1,15}|i(?:\/web)?)\/status(?:es)?\/(\d{1,20})(?:[/?#]|$)/i.exec(
+        url.trim()
+      )?.[1];
+    return id ? { quote_tweet_id: id } : undefined;
+  };
   // X rate limits are per user (300 posts / 3 hours), not per app, so the cap
   // only needs to keep bursts polite. With the pending flow the slot is held
   // for actual API work only (processing waits live in workflow timers), so a
