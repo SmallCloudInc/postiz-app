@@ -18,11 +18,19 @@ export const IDEA_DRAG = 'application/x-desk-idea';
 
 const IdeaBadge: FC<{ idea: IdeaSummary }> = ({ idea }) => {
   const t = useT();
-  if (isUnanswered(idea.notesRequest)) {
+  if (isUnanswered(idea.notesRequest) || isUnanswered(idea.variationsRequest)) {
     return <DeskBadge tone="warning">{t('desk_ideas_no_answer', 'No answer yet')}</DeskBadge>;
   }
   if (isWaiting(idea.notesRequest)) {
     return <DeskBadge tone="accent">{t('desk_ideas_gathering', 'Gathering notes')}</DeskBadge>;
+  }
+  if (isWaiting(idea.variationsRequest)) {
+    return <DeskBadge tone="accent">{t('desk_ideas_writing', 'Writing variations')}</DeskBadge>;
+  }
+  if (idea.variationCount) {
+    return (
+      <DeskBadge>{t('desk_ideas_variation_count', '{{count}} variations', { count: idea.variationCount })}</DeskBadge>
+    );
   }
   if (idea.notesRequest?.status === 'done' && idea.noteCount) {
     return <DeskBadge tone="success">{t('desk_ideas_notes_ready', 'Notes ready')}</DeskBadge>;

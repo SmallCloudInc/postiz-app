@@ -22,6 +22,17 @@ export interface IdeaRequest {
   requestedAt: string;
 }
 
+export type IdeaOutput = 'single' | 'series' | 'thread';
+export type IdeaTemplate =
+  | 'build_log'
+  | 'numbered_setup'
+  | 'before_after'
+  | 'hot_take'
+  | 'lessons_list'
+  | 'hook_article'
+  | 'series'
+  | 'thread';
+
 export interface Idea {
   id: string;
   title: string;
@@ -31,10 +42,12 @@ export interface Idea {
   labels: string[];
   media: WriteMedia[];
   notesRequest: (IdeaRequest & { guidance: string | null }) | null;
+  variationsRequest: (IdeaRequest & { template: IdeaTemplate; direction: string | null }) | null;
 }
 
 export interface IdeaSummary extends Idea {
   noteCount: number;
+  variationCount: number;
 }
 
 export interface IdeaNote {
@@ -49,9 +62,29 @@ export interface IdeaNote {
   included: boolean;
 }
 
+// a starting point Grok Bot wrote, never a post
+export interface IdeaVariation {
+  id: string;
+  requestId: string;
+  template: IdeaTemplate;
+  output: IdeaOutput;
+  angle: string;
+  parts: string[];
+  outline: string | null;
+  caution: string | null;
+  position: number;
+}
+
 export interface IdeaDetail extends Idea {
   notes: IdeaNote[];
+  variations: IdeaVariation[];
 }
+
+// the newest request's variations of one kind, in order
+export const latestVariations = (idea: IdeaDetail, output: IdeaOutput) => {
+  const all = idea.variations.filter((variation) => variation.output === output);
+  return all.filter((variation) => variation.requestId === all[0].requestId);
+};
 
 // a request with no answer after this long can be sent again, as
 // IDEA_NO_ANSWER_MINUTES in IdeasService
@@ -61,6 +94,9 @@ const POLL_MS = 10000;
 
 export const isWaiting = (request: IdeaRequest | null) =>
   request?.status === 'open';
+// waiting for notes or variations
+export const isBusy = (idea?: Idea) =>
+  !!idea && (isWaiting(idea.notesRequest) || isWaiting(idea.variationsRequest));
 export const isUnanswered = (request: IdeaRequest | null) =>
   isWaiting(request) &&
   Date.now() - new Date(request!.requestedAt).getTime() > NO_ANSWER_MS;
@@ -95,14 +131,14 @@ export const useIdeas = () => {
   const load = useLoad();
   return useSWR<{ ideas: IdeaSummary[] }>('/ideas', load, {
     refreshInterval: (data) =>
-      data?.ideas.some((idea) => isWaiting(idea.notesRequest)) ? POLL_MS : 0,
+      data?.ideas.some(isBusy) ? POLL_MS : 0,
   });
 };
 
 export const useIdea = (id: string) => {
   const load = useLoad();
   return useSWR<IdeaDetail>(`/ideas/${encodeURIComponent(id)}`, load, {
-    refreshInterval: (data) => (isWaiting(data?.notesRequest || null) ? POLL_MS : 0),
+    refreshInterval: (data) => (isBusy(data) ? POLL_MS : 0),
   });
 };
 

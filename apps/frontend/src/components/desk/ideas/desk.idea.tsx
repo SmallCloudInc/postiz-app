@@ -23,9 +23,14 @@ import {
 } from '@gitroom/frontend/components/desk/media/desk.media.grid';
 import { DeskMediaPicker } from '@gitroom/frontend/components/desk/media/desk.media.picker';
 import { WriteMedia } from '@gitroom/frontend/components/desk/write/desk.write.data';
+import { DeskIdeaTemplates, useIdeaTemplates } from '@gitroom/frontend/components/desk/ideas/desk.idea.templates';
 import { DeskIdeaNotes } from '@gitroom/frontend/components/desk/ideas/desk.idea.notes';
 import {
   IdeaDetail,
+  IdeaOutput,
+  IdeaTemplate,
+  isWaiting,
+  latestVariations,
   useIdea,
   useIdeaChange,
   useIdeaColumns,
@@ -77,6 +82,7 @@ const IdeaPage: FC<{ idea: IdeaDetail; mutate: KeyedMutator<IdeaDetail> }> = ({ 
   const [body, setBody] = useState(idea.body);
   const reload = useCallback(() => mutate(), [mutate]);
   const [saved, setSaved] = useState<'saved' | 'saving' | 'failed'>('saved');
+  const [picking, setPicking] = useState<IdeaTemplate | null>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
 
   // Changes are saved one at a time, in order. The cached idea gets each one
@@ -225,6 +231,15 @@ const IdeaPage: FC<{ idea: IdeaDetail; mutate: KeyedMutator<IdeaDetail> }> = ({ 
               </DeskMenuItem>
             ))}
           </DeskPopover>
+          {!isWaiting(idea.variationsRequest) && (
+            <DeskButton
+              className="hidden sm:inline-flex"
+              variant={idea.notes.length ? 'primary' : 'secondary'}
+              onClick={() => setPicking('build_log')}
+            >
+              {t('desk_template_title', 'Choose a template')}
+            </DeskButton>
+          )}
           <DeskPopover
             role="menu"
             align="end"
@@ -280,10 +295,73 @@ const IdeaPage: FC<{ idea: IdeaDetail; mutate: KeyedMutator<IdeaDetail> }> = ({ 
           </div>
           <IdeaLabels labels={idea.labels} onChange={(labels) => update({ labels })} />
           <IdeaImages media={idea.media} onChange={(media) => update({ media })} />
+          <IdeaVariationsSummary idea={idea} onChoose={() => setPicking('build_log')} />
         </div>
         <DeskIdeaNotes idea={idea} reload={reload} beforeAsk={save} />
       </div>
+      <DeskIdeaTemplates
+        idea={idea}
+        open={picking}
+        onClose={() => setPicking(null)}
+        beforeAsk={save}
+        onAsked={(output) => {
+          mutate();
+          router.push(`/ideas/${idea.id}/variations?view=${output}`);
+        }}
+      />
     </DeskPage>
+  );
+};
+
+// the newest variations of each kind, each linking to its view
+const IdeaVariationsSummary: FC<{ idea: IdeaDetail; onChoose: () => void }> = ({ idea, onChoose }) => {
+  const t = useT();
+  const templates = useIdeaTemplates();
+  const waiting = isWaiting(idea.variationsRequest);
+  const rows = (['single', 'series', 'thread'] as IdeaOutput[]).flatMap((output) => {
+    const variations = latestVariations(idea, output);
+    return variations.length ? [{ output, variations }] : [];
+  });
+  return (
+    <section
+      aria-label={t('desk_idea_variations', 'Variations')}
+      className="pt-[24px] flex flex-col gap-[10px] border-t border-desk-border"
+    >
+      <h2 className="text-[16px] font-[700] text-desk-text">{t('desk_idea_variations', 'Variations')}</h2>
+      {waiting && (
+        <Link
+          href={`/ideas/${idea.id}/variations`}
+          className="text-[14px] leading-[21px] font-[600] text-desk-accent hover:underline"
+        >
+          {t('desk_idea_writing', 'Grok Bot is writing: {{template}}', {
+            template: templates.find((template) => template.id === idea.variationsRequest?.template)?.name || '',
+          })}
+        </Link>
+      )}
+      {rows.map(({ output, variations }) => (
+        <Link
+          key={output}
+          href={`/ideas/${idea.id}/variations?view=${output}`}
+          className="px-[14px] py-[12px] flex items-center gap-[8px] rounded-[10px] shadow-[inset_0_0_0_1px_var(--desk-border)] text-[14px] font-[600] text-desk-text hover:bg-desk-surface"
+        >
+          {templates.find((template) => template.id === variations[0].template)?.name}
+          <span className="text-[13px] text-desk-muted">{variations.length}</span>
+          <DeskIcon name="right" className="ms-auto text-desk-muted" />
+        </Link>
+      ))}
+      {!waiting && !rows.length && (
+        <p className="text-[14px] leading-[21px] font-[500] text-desk-muted">
+          {idea.notes.length
+            ? t('desk_idea_variations_empty', 'Nothing here yet. Choose a template to get four starting points.')
+            : t('desk_idea_variations_notes', 'Nothing here yet. They work best once the idea has notes.')}
+        </p>
+      )}
+      {!waiting && (
+        <DeskButton className="sm:hidden self-start" onClick={onChoose}>
+          {t('desk_template_title', 'Choose a template')}
+        </DeskButton>
+      )}
+    </section>
   );
 };
 
