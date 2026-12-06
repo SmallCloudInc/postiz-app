@@ -142,15 +142,18 @@ const DeskGoTo: FC<{
 
 // A desk page: top bar, centred column (~640px), an optional right panel
 // and optional content for the rail. Focus mode hides the rail and panel.
+// With `crumb`, the top bar shows the title as a small crumb and the page
+// renders its own heading (the only <h1>).
 export const DeskPage: FC<{
   title: ReactNode;
+  crumb?: boolean;
   actions?: ReactNode;
   panel?: ReactNode;
   rail?: ReactNode;
   panelLabel?: string;
   width?: number;
   children: ReactNode;
-}> = ({ title, actions, panel, rail, panelLabel, width = 640, children }) => {
+}> = ({ title, crumb, actions, panel, rail, panelLabel, width = 640, children }) => {
   const t = useT();
   const {
     panelOpen,
@@ -176,9 +179,15 @@ export const DeskPage: FC<{
               onClick={() => setMobileRailOpen(true)}
             />
           )}
-          <h1 className="text-[18px] font-[700] tracking-[-0.01em] text-desk-text truncate">
-            {title}
-          </h1>
+          {crumb ? (
+            <span className="text-[13px] leading-[16px] font-[600] text-desk-text truncate">
+              {title}
+            </span>
+          ) : (
+            <h1 className="text-[18px] font-[700] tracking-[-0.01em] text-desk-text truncate">
+              {title}
+            </h1>
+          )}
           <div className="ms-auto flex items-center gap-[8px]">
             {actions}
             <DeskIconButton

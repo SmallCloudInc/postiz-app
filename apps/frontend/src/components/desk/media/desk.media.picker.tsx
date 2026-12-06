@@ -37,7 +37,7 @@ export const DeskMediaPicker: FC<{
   const t = useT();
   const [tab, setTab] = useState<PickerTab>('library');
   const [picked, setPicked] = useState<DeskMediaItem[]>([]);
-  const { search, setSearch, debouncedSearch, filter, setFilter, page, setPage, list } =
+  const { search, setSearch, filter, toggleFilter, filtered, page, setPage, list } =
     useDeskMediaQuery(open);
   const { data, isLoading, mutate } = list;
 
@@ -132,7 +132,7 @@ export const DeskMediaPicker: FC<{
               search={search}
               onSearch={setSearch}
               filter={filter}
-              onFilter={setFilter}
+              onFilter={toggleFilter}
               filters={['all', 'uploaded', 'generated', 'video']}
             />
             <div className="h-[min(440px,50vh)] overflow-y-auto -mx-[24px] px-[24px] pt-[16px] pb-[8px] border-y border-desk-border">
@@ -140,7 +140,7 @@ export const DeskMediaPicker: FC<{
                 <DeskMediaGridSkeleton />
               ) : !results.length ? (
                 <DeskMediaEmpty
-                  filtered={!!debouncedSearch.trim() || filter !== 'all'}
+                  filtered={filtered}
                   onUpload={() => setTab('upload')}
                 />
               ) : (

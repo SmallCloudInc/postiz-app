@@ -30,15 +30,22 @@ export interface DeskMediaItem {
   createdAt: string;
 }
 
-export type DeskMediaFilter = 'all' | 'uploaded' | 'generated' | 'image' | 'video';
+export type DeskMediaChoice = 'uploaded' | 'generated' | 'image' | 'video';
+// 'all' is the chip that clears every choice
+export type DeskMediaFilter = 'all' | DeskMediaChoice;
 
-const filterParams: Record<DeskMediaFilter, Record<string, string>> = {
-  all: {},
-  uploaded: { source: 'uploaded' },
-  generated: { source: 'generated' },
-  image: { kind: 'image' },
-  video: { kind: 'video' },
-};
+// Source (uploaded, generated) and type (image, video) chips combine: one
+// choice in a group sends that group's parameter, none or both send nothing.
+const filterGroups: { param: string; values: DeskMediaChoice[] }[] = [
+  { param: 'source', values: ['uploaded', 'generated'] },
+  { param: 'kind', values: ['image', 'video'] },
+];
+
+const filterParams = (choices: DeskMediaChoice[]) =>
+  filterGroups.reduce((params, group) => {
+    const picked = group.values.filter((value) => choices.includes(value));
+    return picked.length === 1 ? { ...params, [group.param]: picked[0] } : params;
+  }, {} as Record<string, string>);
 
 // Only uploads through the Postiz UI keep their original name; files added
 // by agents (postiz-drafts) and the AI generator have none.
@@ -50,7 +57,7 @@ export const deskMediaName = (media: DeskMediaItem) => media.originalName || med
 export const useDeskMediaList = (
   page: number,
   search: string,
-  filter: DeskMediaFilter,
+  filter: DeskMediaChoice[],
   enabled = true
 ) => {
   const fetch = useFetch();
@@ -65,7 +72,7 @@ export const useDeskMediaList = (
     },
     [fetch]
   );
-  const params = new URLSearchParams({ page: String(page + 1), ...filterParams[filter] });
+  const params = new URLSearchParams({ page: String(page + 1), ...filterParams(filter) });
   if (search.trim()) {
     params.set('search', search.trim());
   }
@@ -81,13 +88,34 @@ export const useDeskMediaList = (
 export const useDeskMediaQuery = (enabled = true) => {
   const [search, setSearch] = useState('');
   const [debouncedSearch] = useDebounce(search, 300);
-  const [filter, setFilter] = useState<DeskMediaFilter>('all');
+  const [filter, setFilter] = useState<DeskMediaChoice[]>([]);
   const [page, setPage] = useState(0);
   useEffect(() => {
     setPage(0);
   }, [debouncedSearch, filter]);
   const list = useDeskMediaList(page, debouncedSearch, filter, enabled);
-  return { search, setSearch, debouncedSearch, filter, setFilter, page, setPage, list };
+  // a chip toggles its choice; 'all' clears them
+  const toggleFilter = useCallback((value: DeskMediaFilter) => {
+    setFilter((current) =>
+      value === 'all'
+        ? []
+        : current.includes(value)
+        ? current.filter((v) => v !== value)
+        : [...current, value]
+    );
+  }, []);
+  const filtered = !!debouncedSearch.trim() || Object.keys(filterParams(filter)).length > 0;
+  return {
+    search,
+    setSearch,
+    debouncedSearch,
+    filter,
+    toggleFilter,
+    filtered,
+    page,
+    setPage,
+    list,
+  };
 };
 
 // Uploads through the same uploader as the classic library (local disk, R2
@@ -174,7 +202,7 @@ export const useDeskMediaUpload = (onUploaded: (media: DeskMediaItem[]) => void)
 export const DeskMediaToolbar: FC<{
   search: string;
   onSearch: (value: string) => void;
-  filter: DeskMediaFilter;
+  filter: DeskMediaChoice[];
   onFilter: (value: DeskMediaFilter) => void;
   filters?: DeskMediaFilter[];
 }> = ({ search, onSearch, filter, onFilter, filters }) => {
@@ -205,13 +233,54 @@ export const DeskMediaToolbar: FC<{
         className="flex flex-wrap items-center gap-[8px]"
       >
         {(filters || (Object.keys(labels) as DeskMediaFilter[])).map((value) => (
-          <DeskChip key={value} selected={filter === value} onClick={() => onFilter(value)}>
+          <DeskChip
+            key={value}
+            selected={value === 'all' ? !filter.length : filter.includes(value)}
+            onClick={() => onFilter(value)}
+          >
             {labels[value]}
           </DeskChip>
         ))}
       </div>
     </div>
   );
+};
+
+// m:ss, or h:mm:ss from an hour
+const formatDuration = (seconds: number) => {
+  const total = Math.round(seconds);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = String(total % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
+};
+
+// A video's length, read from its metadata only (no download of the file);
+// null until it is known or when it can't be read.
+const useVideoDuration = (src: string | null) => {
+  const [duration, setDuration] = useState<number | null>(null);
+  useEffect(() => {
+    setDuration(null);
+    if (!src) {
+      return;
+    }
+    const video = document.createElement('video');
+    video.preload = 'metadata';
+    video.muted = true;
+    const onLoaded = () => {
+      if (Number.isFinite(video.duration)) {
+        setDuration(video.duration);
+      }
+    };
+    video.addEventListener('loadedmetadata', onLoaded);
+    video.src = src;
+    return () => {
+      video.removeEventListener('loadedmetadata', onLoaded);
+      video.removeAttribute('src');
+      video.load();
+    };
+  }, [src]);
+  return duration;
 };
 
 // One square tile: the picture (or the video's first frame), its badges and
@@ -226,6 +295,7 @@ export const DeskMediaTile: FC<{
   const mediaDirectory = useMediaDirectory();
   const video = isVideoMedia(media);
   const name = deskMediaName(media);
+  const duration = useVideoDuration(video ? mediaDirectory.set(media.path) : null);
   return (
     <button
       type="button"
@@ -287,7 +357,15 @@ export const DeskMediaTile: FC<{
           )}
           {video && marker === undefined && (
             <span className="shrink-0 inline-flex items-center gap-[3px] px-[7px] py-[2px] rounded-full bg-[rgba(24,24,27,0.75)] text-[11px] leading-[14px] font-[700] text-white whitespace-nowrap">
-              ▶ {t('desk_media_video', 'Video')}
+              ▶{' '}
+              {duration === null ? (
+                t('desk_media_video', 'Video')
+              ) : (
+                <span className="tabular-nums">
+                  <span className="sr-only">{t('desk_media_video', 'Video')}, </span>
+                  {formatDuration(duration)}
+                </span>
+              )}
             </span>
           )}
         </span>

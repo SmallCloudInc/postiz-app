@@ -1,6 +1,7 @@
 'use client';
 
 import { FC, useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useDropzone } from 'react-dropzone';
 import dayjs from 'dayjs';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
@@ -56,6 +57,7 @@ const DeskMediaDetails: FC<{
   onSaved: (media: DeskMediaItem) => void;
 }> = ({ media, onClose, onDelete, onSaved }) => {
   const t = useT();
+  const router = useRouter();
   const fetch = useFetch();
   const toast = useDeskToast();
   const mediaDirectory = useMediaDirectory();
@@ -144,6 +146,13 @@ const DeskMediaDetails: FC<{
         />
       )}
       <div className="mt-auto flex items-center gap-[8px] pt-[16px]">
+        <DeskButton
+          variant="primary"
+          // Write reads the media id once its picker lands (SMA-82)
+          onClick={() => router.push(`/write?media=${encodeURIComponent(media.id)}`)}
+        >
+          {t('desk_media_use_in_post', 'Use in new post')}
+        </DeskButton>
         <a
           href={mediaDirectory.set(media.path)}
           download={name}
@@ -171,13 +180,13 @@ export const DeskMediaLibrary: FC = () => {
   const t = useT();
   const fetch = useFetch();
   const toast = useDeskToast();
-  const { search, setSearch, debouncedSearch, filter, setFilter, page, setPage, list } =
+  const { search, setSearch, filter, toggleFilter, filtered, page, setPage, list } =
     useDeskMediaQuery();
   const { data, error, isLoading, isValidating, mutate } = list;
   const [selected, setSelected] = useState<DeskMediaItem | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const { panelOpen, focusMode } = useDeskShell();
+  const { panelOpen, focusMode, openPalette } = useDeskShell();
   const wide = useWideScreen();
   // on a phone, in focus mode or with the panel hidden, the details open in
   // a dialog instead of the side panel
@@ -252,24 +261,35 @@ export const DeskMediaLibrary: FC = () => {
   ) : null;
   const results = data?.results || [];
   const uploadKeys = `${keyLabel('mod')} U`;
-  const filtered = !!debouncedSearch.trim() || filter !== 'all';
 
   return (
     <DeskPage
       title={t('desk_nav_media', 'Media')}
+      crumb
       width={780}
       panelLabel={t('desk_media_details', 'Media details')}
       actions={
-        <DeskButton
-          variant="primary"
-          size="md"
-          onClick={upload.openFileDialog}
-          loading={upload.uploading}
-          className="font-[700]"
-        >
-          {t('desk_media_upload', 'Upload')}
-          <span className="hidden md:inline opacity-80 font-[600]">{uploadKeys}</span>
-        </DeskButton>
+        <>
+          <DeskButton
+            variant="primary"
+            size="md"
+            onClick={upload.openFileDialog}
+            loading={upload.uploading}
+            className="font-[700]"
+          >
+            {t('desk_media_upload', 'Upload')}
+            <span className="hidden md:inline opacity-80 font-[600]">{uploadKeys}</span>
+          </DeskButton>
+          <button
+            type="button"
+            onClick={openPalette}
+            aria-keyshortcuts="Meta+K Control+K"
+            className="hidden md:inline-flex h-[34px] items-center gap-[8px] ps-[10px] pe-[6px] rounded-[8px] text-[13px] font-[600] text-desk-muted bg-desk-bg shadow-[inset_0_0_0_1px_var(--desk-border)] hover:text-desk-text"
+          >
+            {t('desk_search_or_jump', 'Search or jump to…')}
+            <DeskKbd keys={['mod', 'k']} />
+          </button>
+        </>
       }
       panel={inPanel && details ? details : undefined}
     >
@@ -281,9 +301,9 @@ export const DeskMediaLibrary: FC = () => {
           </div>
         )}
         <div className="flex flex-col gap-[4px]">
-          <h2 className="text-[28px] leading-[34px] font-[700] tracking-[-0.02em] text-desk-text">
+          <h1 className="text-[28px] leading-[34px] font-[700] tracking-[-0.02em] text-desk-text">
             {t('desk_nav_media', 'Media')}
-          </h2>
+          </h1>
           <p className="text-[14px] leading-[18px] font-[500] text-desk-muted">
             {!data || error
               ? t('desk_media_summary_loading', 'Drop files anywhere to upload')
@@ -305,7 +325,7 @@ export const DeskMediaLibrary: FC = () => {
           search={search}
           onSearch={setSearch}
           filter={filter}
-          onFilter={setFilter}
+          onFilter={toggleFilter}
         />
         {error ? (
           <DeskMediaError onRetry={() => mutate()} retrying={isValidating} />
