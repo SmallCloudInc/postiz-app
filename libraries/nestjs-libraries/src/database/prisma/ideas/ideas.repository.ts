@@ -3,7 +3,7 @@ import {
   PrismaTransaction,
 } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, State } from '@prisma/client';
 
 const ideaSelect = {
   id: true,
@@ -62,6 +62,8 @@ export class IdeasRepository {
   constructor(
     private _idea: PrismaRepository<'idea'>,
     private _ideaNote: PrismaRepository<'ideaNote'>,
+    private _ideaVariation: PrismaRepository<'ideaVariation'>,
+    private _post: PrismaRepository<'post'>,
     private _transaction: PrismaTransaction
   ) {}
 
@@ -82,6 +84,10 @@ export class IdeasRepository {
       orderBy: [{ position: 'asc' }, { createdAt: 'desc' }],
       select: {
         ...ideaSelect,
+        variations: {
+          where: { usedPostId: { not: null } },
+          select: { usedPostId: true },
+        },
         _count: { select: { notes: true, variations: true } },
       },
     });
@@ -116,6 +122,85 @@ export class IdeasRepository {
           : { variationsRequestId: requestId, variationsStatus: 'open' }),
       },
       select: { id: true },
+    });
+  }
+
+  // The variation a post was started from: the one named, else the one the
+  // post is linked to. One of a deleted idea counts too.
+  getVariation(
+    orgId: string,
+    integrationId: string,
+    { id, postId }: { id?: string; postId?: string }
+  ) {
+    return this._ideaVariation.model.ideaVariation.findFirst({
+      where: {
+        ...(id ? { id } : { usedPostId: postId }),
+        idea: { organizationId: orgId, integrationId },
+      },
+      select: { id: true, ideaId: true, parts: true, usedPostId: true },
+    });
+  }
+
+  linkVariation(id: string, postId: string) {
+    return this._ideaVariation.model.ideaVariation.update({
+      where: { id },
+      data: { usedPostId: postId },
+      select: { id: true },
+    });
+  }
+
+  // every part of the thread a post is in
+  async getThreadOf(postId: string): Promise<{ id: string; state: State }[]> {
+    const post = await this._post.model.post.findUnique({
+      where: { id: postId },
+      select: { group: true },
+    });
+    return post
+      ? this._post.model.post.findMany({
+          where: { group: post.group, deletedAt: null },
+          select: { id: true, state: true },
+        })
+      : [];
+  }
+
+  // the idea a published post came from, with every post made from it
+  getIdeaOfPosts(postIds: string[]) {
+    return this._idea.model.idea.findFirst({
+      where: {
+        deletedAt: null,
+        variations: { some: { usedPostId: { in: postIds } } },
+      },
+      select: {
+        id: true,
+        organizationId: true,
+        integrationId: true,
+        status: true,
+        variations: {
+          where: { usedPostId: { not: null } },
+          select: { usedPostId: true },
+        },
+      },
+    });
+  }
+
+  // the posts made from variations, as they are now; deleted ones are left out
+  getPosts(orgId: string, ids: string[]) {
+    return this._post.model.post.findMany({
+      where: { organizationId: orgId, id: { in: ids }, deletedAt: null },
+      select: {
+        id: true,
+        group: true,
+        state: true,
+        publishDate: true,
+        releaseURL: true,
+      },
+    });
+  }
+
+  getThreads(orgId: string, groups: string[]) {
+    return this._post.model.post.findMany({
+      where: { organizationId: orgId, group: { in: groups }, deletedAt: null },
+      select: { id: true, parentPostId: true, content: true },
     });
   }
 
