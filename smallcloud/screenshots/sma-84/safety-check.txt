@@ -1,0 +1,19 @@
+# SMA-84 safety check, 2026-12-06T18:05:30Z
+scripts' backend: http://localhost:3984, frontend: http://localhost:4284
+port 3984 is published by: sma84-edge 127.0.0.1:3984->3000/tcp
+sma84-backend: networks sma84-internal 
+   database sma84-postgres:5432/sma84 | temporal sma84-temporal:7233 | X_API_KEY the placeholder
+   https://api.x.com/ -> failed: ECONNREFUSED
+   https://api.twitter.com/ -> failed: ECONNREFUSED
+   https://upload.twitter.com/ -> failed: ECONNREFUSED
+   https://x.com/ -> failed: ECONNREFUSED
+   https://twitter.com/ -> failed: ECONNREFUSED
+sma84-orchestrator: networks sma84-internal 
+   database sma84-postgres:5432/sma84 | temporal sma84-temporal:7233 | X_API_KEY the placeholder
+   https://api.x.com/ -> failed: ECONNREFUSED
+   https://api.twitter.com/ -> failed: ECONNREFUSED
+   https://upload.twitter.com/ -> failed: ECONNREFUSED
+   https://x.com/ -> failed: ECONNREFUSED
+   https://twitter.com/ -> failed: ECONNREFUSED
+sma84-internal internal=true, containers: sma84-backend sma84-temporal sma84-postgres sma84-orchestrator sma84-redis sma84-edge 
+queued in sma84-postgres: cmxc58d3f0004lf01xs4u8q5d | QUEUE | due 2026-12-06 18:13:55 UTC | channel sma84-x token fake:fake

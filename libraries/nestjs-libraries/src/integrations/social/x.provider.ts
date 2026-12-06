@@ -99,6 +99,14 @@ export class XProvider extends SocialAbstract implements SocialProvider {
       )?.[1];
     return id ? { quote_tweet_id: id } : undefined;
   };
+  // an X post id is a snowflake: milliseconds since X's epoch, then 22 bits
+  postedAt = (postId: string) => {
+    if (!/^\d{15,20}$/.test(postId)) {
+      return undefined;
+    }
+    const at = Number(BigInt(postId) >> BigInt(22)) + 1288834974657;
+    return at <= Date.now() ? new Date(at) : undefined;
+  };
   // X rate limits are per user (300 posts / 3 hours), not per app, so the cap
   // only needs to keep bursts polite. With the pending flow the slot is held
   // for actual API work only (processing waits live in workflow timers), so a

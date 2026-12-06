@@ -160,6 +160,15 @@ export class ComposeSlotsService {
     return slot;
   }
 
+  // The next slot after now, whether or not a post is in it: a reply takes
+  // no slot, so it can go out next to an original post (SMA-84).
+  nextSlot(now = new Date()): ComposeSlot {
+    const today = dayjs(now).tz(COMPOSE_SLOTS.timezone);
+    return [0, 1].flatMap((days) =>
+      this.slotsForDay(today.add(days, 'day').format('YYYY-MM-DD'), now)
+    )[0];
+  }
+
   // a UTC slot as its ET day and time, e.g. 2026-12-07 and 13:00
   slotOf(slot: Date) {
     const et = dayjs(slot).tz(COMPOSE_SLOTS.timezone);

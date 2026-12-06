@@ -1511,6 +1511,21 @@ export class PostsService {
     return '';
   }
 
+  // A reply he sent or scheduled (REVIEW_REPLY_SETTING in its stored settings)
+  // can't be saved over: the save would drop what makes it a reply, and it
+  // would go out as a post of its own (SMA-84).
+  private guardSentReply(post: { settings?: string | null } | null) {
+    let settings: Record<string, any> = {};
+    try {
+      settings = JSON.parse(post?.settings || '{}') || {};
+    } catch (err) {}
+    if (settings[REVIEW_REPLY_SETTING]) {
+      throw new BadRequestException(
+        'This post is a reply to another post, it can only be changed on the Replies page'
+      );
+    }
+  }
+
   // A schedule-type save targeting an already-PUBLISHED post republishes it to
   // the platform: require the explicit `republish` opt-in instead. The message
   // doubles as the confirmation dialog for API/MCP automation.
@@ -1576,15 +1591,18 @@ export class PostsService {
       ) {
         throw new NotFoundException('Post not found');
       }
-      if (
-        (body.type === 'schedule' || body.type === 'now') &&
-        !body.republish &&
-        post.value?.[0]?.id
-      ) {
-        this.guardAgainstRepublish(
-          await this._postRepository.getPostById(post.value[0].id, orgId),
-          'createPost'
+      if (post.value?.[0]?.id) {
+        const stored = await this._postRepository.getPostById(
+          post.value[0].id,
+          orgId
         );
+        this.guardSentReply(stored);
+        if (
+          (body.type === 'schedule' || body.type === 'now') &&
+          !body.republish
+        ) {
+          this.guardAgainstRepublish(stored, 'createPost');
+        }
       }
       const provider = this._integrationManager.getSocialIntegration(
         (post.settings as any)?.__type
