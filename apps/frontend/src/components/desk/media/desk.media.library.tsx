@@ -1,7 +1,7 @@
 'use client';
 
 import { FC, useCallback, useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { useDropzone } from 'react-dropzone';
 import dayjs from 'dayjs';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
@@ -57,7 +57,6 @@ const DeskMediaDetails: FC<{
   onSaved: (media: DeskMediaItem) => void;
 }> = ({ media, onClose, onDelete, onSaved }) => {
   const t = useT();
-  const router = useRouter();
   const fetch = useFetch();
   const toast = useDeskToast();
   const mediaDirectory = useMediaDirectory();
@@ -146,13 +145,13 @@ const DeskMediaDetails: FC<{
         />
       )}
       <div className="mt-auto flex items-center gap-[8px] pt-[16px]">
-        <DeskButton
-          variant="primary"
+        <Link
           // Write reads the media id once its picker lands (SMA-82)
-          onClick={() => router.push(`/write?media=${encodeURIComponent(media.id)}`)}
+          href={`/write?media=${encodeURIComponent(media.id)}`}
+          className="h-[34px] px-[12px] inline-flex items-center rounded-[8px] text-[13px] font-[700] whitespace-nowrap bg-desk-accent text-desk-on-accent hover:opacity-90"
         >
           {t('desk_media_use_in_post', 'Use in new post')}
-        </DeskButton>
+        </Link>
         <a
           href={mediaDirectory.set(media.path)}
           download={name}
@@ -280,15 +279,10 @@ export const DeskMediaLibrary: FC = () => {
             {t('desk_media_upload', 'Upload')}
             <span className="hidden md:inline opacity-80 font-[600]">{uploadKeys}</span>
           </DeskButton>
-          <button
-            type="button"
-            onClick={openPalette}
-            aria-keyshortcuts="Meta+K Control+K"
-            className="hidden md:inline-flex h-[34px] items-center gap-[8px] ps-[10px] pe-[6px] rounded-[8px] text-[13px] font-[600] text-desk-muted bg-desk-bg shadow-[inset_0_0_0_1px_var(--desk-border)] hover:text-desk-text"
-          >
-            {t('desk_search_or_jump', 'Search or jump to…')}
+          <DeskButton onClick={openPalette} className="hidden md:inline-flex !text-desk-muted">
+            {t('desk_search_jump', 'Search or jump to')}…
             <DeskKbd keys={['mod', 'k']} />
-          </button>
+          </DeskButton>
         </>
       }
       panel={inPanel && details ? details : undefined}

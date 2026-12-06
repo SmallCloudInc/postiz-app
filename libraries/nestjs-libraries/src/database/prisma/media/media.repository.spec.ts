@@ -17,7 +17,7 @@ describe('MediaRepository.getMedia', () => {
     findMany = vi.fn().mockResolvedValue([]);
     repository = new MediaRepository({
       model: { media: { count, findMany } },
-    } as any);
+    } as unknown as ConstructorParameters<typeof MediaRepository>[0]);
   });
 
   const where = () => findMany.mock.calls[0][0].where;

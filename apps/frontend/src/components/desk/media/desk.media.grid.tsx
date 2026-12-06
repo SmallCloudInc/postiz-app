@@ -98,12 +98,15 @@ export const useDeskMediaQuery = (enabled = true) => {
   const toggleFilter = useCallback((value: DeskMediaFilter) => {
     setFilter((current) =>
       value === 'all'
-        ? []
+        ? current.length
+          ? []
+          : current
         : current.includes(value)
         ? current.filter((v) => v !== value)
         : [...current, value]
     );
   }, []);
+  // both chips of a group mean no filter on it, though both show as selected
   const filtered = !!debouncedSearch.trim() || Object.keys(filterParams(filter)).length > 0;
   return {
     search,
@@ -256,7 +259,8 @@ const formatDuration = (seconds: number) => {
 };
 
 // A video's length, read from its metadata only (no download of the file);
-// null until it is known or when it can't be read.
+// null until it is known or when it can't be read. A tile that already
+// renders the <video> passes null and reports the length through the setter.
 const useVideoDuration = (src: string | null) => {
   const [duration, setDuration] = useState<number | null>(null);
   useEffect(() => {
@@ -280,7 +284,7 @@ const useVideoDuration = (src: string | null) => {
       video.load();
     };
   }, [src]);
-  return duration;
+  return [duration, setDuration] as const;
 };
 
 // One square tile: the picture (or the video's first frame), its badges and
@@ -295,7 +299,9 @@ export const DeskMediaTile: FC<{
   const mediaDirectory = useMediaDirectory();
   const video = isVideoMedia(media);
   const name = deskMediaName(media);
-  const duration = useVideoDuration(video ? mediaDirectory.set(media.path) : null);
+  const [duration, setDuration] = useVideoDuration(
+    video && media.thumbnail ? mediaDirectory.set(media.path) : null
+  );
   return (
     <button
       type="button"
@@ -320,6 +326,12 @@ export const DeskMediaTile: FC<{
               src={`${mediaDirectory.set(media.path)}#t=0.1`}
               preload="metadata"
               muted
+              onLoadedMetadata={(e) => {
+                const length = e.currentTarget.duration;
+                if (Number.isFinite(length)) {
+                  setDuration(length);
+                }
+              }}
               className="w-full h-full object-cover pointer-events-none"
             />
           )
