@@ -13,6 +13,12 @@ import { PutVerifiedDto } from '@gitroom/nestjs-libraries/dtos/weekly-reviews/pu
 export class WeeklyReviewsController {
   constructor(private _growthDeskService: GrowthDeskService) {}
 
+  // the newest week with a review, and every verified snapshot
+  @Get('/')
+  getWeeklyOverview(@GetOrgFromRequest() org: Organization) {
+    return this._growthDeskService.getWeeklyOverview(org.id);
+  }
+
   @Get('/:weekStart')
   getWeeklyReview(
     @GetOrgFromRequest() org: Organization,

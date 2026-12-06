@@ -399,8 +399,21 @@ export class GrowthDeskService {
     );
   }
 
-  // the week's review with the verified figures he entered, so Social can
-  // track its pace
+  // What the Weekly page shows whichever week is open: the newest week with
+  // a review, and every verified snapshot (a week without a row is a 404 on
+  // getWeeklyReview, and still shows his progress).
+  async getWeeklyOverview(orgId: string) {
+    const integration = await this.deskChannel(orgId);
+    const [latest, verifiedSnapshots] = await Promise.all([
+      this._growthDeskRepository.getLatestReviewedWeek(orgId, integration),
+      this.getVerifiedSnapshots(orgId, integration),
+    ]);
+    return { latestReview: latest?.weekStart || null, verifiedSnapshots };
+  }
+
+  // the week's review with the verified figures he entered that week, and
+  // every week's as verifiedSnapshots, so Social can track its pace. X's
+  // figure is a rolling window: snapshots are compared, never added up.
   async getWeeklyReview(
     orgId: string,
     weekStart: string,
@@ -427,7 +440,10 @@ export class GrowthDeskService {
         `No weekly review for the week of ${weekStart}`
       );
     }
-    return this.weeklyReview(review);
+    return {
+      ...this.weeklyReview(review),
+      verifiedSnapshots: await this.getVerifiedSnapshots(orgId, integration!),
+    };
   }
 
   // the verified box on the Weekly page: writes the verified* fields only,

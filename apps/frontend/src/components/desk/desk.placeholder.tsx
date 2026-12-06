@@ -9,7 +9,6 @@ import { DeskKbd } from '@gitroom/frontend/components/desk/ui/kbd';
 export type DeskPlaceholderPage =
   | 'research'
   | 'replies'
-  | 'weekly'
   | 'media';
 
 // Stand-in body for the desk pages that later tickets fill in.
@@ -23,10 +22,6 @@ export const DeskPlaceholder: FC<{ page: DeskPlaceholderPage }> = ({ page }) => 
     replies: {
       title: t('desk_nav_replies', 'Replies'),
       description: t('desk_replies_placeholder', 'Mentions and replies worth answering land here.'),
-    },
-    weekly: {
-      title: t('desk_nav_weekly', 'Weekly'),
-      description: t('desk_weekly_placeholder', 'Your week plan and last week’s recap land here.'),
     },
     media: {
       title: t('desk_nav_media', 'Media'),

@@ -271,16 +271,31 @@ export class GrowthDeskRepository {
     });
   }
 
-  // the weeks he entered a verified figure for, oldest snapshot first
+  // the newest week Social pushed a review for
+  getLatestReviewedWeek(orgId: string, integrationId: string) {
+    return this._weeklyReview.model.weeklyReview.findFirst({
+      where: { organizationId: orgId, integrationId, payload: { not: null } },
+      orderBy: { weekStart: 'desc' },
+      select: { weekStart: true },
+    });
+  }
+
+  // the weeks he entered a verified figure for, oldest snapshot first; an
+  // entry he removed (both figures cleared) isn't one
   getVerifiedSnapshots(orgId: string, integrationId: string) {
     return this._weeklyReview.model.weeklyReview.findMany({
       where: {
         organizationId: orgId,
         integrationId,
         verifiedAsOf: { not: null },
+        OR: [
+          { verifiedImpressions: { not: null } },
+          { verifiedFollowers: { not: null } },
+        ],
       },
       orderBy: [{ verifiedAsOf: 'asc' }, { weekStart: 'asc' }],
       select: {
+        weekStart: true,
         verifiedImpressions: true,
         verifiedFollowers: true,
         verifiedAsOf: true,
@@ -317,8 +332,8 @@ export class GrowthDeskRepository {
     integrationId: string,
     weekStart: string,
     data: {
-      verifiedImpressions?: number;
-      verifiedFollowers?: number;
+      verifiedImpressions?: number | null;
+      verifiedFollowers?: number | null;
       verifiedAsOf: Date;
     }
   ) {
