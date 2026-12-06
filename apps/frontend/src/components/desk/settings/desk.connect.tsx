@@ -176,6 +176,8 @@ export const DeskConnectDialog: FC<{ open: boolean; onClose: () => void }> = ({
           )}{' '}
           <Link
             href="/launches"
+            target="_blank"
+            rel="noopener noreferrer"
             className="inline-flex items-center gap-[2px] font-[700] text-desk-accent hover:underline"
           >
             {t('desk_classic', 'Classic Postiz')}

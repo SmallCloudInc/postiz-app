@@ -87,6 +87,7 @@ const ChannelStatus: FC<{ channel: DeskChannel }> = ({ channel }) => {
   );
 };
 
+// classic pages open in a new tab, so the desk stays where it was
 const ClassicLink: FC<{
   href: string;
   label?: string;
@@ -94,6 +95,8 @@ const ClassicLink: FC<{
 }> = ({ href, label, children }) => (
   <Link
     href={href}
+    target="_blank"
+    rel="noopener noreferrer"
     aria-label={label}
     className="h-[28px] px-[10px] inline-flex items-center gap-[6px] rounded-[8px] text-[12px] font-[600] text-desk-text shadow-[inset_0_0_0_1px_var(--desk-border)] hover:bg-desk-surface"
   >
