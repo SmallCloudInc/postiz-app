@@ -1,0 +1,9 @@
+# SMA-95 browser run (agent-browser/Chromium, 1440x900, /write, signed in as sma95@example.com through /auth/login)
+
+## 1. GROWTH_DESK_INTEGRATION_ID=sma95-x (the list returns the half-set-up LinkedIn page first)
+GET /compose/channel -> {"integrationId":"sma95-x"}
+rail: "{\"railWidth\":232,\"cssVar\":\"232px\",\"accountRow\":[\"T | Tharshan | @viper_fx\"],\"platformIcon\":[\"x\"]}"
+
+## 2. GROWTH_DESK_INTEGRATION_ID unset (same user, same two channels)
+GET /compose/channel -> {"integrationId":null}
+rail: "{\"railWidth\":232,\"cssVar\":\"232px\",\"accountRow\":[\"ST | SMA95 Tester | No desk channel\"],\"platformIcon\":[]}"
