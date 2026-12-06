@@ -4,6 +4,7 @@ import { FC, useCallback, useState } from 'react';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { countLength } from '@gitroom/helpers/utils/count.length';
 import { PlatformIcon } from '@gitroom/frontend/components/ui/platform.icon.component';
+import { statsTime } from '@gitroom/frontend/components/review/review.card';
 
 // a reply suggestion on the board, what GET /reviews returns in `replies`
 export interface ReviewReply {
@@ -21,6 +22,12 @@ export interface ReviewReply {
   authorHandle: string | null;
   authorFollowers: number | null;
   whyReply: string | null;
+  // already_replied: another reply to the same post was sent
+  flags: string[];
+  // when it was sent, UTC; the reply's tweet once it is live
+  publishDate: string;
+  releaseURL: string | null;
+  releaseId: string | null;
 }
 
 interface ReviewIntegration {
@@ -36,9 +43,9 @@ const compact = new Intl.NumberFormat('en-US', {
   maximumFractionDigits: 1,
 });
 
-// still on the board: not dismissed and not published
-export const isActiveReply = (reply: ReviewReply) =>
-  reply.status !== 'dismissed' && reply.state !== 'PUBLISHED';
+// on the board: every reply card he didn't dismiss, sent ones included
+export const isShownReply = (reply: ReviewReply) =>
+  reply.status !== 'dismissed';
 
 export const ReviewReplyCard: FC<{
   reply: ReviewReply;
@@ -51,9 +58,13 @@ export const ReviewReplyCard: FC<{
   // post of its own instead of a reply.
   onSave: (text: string) => Promise<boolean>;
   onDismiss: () => void;
-}> = ({ reply, integration, saving, busy, onSave, onDismiss }) => {
+  // publishes it now as a reply, after a confirm step
+  onSend: () => void;
+}> = ({ reply, integration, saving, busy, onSave, onDismiss, onSend }) => {
   const t = useT();
-  const text = reply.approvedText ?? reply.originalText;
+  // his edit, else the reply as Social planned it (links kept): what Send
+  // publishes
+  const text = reply.approvedText ?? reply.plannedText ?? reply.originalText;
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(text);
   // counted the way the channel counts it, as in the post editor
@@ -62,6 +73,8 @@ export const ReviewReplyCard: FC<{
     editing ? draft : text
   );
   const canEdit = reply.state === 'DRAFT';
+  const sent = reply.state === 'PUBLISHED';
+  const alreadyReplied = reply.flags?.includes('already_replied');
 
   const startEditing = useCallback(() => {
     if (!canEdit) {
@@ -107,8 +120,25 @@ export const ReviewReplyCard: FC<{
           </div>
         )}
         <div className="flex-1" />
+        {alreadyReplied && (
+          <div
+            className="inline-flex items-center rounded-full h-[22px] px-[10px] text-[12px] font-bold uppercase tracking-wide bg-newBgColor border border-newTableBorder text-red-400 whitespace-nowrap"
+            title={t(
+              'review_reply_already_replied_hint',
+              'Another reply to this post was already sent'
+            )}
+          >
+            {t('review_reply_already_replied', 'Already replied')}
+          </div>
+        )}
         <div className="inline-flex items-center rounded-full h-[22px] px-[10px] text-[12px] font-bold uppercase tracking-wide bg-newBgColor border border-newTableBorder">
-          {reply.status}
+          {reply.state === 'PUBLISHED'
+            ? t('review_reply_sent', 'Sent')
+            : reply.state === 'QUEUE'
+            ? t('review_reply_sending', 'Sending')
+            : reply.state === 'ERROR'
+            ? t('review_reply_failed', 'Failed')
+            : reply.status}
         </div>
       </div>
 
@@ -171,7 +201,8 @@ export const ReviewReplyCard: FC<{
             </button>
           )}
           {reply.approvedText !== null &&
-            reply.approvedText !== reply.originalText && (
+            reply.approvedText !==
+              (reply.plannedText ?? reply.originalText) && (
               <details className="text-[13px] text-textItemBlur">
                 <summary className="cursor-pointer select-none">
                   {t('review_original_text', 'Original draft')}
@@ -180,26 +211,10 @@ export const ReviewReplyCard: FC<{
                   dir="auto"
                   className="mt-[6px] whitespace-pre-wrap break-words"
                 >
-                  {reply.originalText}
+                  {reply.plannedText ?? reply.originalText}
                 </div>
               </details>
             )}
-          {!!reply.plannedText && reply.plannedText !== reply.originalText && (
-            <details className="text-[13px] text-textItemBlur">
-              <summary className="cursor-pointer select-none">
-                {t(
-                  'review_reply_planned_text',
-                  'As planned, before links were removed'
-                )}
-              </summary>
-              <div
-                dir="auto"
-                className="mt-[6px] whitespace-pre-wrap break-words"
-              >
-                {reply.plannedText}
-              </div>
-            </details>
-          )}
         </div>
       </div>
 
@@ -207,6 +222,26 @@ export const ReviewReplyCard: FC<{
         <div className="text-[13px] text-textItemBlur">
           {t('review_reply_length', '{{length}} characters', { length })}
         </div>
+        {sent && (
+          <div className="text-[13px] text-textItemBlur">
+            {reply.releaseURL ? (
+              <a
+                href={reply.releaseURL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline hover:no-underline"
+              >
+                {t('review_reply_sent_at', 'Sent {{time}}', {
+                  time: statsTime.format(new Date(reply.publishDate)),
+                })}
+              </a>
+            ) : (
+              t('review_reply_sent_at', 'Sent {{time}}', {
+                time: statsTime.format(new Date(reply.publishDate)),
+              })
+            )}
+          </div>
+        )}
         <div className="flex-1" />
         {!saving && editing && (
           <>
@@ -244,6 +279,14 @@ export const ReviewReplyCard: FC<{
               className="h-[32px] px-[14px] rounded-[8px] border border-newTableBorder hover:bg-newBgColor text-[14px] disabled:opacity-40 disabled:cursor-not-allowed"
             >
               {t('review_edit', 'Edit')}
+            </button>
+            <button
+              type="button"
+              disabled={busy || !text.trim()}
+              onClick={onSend}
+              className="h-[32px] px-[14px] rounded-[8px] bg-btnPrimary text-white text-[14px] font-[600] disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              {t('review_reply_send', 'Send')}
             </button>
           </>
         )}

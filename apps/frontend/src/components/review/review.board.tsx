@@ -13,7 +13,10 @@ import { useToaster } from '@gitroom/react/toaster/toaster';
 import { LoadingComponent } from '@gitroom/frontend/components/layout/loading';
 import { useIntegrationList } from '@gitroom/frontend/components/launches/helpers/use.integration.list';
 import { DNDProvider } from '@gitroom/frontend/components/launches/helpers/dnd.provider';
-import { useModals } from '@gitroom/frontend/components/layout/new-modal';
+import {
+  areYouSure,
+  useModals,
+} from '@gitroom/frontend/components/layout/new-modal';
 import { ExistingDataContextProvider } from '@gitroom/frontend/components/launches/helpers/use.existing.data';
 import { AddEditModal } from '@gitroom/frontend/components/new-launch/add.edit.modal';
 import { fromUtc } from '@gitroom/frontend/components/layout/set.timezone';
@@ -32,7 +35,7 @@ import {
 } from '@gitroom/frontend/components/review/review.approve.day';
 import { ReviewWinnersList } from '@gitroom/frontend/components/review/review.winners';
 import {
-  isActiveReply,
+  isShownReply,
   ReviewReply,
   ReviewReplyCard,
 } from '@gitroom/frontend/components/review/review.reply.card';
@@ -420,9 +423,106 @@ export const ReviewBoard: FC = () => {
     [saving, fetch, toaster, mutate, t]
   );
 
+  // Send on a reply card: a dry run checks the card and the post it answers,
+  // he confirms what goes out, then it is published now as a reply. Nothing
+  // is sent without that confirm.
+  const sendReply = useCallback(
+    async (reply: ReviewReply) => {
+      if (saving) {
+        return;
+      }
+      const failed = async (response: Response) => {
+        const body = await response.json().catch(() => ({}));
+        toaster.show(
+          (Array.isArray(body?.message)
+            ? body.message.join(', ')
+            : body?.message) ||
+            t('review_reply_send_failed', 'Could not send the reply'),
+          'warning'
+        );
+      };
+
+      setSaving(reply.postId);
+      try {
+        const check = await fetch(`/reviews/${reply.postId}/send`, {
+          method: 'POST',
+          body: JSON.stringify({ dryRun: true }),
+        });
+        if (!check.ok) {
+          await failed(check);
+          return;
+        }
+        const preview: { text: string; alreadyReplied: boolean } =
+          await check.json();
+        // the card isn't saving while he reads the confirm step
+        setSaving(null);
+
+        const confirmed = await areYouSure({
+          title: t('review_reply_send_title', 'Send this reply now?'),
+          description: (
+            <div className="flex flex-col gap-[8px] text-start">
+              <div>
+                {t('review_reply_to', 'Reply to')}{' '}
+                <strong>@{reply.authorHandle}</strong>
+              </div>
+              <div
+                dir="auto"
+                className="text-textItemBlur whitespace-pre-wrap break-words"
+              >
+                {preview.text}
+              </div>
+              {preview.alreadyReplied && (
+                <div className="text-red-400">
+                  {t(
+                    'review_reply_send_already_replied',
+                    'You already sent a reply to this post.'
+                  )}
+                </div>
+              )}
+              <div>
+                {t(
+                  'review_reply_send_goes_live',
+                  'It is posted right away as a reply and goes live on the channel.'
+                )}
+              </div>
+            </div>
+          ) as any,
+          approveLabel: t('review_reply_send_yes', 'Yes, send it'),
+          cancelLabel: t('no_cancel', 'No, cancel!'),
+        });
+        if (!confirmed) {
+          return;
+        }
+
+        setSaving(reply.postId);
+        const response = await fetch(`/reviews/${reply.postId}/send`, {
+          method: 'POST',
+          body: JSON.stringify({}),
+        });
+        if (!response.ok) {
+          await failed(response);
+          return;
+        }
+        toaster.show(
+          t('review_reply_sending_toast', 'Sending the reply'),
+          'success'
+        );
+      } catch (err) {
+        toaster.show(
+          t('review_reply_send_failed', 'Could not send the reply'),
+          'warning'
+        );
+      } finally {
+        setSaving(null);
+        mutate();
+      }
+    },
+    [saving, fetch, toaster, mutate, t]
+  );
+
   const hours = useMemo(() => hoursOfDay(date), [date]);
   const replies = useMemo(
-    () => (data?.replies || []).filter(isActiveReply),
+    () => (data?.replies || []).filter(isShownReply),
     [data]
   );
 
@@ -637,7 +737,7 @@ export const ReviewBoard: FC = () => {
                 <div className="text-[13px] text-textItemBlur">
                   {t(
                     'review_replies_hint',
-                    'Reply drafts for this day, not on the timeline. Nothing here is sent.'
+                    'Reply drafts for this day, not on the timeline. Nothing is sent until you press Send and confirm.'
                   )}
                 </div>
               </div>
@@ -653,6 +753,7 @@ export const ReviewBoard: FC = () => {
                     busy={!!saving || !!opening}
                     onSave={(text) => saveReply(reply.postId, text)}
                     onDismiss={() => dismissReply(reply.postId)}
+                    onSend={() => sendReply(reply)}
                   />
                 ))}
               </div>
