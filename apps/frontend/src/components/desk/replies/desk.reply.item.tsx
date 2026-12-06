@@ -1,12 +1,15 @@
 'use client';
 
-import { FC, RefObject, useEffect, useRef } from 'react';
+import { FC, RefObject, useCallback, useEffect, useRef } from 'react';
+import useSWR from 'swr';
 import clsx from 'clsx';
+import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { DeskIcon } from '@gitroom/frontend/components/desk/desk.icons';
 import { DeskAvatar } from '@gitroom/frontend/components/desk/ui/avatar';
 import { DeskButton } from '@gitroom/frontend/components/desk/ui/button';
 import { DeskBadge } from '@gitroom/frontend/components/desk/ui/chip';
+import { PostEmbed, SourcePost } from '@gitroom/frontend/components/desk/ui/post.embed';
 import { DeskReplyBox } from '@gitroom/frontend/components/desk/replies/desk.reply.box';
 import { formatDayTime } from '@gitroom/frontend/components/desk/write/desk.write.schedule';
 
@@ -43,6 +46,26 @@ const failed = (item: ReplyItem) =>
 
 // still his to answer: new, or its reply failed
 export const isOpenReply = (item: ReplyItem) => item.status === 'new' || failed(item);
+
+// The post an open thread starts from, null when it can't be read. The
+// backend keeps it for a day. The 8 seconds keep a stuck request from
+// leaving the card loading.
+const useReplyPost = (id: string | null) => {
+  const fetch = useFetch();
+  const load = useCallback(
+    async (path: string) => {
+      const res = await fetch(path, { signal: AbortSignal.timeout(8000) });
+      return res.ok ? (await res.json()).post : null;
+    },
+    [fetch]
+  );
+  const { data, error } = useSWR<SourcePost | null>(
+    id ? `/replies/${encodeURIComponent(id)}/post` : null,
+    load,
+    { revalidateOnFocus: false, revalidateOnReconnect: false, shouldRetryOnError: false }
+  );
+  return error ? null : data;
+};
 
 const compact = (value: number) =>
   new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(value);
@@ -94,10 +117,14 @@ export const DeskReplyItem: FC<{
   }, [selected]);
 
   const { reply } = item;
+  const open = isOpenReply(item);
+  const post = useReplyPost(open ? item.id : null);
   const meta = [
     item.authorFollowers !== undefined &&
       t('desk_replies_followers', '{{count}} followers', { count: compact(item.authorFollowers) as any }),
-    item.replyCount !== undefined &&
+    // the post shows its own, newer count
+    post?.replies === undefined &&
+      item.replyCount !== undefined &&
       t('desk_replies_reply_count', '{{count}} replies', { count: compact(item.replyCount) as any }),
     item.postedAt && t('desk_replies_age', '{{age}} old', { age: formatAge(item.postedAt) }),
   ].filter(Boolean);
@@ -116,21 +143,30 @@ export const DeskReplyItem: FC<{
           : 'cursor-pointer hover:bg-desk-surface'
       )}
     >
-      <DeskAvatar name={item.authorHandle} size={32} />
+      {!open && <DeskAvatar name={item.authorHandle} size={32} />}
       <div className="flex-1 min-w-0 flex flex-col gap-[6px]">
-        <div className="flex flex-wrap items-center gap-x-[6px] text-[13px]">
-          <span className="font-[700] text-desk-text">@{item.authorHandle}</span>
-          {!!meta.length && <span className="font-[500] text-desk-muted">· {meta.join(' · ')}</span>}
-          <a
-            href={item.threadUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="ms-auto inline-flex items-center gap-[4px] font-[600] text-desk-accent hover:underline"
-          >
-            {t('desk_replies_thread', 'Open thread')}
-            <DeskIcon name="external" size={12} />
-          </a>
-        </div>
+        {open ? (
+          <>
+            <PostEmbed post={post} postId={item.targetPostId} url={item.threadUrl} handle={item.authorHandle} />
+            {!!meta.length && (
+              <p className="mt-[2px] text-[13px] font-[500] text-desk-muted">{meta.join(' · ')}</p>
+            )}
+          </>
+        ) : (
+          <div className="flex flex-wrap items-center gap-x-[6px] text-[13px]">
+            <span className="font-[700] text-desk-text">@{item.authorHandle}</span>
+            {!!meta.length && <span className="font-[500] text-desk-muted">· {meta.join(' · ')}</span>}
+            <a
+              href={item.threadUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="ms-auto inline-flex items-center gap-[4px] font-[600] text-desk-accent hover:underline"
+            >
+              {t('desk_replies_thread', 'Open thread')}
+              <DeskIcon name="external" size={12} />
+            </a>
+          </div>
+        )}
         <p className="text-[14px] leading-[21px] font-[600] text-desk-text break-words">{item.pointer}</p>
         <p className="text-[13px] leading-[19px] font-[500] text-desk-muted break-words">
           {t('desk_replies_why', 'Why it fits:')} {item.whyFits}

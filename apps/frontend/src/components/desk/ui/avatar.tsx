@@ -7,7 +7,8 @@ export const DeskAvatar: FC<{
   name: string;
   src?: string | null;
   size?: number;
-}> = ({ name, src, size = 32 }) => {
+  onError?: () => void;
+}> = ({ name, src, size = 32, onError }) => {
   const initials = name
     .replace(/^@/, '')
     .split(/[\s._-]+/)
@@ -20,6 +21,7 @@ export const DeskAvatar: FC<{
       <img
         src={src}
         alt={name}
+        onError={onError}
         width={size}
         height={size}
         className="rounded-full object-cover shrink-0"
