@@ -226,7 +226,7 @@ A calm, writing-first frontend beside the classic one, in the same Next app, on 
   - Links: on a channel that strips them (`stripLinks` from `/integrations/list`, i.e. `STRIP_LINKS_FROM_X_POSTS`), a post with a link shows which links are removed; the save strips them, as every save does. The side preview shows the text after stripping.
   - The rail lists his Drafts and Scheduled posts (`GET /compose/drafts`, `/compose/queue`); N (or New draft) starts a new one.
   - Actions: Schedule opens the Schedule dialog (`S`): a typed time in ET ("tomorrow at 9am", "in 3 hours", "fri 5pm"; `mode: at`), Next slot, Browse queue (the week's slots from `/compose/slots`, "Schedule here" on free ones), Best time (shown disabled until Insights computes a best hour, SMA-89; the dialog's `bestTime` prop is where it plugs in), and the channel row with X's reply setting (`who_can_reply_post`: Everyone, Following, Mentioned). The arrow next to Schedule, ⌘↵ outside the editor or ⌘⌥↵ anywhere queue it in the next free slot; the toast says e.g. "1 PM slot · posts ≈1:07". Publish (⌘⇧↵) asks to confirm, publishes now and shows the post's link once X confirms it (`GET /posts/:id/release-url`). ⌘S saves the draft (a queued post goes back to the drafts).
-  - `/write?research=<id>` shows the research item in the side panel and prefills only the quote link (its source post), never text; the first save marks the item `used` with `usedPostId` (`PATCH /research/:id`). `/write?media=<id>` (Media's "Use in new post") attaches that file to the first post.
+  - `/write?research=<id>` shows the research item in the side panel and prefills only the quote link (its source post), never text; the first save marks the item `used` with `usedPostId` (`PATCH /research/:id`). `&quote=0` (Research's "Write about it") leaves the quote link out. `/write?media=<id>` (Media's "Use in new post") attaches that file to the first post.
   - The channel is the desk's (`GROWTH_DESK_INTEGRATION_ID`, @viper_fx); X articles, AI text and hook variants stay in the classic editor.
   - `/write?slot=<UTC slot>` (Queue's "Write for this slot"): a note names the slot, and Add to queue (the arrow, ⌘⌥↵) queues the post in it while it is free; once it is taken or has passed, the note says so and Add to queue uses the next free slot. The side panel ends with an Up next strip: the next three queued posts, each opening in Write, and a link to Queue.
 - **Queue (SMA-83).** `/queue`, what's queued without a calendar (Paper "Queue — Up next" and "Queue — Week grid"). Code: `components/desk/queue/`. It reads `/compose/slots?days=28` and `/compose/queue`, and every action goes through SMA-79's routes; after each one every `/compose` read reloads in place (`useComposeRefresh`) and the selection stays on the post.
@@ -235,6 +235,23 @@ A calm, writing-first frontend beside the classic one, in the same Next app, on 
   - **Drag:** the rail lists Drafts and Scheduled, and a post dragged from it onto a free slot is queued there (`PUT /compose/:id/slot`). A queued post dragged onto a free slot moves there; dragged onto another queued post, it takes that post's place in the queue order (`POST /compose/queue/reorder` with the first N ids). When the queue changed since it was read (another tab, the calendar), the reorder is refused with the API's 422 and nothing moves; a prompt says so, with Refresh.
   - **Week** (`/queue?view=week`): Sunday to Saturday in ET, the Today pill, the America/Toronto chip and a `< Today >` pager over four weeks. Each slot is a dashed placeholder (click: Write for this slot); his posts show a one-line preview and their jittered time. Drag from the rail onto a slot, or between slots. The footer counts the week's filled slots.
   - No team or channel UI: one account, the desk's channel. Multi-channel queues and a calendar are out of scope.
+- **Research (SMA-87).** `/research?date=` (an ET day, today by default), Social's post ideas as a calm list (Paper "Research"; its search, topics, Save and Sources aren't built). Code: `components/desk/research/`. It only calls Postiz's own routes, never X, and shows no post text.
+  - Each idea: source, author and followers, the multiple over the author's median when Social sent one, the topic, the metrics, why it fits, his material, the format, and the suggested type and slot (a slot without an offset is ET). The suggested slot is only shown; Write doesn't take it over.
+  - Keys: `j`/`k`, `w` Write about it (`/write?research=<id>&quote=0`), `q` Quote it (`/write?research=<id>`), `x` Dismiss (with Undo). `g w` and `g q` still go to Write and Queue. Opening Write changes nothing; the first save marks the idea used.
+  - Used ideas link to their post: on X once published, else the draft or queued post in Write. Dismissed ones have Restore.
+  - An empty day shows Social's next push, 10:45 PM ET (`PUSH_HOUR`, `PUSH_MINUTE` in `desk.research.tsx`).
+- **Insights (SMA-89).** `/insights`, how his posts and replies did (Paper "Insights"), from the stats Social ingested. Nothing on it calls X. The classic `/analytics`, linked at the top as Account charts, stays and does read X. Code: `components/desk/insights/`, `InsightsService` (`libraries/nestjs-libraries/src/database/prisma/insights/`).
+  - **`GET /insights?from=&to=`** (session only): ET board days, both included, at most 62, with `/range`'s 422s. It reads its cards through `ReviewsService.getReviewsRange`, so its numbers are `/range`'s for the same days, limited to published cards on the desk's channel. Like `/range`, a card counts on its board day: a reply planned Thursday and sent Friday is Thursday's. A published post with no card yet isn't counted.
+  - A metric that wasn't ingested is `null` (a dash), never 0. Engagements are likes, replies, reposts, quotes and bookmarks. Each change is against the same number of days just before the range.
+  - **Median:** the median latest public impressions of the 30 days ending with the range, originals and replies apart. Each row shows its multiple of its own kind's median.
+  - **Best hour:** the ET publish hour whose originals averaged the most engagements in the range. It isn't wired to Write's Best time yet.
+  - **Posting streak:** ET days in a row with any published post on the channel, replies included. The rail's streak is the classic one (rolling 24 hours, every channel), so the two can differ.
+  - **Verified followers and Verified progress** (toward 500K) are the figures entered on Weekly, the one with the newest `verifiedAsOf`. The two figures of a week share that date, so saving an old week again makes its figures the newest.
+  - **Slots by weekday:** average impressions per original, by its planned time's nearest posting slot that day.
+  - Tests: `pnpm exec vitest run libraries/nestjs-libraries/src/database/prisma/insights`. No Prisma schema change.
+- **Weekly (SMA-88).** `/weekly?week=<Monday>`, Social's review of a week and his verified progress. Code: `components/desk/weekly/`. Without `week`, the newest week with a review; any other day opens its week.
+  - **Verified box:** verified impressions and followers he types in from X's creator dashboard, with an "as of" date. X's figure is a rolling window: the bars toward 500,000 and 500 show the latest snapshot, and weeks are never added up. The trend shows every snapshot. An entry is saved on the week of its "as of" day, whichever week is open. A week holds one snapshot, so a second entry in a week replaces the first (the box says so); clearing both figures removes it.
+  - **Review:** the sections of Social's payload (names under Weekly reviews below). One that is missing or of another shape is hidden, as is a table column no post has a value for. Posts link to X by their `url`, else by tweet id, so posts made in the X app link too. Charts are native SVG.
 - **Settings (SMA-81).** `/write/settings` (`/settings` is classic's), from the rail's Settings link or ⌘K. It shows:
   - every channel with its status (Connected, Disconnected, Setup not finished, Disabled), with Reconnect;
   - a Connect a channel dialog;
@@ -276,7 +293,13 @@ Storage and routes for the X growth desk: research items Social pushes for an ET
 ### Weekly reviews
 
 - **Push** `PUT /public/v1/weekly-reviews/:weekStart`: `{ payload: { ... }, integrationId? }`. `weekStart` is the week's ET Monday, `YYYY-MM-DD`. One row per organization, channel and week: a push creates it or replaces its `payload`, and writes nothing else. `verifiedImpressions`, `verifiedFollowers` and `verifiedAsOf` in the body are refused, so a push never sets or clears them.
-- **Read** `GET /public/v1/weekly-reviews/:weekStart`: `{ id, weekStart, integrationId, payload, verifiedImpressions, verifiedFollowers, verifiedAsOf, createdAt, updatedAt }`, so Social can track its pace toward 500K with the verified figures; 404 when the week has no row.
+- **Read** `GET /public/v1/weekly-reviews/:weekStart`: `{ id, weekStart, integrationId, payload, verifiedImpressions, verifiedFollowers, verifiedAsOf, createdAt, updatedAt }`, so Social can track its pace toward 500K with the verified figures; 404 when the week has no row. It also has `verifiedSnapshots`: `[{ weekStart, verifiedImpressions, verifiedFollowers, verifiedAsOf }]`, every week's entry, oldest first, whichever week is read (SMA-88, approved by Tharshan 2026-12-06). The figures are a rolling window: compare snapshots, never add them up.
+- **Payload sections the Weekly page shows** (all optional; the API still takes any JSON object):
+  - `totals` `{ originalAndQuotePosts, publicImpressions, averagePublicImpressions }`, `medianImpressions30d` (a number: his 30-day median), `capturedAtET`, and the notes `impressionsNote`, `scope`, `source`.
+  - `posts`: `[{ id, url, createdAt, slotET, summary, publicImpressions, topic, type (else kind), hookShape, length, media, trend, medianMultiple, weightedScore, note }]`. `id` is the tweet id, as a string. Without `medianMultiple` the page divides by `medianImpressions30d`.
+  - `top` and `bottom`: up to 3 `{ id, reason }` each, `id` being one of `posts`. Without them, `bestPost` and `worstPost`.
+  - `patterns` (`{ pattern, evidence }`), `hookIdeas` (5, `{ hook, why }`), `proposedChanges` (3, `{ change, why }`), `lastWeekChanges` (3, `{ change, result }`), `learnings` (`{ title, status }`): lists of these objects or of plain text.
+  - `repliesLine`: one line on replies.
 
 ### Session routes (the desk pages)
 
@@ -284,8 +307,9 @@ Signed in with a Postiz session; the API key doesn't reach them.
 
 - `GET /research?date=&kind=&status=&cursor=` and `GET /research/:id`: the Research (`kind=post`) and Replies (`kind=reply`) pages, the same shape as the API.
 - `PATCH /research/:id` `{ status, usedPostId? }`: his decision, used (with the post it became), dismissed, or back to new, on an item in any status (the API key can't reopen one). A status that isn't one of the three is a 400.
-- `GET /weekly-reviews/:weekStart`: the Weekly page.
-- `PUT /weekly-reviews/:weekStart/verified` `{ verifiedImpressions?, verifiedFollowers?, verifiedAsOf? }`: the verified box. Writes only these fields (at least one figure; `verifiedAsOf` is now by default, not in the future), creating the week's row if Social hasn't pushed it yet, and never touches `payload`.
+- `GET /weekly-reviews`: `{ latestReview, verifiedSnapshots }`, the newest week with a payload and every snapshot, so a week without a row still shows progress.
+- `GET /weekly-reviews/:weekStart`: the Weekly page, the same shape as the API.
+- `PUT /weekly-reviews/:weekStart/verified` `{ verifiedImpressions?, verifiedFollowers?, verifiedAsOf? }`: the verified box. Writes only these fields (at least one of the two; one left out is kept, `null` clears it; `verifiedAsOf` is now by default, not in the future), creating the week's row if Social hasn't pushed it yet, and never touches `payload`.
 
 ### Deploying it
 

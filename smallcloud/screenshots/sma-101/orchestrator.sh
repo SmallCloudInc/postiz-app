@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# orchestrator.sh old: the .40 image as it is, no token.
+# orchestrator.sh old: the .41 image as it is, no token.
 # orchestrator.sh new: this branch's files mounted, the token set.
 D=$(cd "$(dirname "$0")" && pwd); . "$D/env.sh"; . "$D/common.sh"
 docker rm -f sma101-orchestrator >/dev/null 2>&1

@@ -1,6 +1,6 @@
 # Throwaway SMA-101 stack (sma101-* containers). Placeholder values only: no
 # .env or ~/Projects/postiz file is read, no real token anywhere.
-export SMA101_IMAGE=smallcloud/postiz-app:v2.26.0-smallcloud.40 # built from 2c684917, this branch's base
+export SMA101_IMAGE=smallcloud/postiz-app:v2.26.0-smallcloud.41 # built from 7fc0f0cd, without this branch
 export SMA101_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 export SMA101_URL=http://localhost:3991 # the backend, through sma101-edge
 export SMA101_FRONT=http://localhost:4291 # this branch's frontend, next dev

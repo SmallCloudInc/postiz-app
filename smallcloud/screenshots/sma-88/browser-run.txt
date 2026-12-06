@@ -1,0 +1,101 @@
+# SMA-88 browser run 2026-12-06T17:55:49Z: agent-browser (Chromium) 1440x900, user sma88@example.com
+## Nothing yet: no review, no entry
+headings: "Week of Nov 30 | Verified progress | No review for this week yet"
+progress: "– of 500,000 Verified impressions No entry yet / – of 500 Verified followers No entry yet"
+## AC: a week with only the box filled still shows progress
+said: "Saved as of Dec 6"
+progress: "201,345 of 500,000 Verified impressions 40.2% as of Dec 6 / 188 of 500 Verified followers 37.6% as of Dec 6"
+headings: "Week of Nov 30 | Verified progress | No review for this week yet"
+   2026-11-30|201345|188|2026-12-06|no payload
+## AC: the box and Social's push never overwrite each other
+Social pushes the week (today's payload keys): 200
+   2026-11-30|201345|188|2026-12-06|ffa05f32
+headings (missing sections hidden): "Week of Nov 30 | Verified progress | Public impressions by post | Every post | What did best | What did worst"
+progress: "201,345 of 500,000 Verified impressions 40.2% as of Dec 6 / 188 of 500 Verified followers 37.6% as of Dec 6"
+he saves again: "Saved as of Dec 6"
+   2026-11-30|203000|190|2026-12-06|ffa05f32
+Social pushes again: 200
+   2026-11-30|203000|190|2026-12-06|ffa05f32
+## Snapshots: an entry goes to the week of its as-of day; the bar shows the latest, never a sum
+said: "Saved as of Nov 15"
+said: "Saved as of Nov 22"
+said: "Saved as of Nov 29"
+   2026-11-09|90500|121|2026-11-15|no payload
+   2026-11-16|128000|140|2026-11-22|no payload
+   2026-11-23|166200|171|2026-11-29|no payload
+   2026-11-30|203000|190|2026-12-06|ffa05f32
+progress: "203,000 of 500,000 Verified impressions 40.6% as of Dec 6 Nov 15 Dec 6 / 190 of 500 Verified followers 38% as of Dec 6 Nov 15 Dec 6"
+## Refused entries
+said: "Type whole numbers, such as 201,345."
+said: "Type at least one figure."
+said: "Pick a date up to today."
+   2026-11-09|90500|121|2026-11-15|no payload
+   2026-11-16|128000|140|2026-11-22|no payload
+   2026-11-23|166200|171|2026-11-29|no payload
+   2026-11-30|203000|190|2026-12-06|ffa05f32
+## Another day of the same week starts empty; clearing both figures removes an entry
+Dec 3: "[\"\",\"\",\"2026-12-03\"]" "One entry a week: saving replaces both figures from Dec 6."
+said: "Saved as of Nov 8"
+said: "Removed the entry from Nov 8"
+   2026-11-02|||2026-11-08|no payload
+   2026-11-09|90500|121|2026-11-15|no payload
+   2026-11-16|128000|140|2026-11-22|no payload
+   2026-11-23|166200|171|2026-11-29|no payload
+   2026-11-30|203000|190|2026-12-06|ffa05f32
+progress: "203,000 of 500,000 Verified impressions 40.6% as of Dec 6 Nov 15 Dec 6 / 190 of 500 Verified followers 38% as of Dec 6 Nov 15 Dec 6"
+## Every section (week of Nov 23), and AC: a post made in the X app links by tweet
+push: 200
+headings: "Week of Nov 23 | Verified progress | Public impressions by post | Every post | What did best | What did worst | Patterns | Hook ideas | Proposed changes | Last week’s changes and results | Learnings | Replies"
+table wider than its box: false
+links: "[\"Boring deploys win -> https://x.com/desk_tester/status/1996088000000000021\",\"What my agents cost last week -> https://x.com/desk_tester/status/1996088000000000022\",\"Posted from the X app -> https://x.com/i/status/1996088000000000023\",\"Five tools I removed -> https://x.com/desk_tester/status/1996088000000000024\",\"A calm queue beats a calendar -> https://x.com/desk_tester/status/1996088000000000025\",\"Weekend project thread -> https://x.com/desk_tester/status/1996088000000000026\"]"
+## Pager: previous week has only an entry; a day that isn't a Monday opens its week; a bad date opens the newest
+http://localhost:4288/weekly?week=2026-11-16: "Week of Nov 16 | Verified progress | No review for this week yet"
+progress: "203,000 of 500,000 Verified impressions 40.6% as of Dec 6 Nov 15 Dec 6 / 190 of 500 Verified followers 38% as of Dec 6 Nov 15 Dec 6"
+?week=2026-11-26: "Week of Nov 23"
+?week=2026-02-31: "Week of Nov 30"
+## Sections of the wrong shape are hidden, and a link that isn't X's is dropped
+push: 200
+headings: "Week of Nov 9 | Verified progress | Every post"
+links: 0
+an empty payload: 200
+headings: "Week of Nov 2 | Verified progress | Nothing to show in this review"
+## Phone
+page wider than the screen: false
+page errors: 
+## Social's read (API key, what get_weekly_review calls)
+{
+ "weekStart": "2026-11-30",
+ "integrationId": "sma88-x",
+ "payload": "(11 keys)",
+ "verifiedImpressions": 203000,
+ "verifiedFollowers": 190,
+ "verifiedAsOf": "2026-12-06T17:56:18.517Z",
+ "verifiedSnapshots": [
+  {
+   "weekStart": "2026-11-09",
+   "verifiedImpressions": 90500,
+   "verifiedFollowers": 121,
+   "verifiedAsOf": "2026-11-15T05:00:00.000Z"
+  },
+  {
+   "weekStart": "2026-11-16",
+   "verifiedImpressions": 128000,
+   "verifiedFollowers": 140,
+   "verifiedAsOf": "2026-11-22T05:00:00.000Z"
+  },
+  {
+   "weekStart": "2026-11-23",
+   "verifiedImpressions": 166200,
+   "verifiedFollowers": 171,
+   "verifiedAsOf": "2026-11-29T05:00:00.000Z"
+  },
+  {
+   "weekStart": "2026-11-30",
+   "verifiedImpressions": 203000,
+   "verifiedFollowers": 190,
+   "verifiedAsOf": "2026-12-06T17:56:18.517Z"
+  }
+ ]
+}
+a push can't send a figure: ["verifiedImpressions is entered on the Weekly page, the API can't set it"]
+the overview with the API key: 401

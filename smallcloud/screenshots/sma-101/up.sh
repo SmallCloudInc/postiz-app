@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Throwaway SMA-101 stack from the release image .40 (2c684917, this branch's
-# base; no docker build). This branch's changed backend files are transpiled
+# Throwaway SMA-101 stack from the release image .41 (7fc0f0cd, without
+# this branch; no docker build). This branch's changed backend files are transpiled
 # and mounted over the image's copies. sma101-orchestrator starts WITHOUT them
 # and without the token: it is the live behaviour before this PR. run.sh then
 # replaces it (orchestrator.sh new). Everything but sma101-edge, a TCP relay

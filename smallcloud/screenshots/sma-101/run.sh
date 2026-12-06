@@ -32,7 +32,7 @@ seed p2 $(at '-5 hours') PUBLISHED 'No stats after five hours'
 seed p3 $(at '-10 minutes') PUBLISHED 'Just published, stats not due yet'
 seed p4 $(at '-20 minutes') DRAFT 'Still a draft'
 
-echo; echo "## 1 The live bug: p1's workflow on the OLD worker (.40, no bearer). Its 1h window gets 401 six times; then it sleeps until 24h"
+echo; echo "## 1 The live bug: p1's workflow on the OLD worker (.41, no bearer). Its 1h window gets 401 six times; then it sleeps until 24h"
 $T workflow start --type reviewStatsWorkflow --task-queue main --workflow-id review-stats_p1 --input "{\"postId\":\"p1\",\"publishedAt\":\"$P1\"}" >/dev/null
 for i in $(seq 1 60); do [ "$(docker logs sma101-receiver 2>&1 | grep -c ' 401 ')" -ge 6 ] && break; sleep 2; done; sleep 3
 got; due

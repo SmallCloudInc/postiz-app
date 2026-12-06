@@ -98,6 +98,8 @@ const paths = {
     </>
   ),
   trash: <path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" />,
+  download: <path d="M12 4v11M7 11l5 5 5-5M5 20h14" />,
+  flame: <path d="M12 3c1 4 5 5.5 5 10.5a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5.3 1.5 1 2 1.5 2C11.5 9 10.5 6 12 3z" />,
 };
 
 export type DeskIconName = keyof typeof paths;

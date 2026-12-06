@@ -1,7 +1,7 @@
 # SMA-101 local run (2026-12-06, forge)
 
-`up.sh`, `guard-proof.sh`, `run.sh`, then `down.sh`. Release image `.40` (this
-branch's base) with this branch's backend files (`patches.txt`) mounted over
+`up.sh`, `guard-proof.sh`, `run.sh`, then `down.sh`. Release image `.41` (without
+this branch) with this branch's backend files (`patches.txt`) mounted over
 it; no docker build. Placeholder secrets, a mock receiver that answers 401
 without the bearer token, and posts seeded as already published rows. Nothing
 was published or scheduled, and no real webhook or live Postiz was called.

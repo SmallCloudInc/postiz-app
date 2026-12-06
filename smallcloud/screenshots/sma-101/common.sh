@@ -6,7 +6,7 @@ COMMON=(--network sma101-internal "${BLOCK[@]}" -v "$D/fake-x.cjs:/sma101/fake-x
   -e TEMPORAL_ADDRESS=sma101-temporal:7233 -e JWT_SECRET=sma101-local-only-not-a-secret
   -e FRONTEND_URL=$SMA101_FRONT -e NEXT_PUBLIC_BACKEND_URL=$SMA101_URL -e BACKEND_INTERNAL_URL=http://sma101-backend:3000
   -e STORAGE_PROVIDER=local -e UPLOAD_DIRECTORY=/sma101-log/uploads -e NEXT_PUBLIC_UPLOAD_DIRECTORY=/uploads
-  -e IS_GENERAL=true -e X_API_KEY=sma101-placeholder -e X_API_SECRET=sma101-placeholder
+  -e IS_GENERAL=true -e GROWTH_DESK_INTEGRATION_ID=sma101-x -e X_API_KEY=sma101-placeholder -e X_API_SECRET=sma101-placeholder
   -e SOCIAL_STATS_WEBHOOK_URL=http://sma101-receiver:4000/routine -e SOCIAL_STATS_WEBHOOK_SECRET=$SECRET
   -e NODE_OPTIONS="--require /sma101/fake-x.cjs")
 # the branch's files over an app's dist; the orchestrator has no controllers
