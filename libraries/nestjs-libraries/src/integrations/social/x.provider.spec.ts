@@ -160,3 +160,39 @@ describe('XProvider.maxLength', () => {
     expect(weightedLength(sent)).toBe(280);
   });
 });
+
+describe('XProvider.quoteSettings', () => {
+  const provider = new XProvider();
+
+  it('reads the tweet id from a post link on x.com or twitter.com', () => {
+    for (const url of [
+      'https://x.com/someone/status/1996069200000000001',
+      'https://twitter.com/someone/status/1996069200000000001?s=20',
+      'https://www.x.com/someone/status/1996069200000000001/photo/1',
+      'https://mobile.twitter.com/some_one/statuses/1996069200000000001',
+      'https://x.com/i/status/1996069200000000001',
+      'https://x.com/i/web/status/1996069200000000001#top',
+      '  https://x.com/someone/status/1996069200000000001  ',
+    ]) {
+      expect(provider.quoteSettings(url)).toEqual({
+        quote_tweet_id: '1996069200000000001',
+      });
+    }
+  });
+
+  it('refuses a link that is not a post on X', () => {
+    for (const url of [
+      'https://x.com/someone',
+      'https://example.com/someone/status/1996069200000000001',
+      'https://x.com.evil.example/someone/status/1996069200000000001',
+      'https://x.com/someone/status/12a',
+      '1996069200000000001',
+    ]) {
+      expect(provider.quoteSettings(url)).toBeUndefined();
+    }
+  });
+
+  it('clears the quote without a url', () => {
+    expect(provider.quoteSettings()).toEqual({ quote_tweet_id: undefined });
+  });
+});

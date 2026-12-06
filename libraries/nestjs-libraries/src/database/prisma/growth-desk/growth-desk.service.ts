@@ -471,6 +471,15 @@ export class GrowthDeskService {
     );
   }
 
+  // The desk's channel for its session routes (compose and queue, SMA-79):
+  // its id, or the same 422 as the research routes when it isn't set up.
+  async deskChannel(orgId: string) {
+    const errors: DeskError[] = [];
+    const id = await this.deskIntegration(orgId, errors, []);
+    this.refuse(errors);
+    return id!;
+  }
+
   // The channel the growth desk works for, GROWTH_DESK_INTEGRATION_ID. A
   // request naming any other channel is refused, so only that one account
   // gets research and reviews. Returns its id, or undefined with the problem

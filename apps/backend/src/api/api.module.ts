@@ -18,6 +18,7 @@ import { PostsController } from '@gitroom/backend/api/routes/posts.controller';
 import { ReviewsController } from '@gitroom/backend/api/routes/reviews.controller';
 import { ResearchController } from '@gitroom/backend/api/routes/research.controller';
 import { WeeklyReviewsController } from '@gitroom/backend/api/routes/weekly.reviews.controller';
+import { ComposeController } from '@gitroom/backend/api/routes/compose.controller';
 import { MediaController } from '@gitroom/backend/api/routes/media.controller';
 import { ClippingController } from '@gitroom/backend/api/routes/clipping.controller';
 import { MediaWidgetController } from '@gitroom/backend/api/routes/media.widget.controller';
@@ -69,6 +70,7 @@ const authenticatedController = [
   ReviewsController,
   ResearchController,
   WeeklyReviewsController,
+  ComposeController,
   MediaController,
   ClippingController,
   BillingController,
