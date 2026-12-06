@@ -113,6 +113,8 @@ export const DeskWrite: FC = () => {
   const params = useSearchParams();
   const draftParam = params.get('draft');
   const researchId = params.get('research');
+  // &quote=0: Research's "Write about it", the item without its quote link
+  const quoteResearch = params.get('quote') !== '0';
   const mediaId = params.get('media');
   // /write?slot=<UTC slot>: Queue's "Write for this slot"; Add to queue
   // puts the post in that slot while it is free
@@ -238,7 +240,7 @@ export const DeskWrite: FC = () => {
     }
     prefilledRef.current = item.id;
     const postId = item.kind === 'post' ? item.sourcePostId : item.targetPostId;
-    if (postId) {
+    if (postId && quoteResearch) {
       setDoc((d) => ({
         ...d,
         quoteUrl: `https://x.com/${item.authorHandle || 'i'}/status/${postId}`,

@@ -1,0 +1,69 @@
+# SMA-87 browser run 2026-12-06T17:49:00Z (Sun Dec 6, 12:49 PM ET), agent-browser (Chromium) 1440x900, user sma87@example.com
+## The day's ideas
+1: "X · @sma87_one · 12.9K followers | 9.2× their median | Agents that keep working overnight | 13.5K impressions · 96 likes · 10 replies · 8 reposts · 77 bookmarks | Why it fits | He runs his agents the same way: shared notes for state, and a ping when a thread ends. | Your material | The shared wiki and the daily journals. | Format | numbered two steps, then a short closer | Suggested | How to · Mon, Dec 7, 10:30 AM ET | Write about it | Quote it | Dismiss | Open source ↗"
+2: "X · @sma87_two · 6.5K followers | 1.7× their median | Hand a concrete task to your agent | 6.9K impressions · 116 likes · 146 bookmarks | Why it fits | A short brief is how he starts every coding thread. | Your material | Any worker brief from this week. | Format | one-line hook plus a brief | Suggested | Build log · Mon, Dec 7, 12:30 PM ET | Write about it | Quote it | Dismiss | Open source ↗"
+3 (no followers, metrics or median): "X · @sma87_three | A one-liner on self-hosting | Why it fits | Pairs with his home lab. The median was not computed this run. | Write about it | Quote it | Dismiss | Open source ↗"
+## j, k
+selected: "First release notes with a caveat"
+j: "A one-liner on self-hosting"
+k: "First release notes with a caveat"
+## x dismisses, Undo brings it back, x again
+toast: "Dismissed Undo ×" · selected: "A one-liner on self-hosting" · page scrolled: 0px
+   list_research: Agents that keep working overnight | new | usedPostId None
+   list_research: Hand a concrete task to your agent | new | usedPostId None
+   list_research: A one-liner on self-hosting | new | usedPostId None
+   list_research: First release notes with a caveat | dismissed | usedPostId None
+after Undo:
+   list_research: Agents that keep working overnight | new | usedPostId None
+   list_research: Hand a concrete task to your agent | new | usedPostId None
+   list_research: A one-liner on self-hosting | new | usedPostId None
+   list_research: First release notes with a caveat | new | usedPostId None
+## AC: no X calls from this page
+hosts the page requested: "[\"localhost:4287\",\"localhost:3987\"]"
+API paths: "[\"/user/self\",\"/compose/channel\",\"/research\",\"/integrations/list\",\"/research/:id\"]"
+backend calls to X meanwhile: 0
+## g q and g w go to Queue and Write, they don't quote or write
+g q: http://localhost:4287/queue
+g w: http://localhost:4287/write
+## w: Write about it, no quote link and no text; opening it saves nothing
+url: http://localhost:4287/write?research=9ddcfed2-1ba6-4fba-a555-cf379bea55ab&quote=0 · quote: "no quote link" · text: ""
+status: new
+after typing: http://localhost:4287/write?draft=cmxc4zkcy0000p9019zgy57zr&research=9ddcfed2-1ba6-4fba-a555-cf379bea55ab · quote: "no quote link"
+## q: Quote it, only the quote link
+url: http://localhost:4287/write?research=ac441aec-4cac-4fc8-8ce1-035b7120b8da · quote: "https://x.com/sma87_two/status/1996087000000000002" · text: ""
+status: new
+## AC: used and dismissed show in list_research
+   list_research: Agents that keep working overnight | used | usedPostId cmxc4zkcy0000p9019zgy57zr
+   list_research: Hand a concrete task to your agent | used | usedPostId cmxc4zwmh0001p901my3cz8sw
+   list_research: A one-liner on self-hosting | new | usedPostId None
+   list_research: First release notes with a caveat | dismissed | usedPostId None
+## Used ideas link to the post: draft, queued, published, no link
+draft: "X · @sma87_one · 12.9K followers | Agents that keep working overnight | Open the draft | Open source ↗"
+opens: http://localhost:4287/write?draft=cmxc4zkcy0000p9019zgy57zr · text: "My own words about overnight agents."
+queue it: 200
+publish the other one, to the fake X: 201
+stored: PUBLISHED https://twitter.com/viper_fx/status/1996079000000000001
+queued: "X · @sma87_one · 12.9K followers | Agents that keep working overnight | Open the queued post | Open source ↗"
+published: "X · @sma87_two · 6.5K followers | Hand a concrete task to your agent | Open the post ↗ | Open source ↗"
+its link: "https://twitter.com/viper_fx/status/1996079000000000001"
+delete its draft: 200
+deleted: "X · @sma87_three | A one-liner on self-hosting | Its post is still publishing, failed or was deleted | Open source ↗"
+published, not confirmed by X yet (link cleared in the database): "X · @sma87_two · 6.5K followers | Hand a concrete task to your agent | Its post is still publishing, failed or was deleted | Open source ↗"
+## Restore puts a dismissed idea back
+   list_research: Agents that keep working overnight | used | usedPostId cmxc4zkcy0000p9019zgy57zr
+   list_research: Hand a concrete task to your agent | used | usedPostId cmxc4zwmh0001p901my3cz8sw
+   list_research: A one-liner on self-hosting | used | usedPostId cmxc50wqj0003p901qi51wur6
+   list_research: First release notes with a caveat | new | usedPostId None
+## AC: an empty day shows the next push
+"No research for this day | Social’s next push is today at 10:45 PM ET."
+focus stays on the pager: "Previous day"
+clock at 11 PM ET: http://localhost:4287/research?date=2026-11-29 "No research for this day | Social’s next push is tomorrow at 10:45 PM ET."
+?date=nope falls back to: "Today · Sun Dec 6"
+## ? sheet
+"GLOBAL Go to Write G then W Go to Queue G then Q Go to Research G then R Go to Replies G then P Go to Weekly G then K Go to Media G then M Go to Insights G then I Command palette Ctrl K Keyboard shortcuts ? Collapse or expand the rail [ Show or hide the side panel ] || EDITOR Focus mode Ctrl . || LISTS Next idea J Previous idea K Write about it W Quote it Q Dismiss X New draft N"
+## Phone
+sideways scroll: false
+## Every X call the stack made (all answered or refused by the fake)
+{"at":"2026-12-06T17:49:00.423Z","pid":195,"call":"POST /2/tweets","body":{"text":"sma87 guard check, never sent"},"answered":"1996079000000000001"}
+{"at":"2026-12-06T17:49:00.479Z","pid":208,"call":"GET https://upload.twitter.com/1.1/media/upload.json","refused":true}
+{"at":"2026-12-06T17:50:49.567Z","pid":1,"call":"POST /2/tweets","body":{"text":"My own take on briefs.","made_with_ai":false,"paid_partnership":false},"answered":"1996079000000000001"}
