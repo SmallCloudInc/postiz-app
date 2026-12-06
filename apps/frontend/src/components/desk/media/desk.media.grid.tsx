@@ -54,8 +54,15 @@ export const useDeskMediaList = (
   enabled = true
 ) => {
   const fetch = useFetch();
+  // a failed request is an error for SWR, never an empty page of results
   const load = useCallback(
-    async (key: string) => (await fetch(key)).json(),
+    async (key: string) => {
+      const res = await fetch(key);
+      if (!res.ok) {
+        throw new Error(`GET ${key} failed with ${res.status}`);
+      }
+      return res.json();
+    },
     [fetch]
   );
   const params = new URLSearchParams({ page: String(page + 1), ...filterParams[filter] });
@@ -257,7 +264,7 @@ export const DeskMediaTile: FC<{
           {isGeneratedMedia(media) ? (
             <span
               title={t('desk_media_generated_hint', 'Made or added by an agent')}
-              className="px-[7px] py-[2px] rounded-full bg-white/90 text-[11px] leading-[14px] font-[700] text-desk-accent whitespace-nowrap">
+              className="min-w-0 truncate px-[7px] py-[2px] rounded-full bg-white/90 text-[11px] leading-[14px] font-[700] text-desk-accent">
               ✦ {t('desk_media_generated', 'Generated')}
             </span>
           ) : (
@@ -277,7 +284,7 @@ export const DeskMediaTile: FC<{
             <span className="w-[20px] h-[20px] rounded-full bg-white/60 shadow-[inset_0_0_0_1.5px_rgba(24,24,27,0.25)]" />
           )}
           {video && marker === undefined && (
-            <span className="inline-flex items-center gap-[3px] px-[7px] py-[2px] rounded-full bg-[rgba(24,24,27,0.75)] text-[11px] leading-[14px] font-[700] text-white">
+            <span className="shrink-0 inline-flex items-center gap-[3px] px-[7px] py-[2px] rounded-full bg-[rgba(24,24,27,0.75)] text-[11px] leading-[14px] font-[700] text-white whitespace-nowrap">
               ▶ {t('desk_media_video', 'Video')}
             </span>
           )}
@@ -331,6 +338,30 @@ export const DeskMediaEmpty: FC<{ filtered: boolean; onUpload?: () => void }> = 
         )
       }
     />
+  );
+};
+
+// GET /media failed: say so and offer a retry, never the empty state.
+export const DeskMediaError: FC<{ onRetry: () => void; retrying?: boolean }> = ({
+  onRetry,
+  retrying,
+}) => {
+  const t = useT();
+  return (
+    <div role="alert">
+      <DeskEmptyState
+        title={t('desk_media_load_failed', 'Couldn’t load your media')}
+        description={t(
+          'desk_media_load_failed_hint',
+          'The media list didn’t load. Your files are safe. Try again in a moment.'
+        )}
+        action={
+          <DeskButton size="sm" loading={retrying} onClick={onRetry}>
+            {t('desk_media_retry', 'Try again')}
+          </DeskButton>
+        }
+      />
+    </div>
   );
 };
 

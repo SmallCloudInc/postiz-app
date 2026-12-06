@@ -19,6 +19,7 @@ import { useDeskShortcut } from '@gitroom/frontend/components/desk/shortcuts/des
 import { useDeskShell } from '@gitroom/frontend/components/desk/desk.shell.context';
 import {
   DeskMediaEmpty,
+  DeskMediaError,
   DeskMediaGrid,
   DeskMediaGridSkeleton,
   DeskMediaItem,
@@ -172,7 +173,7 @@ export const DeskMediaLibrary: FC = () => {
   const toast = useDeskToast();
   const { search, setSearch, debouncedSearch, filter, setFilter, page, setPage, list } =
     useDeskMediaQuery();
-  const { data, isLoading, mutate } = list;
+  const { data, error, isLoading, isValidating, mutate } = list;
   const [selected, setSelected] = useState<DeskMediaItem | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -284,7 +285,7 @@ export const DeskMediaLibrary: FC = () => {
             {t('desk_nav_media', 'Media')}
           </h2>
           <p className="text-[14px] leading-[18px] font-[500] text-desk-muted">
-            {!data
+            {!data || error
               ? t('desk_media_summary_loading', 'Drop files anywhere to upload')
               : (data.total ?? results.length) === 1
               ? t('desk_media_summary_one', '1 file · drop files anywhere to upload')
@@ -306,7 +307,9 @@ export const DeskMediaLibrary: FC = () => {
           filter={filter}
           onFilter={setFilter}
         />
-        {isLoading && !data ? (
+        {error ? (
+          <DeskMediaError onRetry={() => mutate()} retrying={isValidating} />
+        ) : isLoading && !data ? (
           <DeskMediaGridSkeleton />
         ) : !results.length ? (
           <DeskMediaEmpty filtered={filtered} onUpload={upload.openFileDialog} />
