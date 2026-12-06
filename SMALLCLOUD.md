@@ -107,6 +107,21 @@ Send on a reply card publishes it now as a reply to the card's `targetPostId`. N
 - **After it publishes.** The post workflow fills `releaseURL` / `releaseId` and `PostsService.startReviewStats` starts `reviewStatsWorkflow` as for a reviewed post (same 1h, 24h, 7d wakes; Social gets the reply's `postId`, `tweetId` and `releaseUrl`). `GET /public/v1/reviews` returns `releaseURL`, `releaseId` and `publishDate` on the reply. The card stays on the board, marked Sent with a link to the tweet, its time in ET.
 - No Prisma schema change.
 
+### Reading a range of days (`GET /public/v1/reviews/range`)
+
+Every card of up to 62 ET board days in one read, a page at a time, for Social's weekly audit. API key, read-only: nothing is written and nothing calls X (SMA-72).
+
+- **Request.** `?from=YYYY-MM-DD&to=YYYY-MM-DD` (ET board days, both included), optional `kind=post|reply|all` (`all` by default) and `cursor` (the previous page's `nextCursor`). Always ET (`America/Toronto`), there is no `timezone`.
+- **Refusals.** A bad date (e.g. `2026-02-30`, `2026-12-1`), `from` after `to`, more than 62 days, or a cursor that isn't a `nextCursor` is a 422 with a message. An unknown `kind` is a 400, like `status` on `GET /public/v1/reviews`.
+- **Response.** `{ from, to, timezone, kind, posts, replies, nextCursor }`. Each card has the same fields and values as on `GET /public/v1/reviews` for its day (same mapping), plus:
+  - `boardDate` (its ET day), `plannedSlotET`, `publishDateET`;
+  - `publishStatus`: `planned` (a draft), `scheduled` (queued), `published` or `error`, from the post's state;
+  - `finalText`: what was (or will be) posted, his edit (`approvedText`) else the picked hook (posts) or `plannedText` (replies), as `sendReply` picks it; `edited`: he edited it on the board (`approvedText` is set);
+  - posts only: `kind: "post"` and `hook: { variant, text }`, the picked hook; the others are in `variants`. Replies keep `kind: "reply"` and their target and author fields.
+- **Pages.** 200 cards of both kinds per page, in date then slot order (as `GET /public/v1/reviews`, then `postId`); with `kind`, a page holds only that kind and can have fewer, even none: keep reading until `nextCursor` is `null`. The cursor is the last card's place, so a card deleted between pages doesn't shift the next one. 62 days of 3 posts and 2 replies is 2 pages, each one `PostReview` query and one batched `Post` query.
+- **Left out.** Cards of posts deleted in Postiz, as on every review read (below), so there is no `deleted` publish status. The card id is `postId`, as on every review route. Medians, scores and winners are Social's.
+- No Prisma schema change.
+
 ### Deleting a post in Postiz
 
 Deleting a draft (calendar, `DELETE /public/v1/posts/:id`, or with its channel) removes its card. A deleted post that was scheduled or published keeps its card row for its stats, but every review read leaves out the cards of deleted posts, so it no longer shows in `GET /public/v1/reviews` or on `/review`.
