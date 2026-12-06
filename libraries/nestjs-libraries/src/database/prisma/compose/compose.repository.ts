@@ -36,14 +36,14 @@ export class ComposeRepository {
     });
   }
 
-  // The desk's first posts on the channel in one state (their card is
-  // `card`), in publish order; with `after`, only the ones publishing after
-  // it.
+  // The desk's first posts on the channel in one state (their card's JSON
+  // holds `cardMark`), in publish order; with `after`, only the ones
+  // publishing after it.
   getDeskPosts(
     orgId: string,
     integrationId: string,
     state: State,
-    card: string,
+    cardMark: string,
     after?: Date
   ) {
     return this._post.model.post.findMany({
@@ -53,7 +53,7 @@ export class ComposeRepository {
         deletedAt: null,
         parentPostId: null,
         state,
-        review: { is: { card } },
+        review: { is: { card: { contains: cardMark } } },
         ...(after ? { publishDate: { gt: after } } : {}),
       },
       orderBy: { publishDate: 'asc' },

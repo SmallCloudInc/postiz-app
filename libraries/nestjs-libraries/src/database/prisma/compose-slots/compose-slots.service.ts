@@ -82,7 +82,7 @@ export class ComposeSlotsService {
     orgId: string,
     integrationId: string,
     slot: Date,
-    ignorePostId?: string
+    ignorePostId?: string | string[]
   ) {
     const posts = await this._composeSlotsRepository.getPostsInSlot(
       orgId,
@@ -150,9 +150,7 @@ export class ComposeSlotsService {
         now,
         options.ignorePostId
       )
-    ).find(
-      ({ slot, post }) => !post && slot.getTime() > after.getTime()
-    );
+    ).find(({ slot, post }) => !post && slot.getTime() > after.getTime());
     if (!free) {
       throw new UnprocessableEntityException(
         `There is no free slot in the next ${NEXT_SLOT_MAX_DAYS} days`
@@ -174,7 +172,7 @@ export class ComposeSlotsService {
     orgId: string,
     integrationId: string,
     slot: Date,
-    ignorePostId?: string
+    ignorePostId?: string | string[]
   ) {
     const post = await this.findPostInSlot(
       orgId,

@@ -51,8 +51,9 @@ export class ComposeDto {
   @MaxLength(2000)
   quoteUrl?: string;
 
-  // draft: saved, not queued; now: published now; next: the next free slot;
-  // slot: the slot in `slot`
+  // draft: saved, not queued (a queued post is taken out of the queue);
+  // now: published now; next: the next free slot (a queued post keeps its
+  // own); slot: the slot in `slot`
   @IsIn(COMPOSE_MODES)
   mode: ComposeMode;
 

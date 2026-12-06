@@ -13,7 +13,8 @@ export class ComposeSlotsRepository {
     integrationId: string,
     from: Date,
     to: Date,
-    ignorePostId?: string
+    // the post being moved, or the posts moved together
+    ignorePostId?: string | string[]
   ) {
     return this._post.model.post.findMany({
       where: {
@@ -22,7 +23,9 @@ export class ComposeSlotsRepository {
         deletedAt: null,
         parentPostId: null,
         publishDate: { gte: from, lt: to },
-        ...(ignorePostId ? { id: { not: ignorePostId } } : {}),
+        ...(ignorePostId?.length
+          ? { id: { notIn: ([] as string[]).concat(ignorePostId) } }
+          : {}),
       },
       orderBy: { publishDate: 'asc' },
       select: {

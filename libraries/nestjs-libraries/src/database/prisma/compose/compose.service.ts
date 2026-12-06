@@ -23,17 +23,15 @@ import { GetComposeSlotsDto } from '@gitroom/nestjs-libraries/dtos/compose/get.c
 import { plainTextToPostHtml } from '@gitroom/helpers/utils/sanitize.post.content';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 
-// the card of a post written in the desk, as ReviewsService.saveComposeCard
-// writes it
-const COMPOSE_CARD = JSON.stringify({ origin: 'compose' });
+// the mark of a post written in the desk in its card's JSON, as
+// ReviewsService.saveComposeCard writes it ({"origin":"compose"})
+const COMPOSE_CARD_MARK = '"origin":"compose"';
 
 // A queued post due this soon is being published: it can't be moved,
 // edited or unscheduled any more.
 export const QUEUE_LOCK_MINUTES = 2;
 
-type DeskPost = NonNullable<
-  Awaited<ReturnType<ComposeRepository['getPost']>>
->;
+type DeskPost = NonNullable<Awaited<ReturnType<ComposeRepository['getPost']>>>;
 
 // a desk post going to a slot, at the slot's freshly jittered time
 interface Move {
@@ -102,7 +100,7 @@ export class ComposeService {
       orgId,
       integrationId,
       'DRAFT',
-      COMPOSE_CARD
+      COMPOSE_CARD_MARK
     );
     return { posts: await this.toViews(orgId, posts) };
   }
@@ -119,10 +117,16 @@ export class ComposeService {
   }
 
   // Saves a post written in the desk: a new one, or the one in postId. The
-  // order is the one saveComposeCard needs: the draft is saved, its card
+  // order is the one saveComposeCard needs: the post is saved, its card
   // written, then it is queued or published now, and the card written
   // again. A queued post saved in the slot it already has keeps its
-  // publish time.
+  // publish time. mode draft on a queued post takes it out of the queue.
+  //
+  // Each save starts or stops the post's workflow once, and waits for it: a
+  // new post or a draft is saved as a draft (createPost has no workflow to
+  // stop, and doesn't wait), a queued post is saved with type update (no
+  // workflow call, its running workflow keeps sleeping) and then
+  // rescheduled, published now or unscheduled here.
   async compose(orgId: string, body: ComposeDto) {
     const integrationId = await this._growthDeskService.deskChannel(orgId);
     const now = new Date();
@@ -137,18 +141,13 @@ export class ComposeService {
     }
 
     const settings = await this.settings(orgId, integrationId, body, existing);
-    const target = await this.target(
-      orgId,
-      integrationId,
-      body,
-      existing,
-      now
-    );
+    const target = await this.target(orgId, integrationId, body, existing, now);
     const thread = existing ? await this.threadIds(orgId, existing) : [];
 
+    const queued = existing?.state === 'QUEUE';
     const post = await this._postsService.mapTypeToPost(
       {
-        type: 'draft',
+        type: queued ? 'update' : 'draft',
         shortLink: false,
         date: target.publishDate.toISOString(),
         tags: [],
@@ -177,6 +176,9 @@ export class ComposeService {
       'WEB',
       true
     );
+    if (!created) {
+      throw new BadRequestException('The post could not be saved');
+    }
     const postId: string = created.postId;
     await this._reviewsService.saveComposeCard(
       orgId,
@@ -185,13 +187,32 @@ export class ComposeService {
     );
 
     if (body.mode === 'draft') {
+      if (queued) {
+        await this._postsService.changePostStatus(orgId, postId, 'draft');
+        await this._reviewsService.saveComposeCard(
+          orgId,
+          postId,
+          target.plannedSlot
+        );
+      }
       return this.view(orgId, postId);
     }
 
     if (body.mode === 'now') {
       await this._postsService.publishNow(orgId, postId);
-    } else {
+    } else if (!queued) {
       await this._postsService.changePostStatus(orgId, postId, 'schedule');
+    } else if (
+      existing!.publishDate.getTime() !== target.publishDate.getTime()
+    ) {
+      // a queued post to another slot: its workflow restarts and sleeps
+      // until the new publishDate
+      await this._postsService.changeDate(
+        orgId,
+        postId,
+        target.publishDate.toISOString(),
+        'schedule'
+      );
     }
     await this._reviewsService.saveComposeCard(
       orgId,
@@ -224,12 +245,6 @@ export class ComposeService {
     if (body.slot) {
       const slot = new Date(body.slot);
       moves = [{ post, ...this.resolve(slot, now) }];
-      await this._composeSlotsService.checkSlotFree(
-        orgId,
-        integrationId,
-        slot,
-        postId
-      );
     } else if (body.position === 'next') {
       const free = await this._composeSlotsService.nextFreeSlot(
         orgId,
@@ -241,7 +256,7 @@ export class ComposeService {
       moves = await this.toTop(orgId, integrationId, post, now);
     }
 
-    await this.applyMoves(orgId, moves);
+    await this.applyMoves(orgId, integrationId, moves);
     return this.view(orgId, postId);
   }
 
@@ -273,10 +288,13 @@ export class ComposeService {
       }
       const post = first.find((p) => p.id === id)!;
       this.refuseFixed(post, now);
-      moves.push({ post, ...this.resolve(first[index].review!.plannedSlot, now) });
+      moves.push({
+        post,
+        ...this.resolve(first[index].review!.plannedSlot, now),
+      });
     });
 
-    await this.applyMoves(orgId, moves);
+    await this.applyMoves(orgId, integrationId, moves);
     return this.getQueue(orgId);
   }
 
@@ -316,6 +334,9 @@ export class ComposeService {
     post: DeskPost,
     now: Date
   ): Promise<Move[]> {
+    if (post.state === 'QUEUE') {
+      this.refuseFixed(post, now);
+    }
     const queue = (await this.queue(orgId, integrationId, now)).filter(
       (p) => !this.fixed(p, now)
     );
@@ -358,9 +379,25 @@ export class ComposeService {
   // Each move goes through PostsService: a queued post through changeDate
   // (schedule: the workflow restarts and sleeps until the new publishDate),
   // a draft through changeDate (update) then changePostStatus, which queues
-  // it and starts its workflow. Its card follows. The last move is the one
-  // into a new slot, so it goes first: a failure there moves nothing.
-  private async applyMoves(orgId: string, moves: Move[]) {
+  // it and starts its workflow. Its card follows. First, every slot the
+  // posts move into must be free of any other post (one moved in the
+  // calendar, say). The moves run one after the other, not in one
+  // transaction; the last one, the only one into a new slot, goes first. A
+  // failure halfway leaves the posts already moved where they went.
+  private async applyMoves(
+    orgId: string,
+    integrationId: string,
+    moves: Move[]
+  ) {
+    const moving = moves.map((move) => move.post.id);
+    for (const move of moves) {
+      await this._composeSlotsService.checkSlotFree(
+        orgId,
+        integrationId,
+        move.slot,
+        moving
+      );
+    }
     for (const move of [...moves].reverse()) {
       const { post, slot, publishDate } = move;
       if (post.state === 'DRAFT') {
@@ -515,7 +552,7 @@ export class ComposeService {
       orgId,
       integrationId,
       'QUEUE',
-      COMPOSE_CARD,
+      COMPOSE_CARD_MARK,
       now
     );
   }
@@ -536,7 +573,7 @@ export class ComposeService {
         `Post ${postId} is part of a thread, use its first post`
       );
     }
-    if (post.review?.card !== COMPOSE_CARD) {
+    if (!this.isCompose(post.review?.card)) {
       throw new BadRequestException(
         `Post ${postId} wasn't written in the desk`
       );
@@ -554,6 +591,11 @@ export class ComposeService {
       );
     }
     return post;
+  }
+
+  // the card of a post written in the desk, see saveComposeCard
+  private isCompose(card: string | null | undefined) {
+    return this.parse(card).origin === 'compose';
   }
 
   // a queued post due within QUEUE_LOCK_MINUTES is being published

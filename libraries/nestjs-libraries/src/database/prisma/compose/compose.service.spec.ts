@@ -69,10 +69,16 @@ const setup = (posts: DeskPost[]) => {
   const byId = (id: string) => posts.find((p) => p.id === id) || null;
   const repository = {
     getPost: vi.fn(async (_org: string, id: string) => byId(id)),
-    getDeskPosts: vi.fn(async (_o: string, _i: string, state: string) =>
-      posts
-        .filter((p) => p.state === state && p.publishDate > NOW)
-        .sort((a, b) => a.publishDate.getTime() - b.publishDate.getTime())
+    getDeskPosts: vi.fn(
+      async (_o: string, _i: string, state: string, mark: string) =>
+        posts
+          .filter(
+            (p) =>
+              p.state === state &&
+              p.publishDate > NOW &&
+              p.review.card.includes(mark)
+          )
+          .sort((a, b) => a.publishDate.getTime() - b.publishDate.getTime())
     ),
     getThreads: vi.fn(async () =>
       posts.map((p) => ({
@@ -96,13 +102,13 @@ const setup = (posts: DeskPost[]) => {
         _i: string,
         from: Date,
         to: Date,
-        ignorePostId?: string
+        ignorePostId?: string | string[]
       ) =>
         posts
           .filter(
             (p) =>
               p.state === 'QUEUE' &&
-              p.id !== ignorePostId &&
+              ![].concat((ignorePostId as any) || []).includes(p.id as never) &&
               p.publishDate >= from &&
               p.publishDate < to
           )
@@ -306,7 +312,11 @@ describe('ComposeService', () => {
     it('top: a post due within 2 minutes stays, the queue after it moves', async () => {
       const ctx = setup([
         // the 8:30 slot has started, it posts at 9:01
-        queued('a', new Date('2026-12-10T13:30:00.000Z'), new Date('2026-12-10T14:01:00.000Z')),
+        queued(
+          'a',
+          new Date('2026-12-10T13:30:00.000Z'),
+          new Date('2026-12-10T14:01:00.000Z')
+        ),
         queued('b', SLOT['10:30']),
         queued('c', SLOT['12:30']),
       ]);
@@ -314,6 +324,48 @@ describe('ComposeService', () => {
       expect(
         Object.fromEntries(moves(ctx).map(({ postId, slot }) => [postId, slot]))
       ).toEqual({ c: SLOT['10:30'], b: SLOT['12:30'] });
+    });
+
+    it('top: refuses a queued post whose slot has started', async () => {
+      const ctx = setup([
+        queued('a', SLOT['10:30']),
+        // the 8:30 slot has started, it posts at 9:10
+        queued(
+          'b',
+          new Date('2026-12-10T13:30:00.000Z'),
+          new Date('2026-12-10T14:10:00.000Z')
+        ),
+      ]);
+      const err = await ctx.service
+        .moveSlot('org', 'b', { position: 'top' })
+        .catch((e) => e);
+      expect(err).toBeInstanceOf(UnprocessableEntityException);
+      expect(err.message).toContain('has started');
+      expect(ctx.postsService.changeDate).not.toHaveBeenCalled();
+    });
+
+    it('top: refuses when a slot it moves into holds a post outside the queue', async () => {
+      const ctx = setup([
+        queued('a', SLOT['10:30']),
+        queued('b', SLOT['12:30']),
+        // a post moved in the calendar into a's slot, its card still at 17:00
+        {
+          ...queued(
+            'stray',
+            SLOT['17:00'],
+            new Date(SLOT['10:30'].getTime() + 60000)
+          ),
+          review: {
+            card: '{"format":"how_to"}',
+            status: 'scheduled',
+            plannedSlot: SLOT['17:00'],
+          },
+        },
+      ]);
+      await expect(
+        ctx.service.moveSlot('org', 'b', { position: 'top' })
+      ).rejects.toBeInstanceOf(UnprocessableEntityException);
+      expect(ctx.postsService.changeDate).not.toHaveBeenCalled();
     });
 
     it('next: the first free slot', async () => {
@@ -470,6 +522,60 @@ describe('ComposeService', () => {
       expect(body.date).toBe(post.publishDate.toISOString());
       expect(body.posts[0].group).toBe('group-a');
       expect(body.posts[0].value[0].id).toBe('a');
+      // saved with type update: no workflow call, nothing restarted
+      expect(body.type).toBe('update');
+      expect(ctx.postsService.changeDate).not.toHaveBeenCalled();
+      expect(ctx.postsService.changePostStatus).not.toHaveBeenCalled();
+    });
+
+    it('moves a queued post saved in another slot with one awaited restart', async () => {
+      const ctx = setup([queued('a', SLOT['10:30'])]);
+      await ctx.service.compose('org', {
+        postId: 'a',
+        parts: [{ text: 'Later' }],
+        mode: 'slot',
+        slot: SLOT['14:30'].toISOString(),
+      });
+      const [, body] = ctx.postsService.createPost.mock.calls[0] as any[];
+      expect(body.type).toBe('update');
+      expect(ctx.postsService.changeDate).toHaveBeenCalledWith(
+        'org',
+        'new-post',
+        body.date,
+        'schedule'
+      );
+      expect(inJitter(new Date(body.date), SLOT['14:30'])).toBe(true);
+      expect(ctx.postsService.changePostStatus).not.toHaveBeenCalled();
+    });
+
+    it('takes a queued post saved as a draft out of the queue', async () => {
+      const ctx = setup([queued('a', SLOT['10:30'])]);
+      await ctx.service.compose('org', {
+        postId: 'a',
+        parts: [{ text: 'Not yet' }],
+        mode: 'draft',
+      });
+      expect(ctx.postsService.changePostStatus).toHaveBeenCalledWith(
+        'org',
+        'new-post',
+        'draft'
+      );
+    });
+
+    it('saves a new post as a draft before queueing it', async () => {
+      const ctx = setup([]);
+      await ctx.service.compose('org', {
+        parts: [{ text: 'New' }],
+        mode: 'next',
+        settings: { who_can_reply_post: 'everyone' },
+      });
+      const [, body] = ctx.postsService.createPost.mock.calls[0] as any[];
+      expect(body.type).toBe('draft');
+      expect(ctx.postsService.changePostStatus).toHaveBeenCalledWith(
+        'org',
+        'new-post',
+        'schedule'
+      );
     });
 
     it('refuses a quoteUrl that is not a post the channel can quote', async () => {
