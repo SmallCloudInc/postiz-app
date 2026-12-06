@@ -1,0 +1,6 @@
+status 200 final url <live>/auth/login
+version text: (not shown on login)
+has email+password inputs: 1 1
+static assets ok: 33 bad: []
+console errors: []
+failed requests: ["<live>/auth?_rsc=n5hqsW7r31npIJSZ net::ERR_ABORTED","<live>/auth/forgot?_rsc=n5hqsW7r31npIJSZ net::ERR_ABORTED","<live>/auth?_rsc=zq8L_ECosMvEVZUv net::ERR_ABORTED","<live>/auth/forgot?_rsc=zq8L_ECosMvEVZUv net::ERR_ABORTED"]

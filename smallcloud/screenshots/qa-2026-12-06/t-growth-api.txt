@@ -1,0 +1,24 @@
+== push twice (idempotent)
+{"items":[{"result":"created","id":"c513cd54-af68-419d-8b24-1d3b7c0a0b36","kind":"post","d
+"result":"unchanged"
+[201]
+== rows for 0101: 1
+== another channel refused (@hirecrew_app)
+{"statusCode":422,"error":"Unprocessable Entity","message":["items[0]: integrationId qa-x-hire is not the growth desk's channel, only qa-x-viper is accepted"],"errors":[{"index":0,"message":"integrati
+== unknown field / text field refused
+{"statusCode":422,"error":"Unprocessable Entity","message":["items[0]: mood is not a post field","items[1]: text is a text field: research holds pointers, never the text of a post or a draft"],"errors":[{"index":0,"message":"mood is not a post field"},{"index":1,"message":"text is a text field: rese
+== concurrent duplicate
+"result":"created" [201] "result":"unchanged" [201] "result":"unchanged" [201] 
+rows: 1
+== cap 15 post items/day
+{"statusCode":422,"error":"Unprocessable Entity","message":["2026-12-08 would have 18 post items, an ET day holds at most 15 (every status counted); nothing was written"],"errors":[{"index":null,"mess
+== weekly: push refuses verified*
+{"statusCode":422,"error":"Unprocessable Entity","message":["verifiedImpressions is entered on the Weekly page, the API can't set it"],"errors":[{"index":null,"
+== session sets verified, then API push keeps it
+session PUT verified [200]
+{"id":"9a356da1-1319-44f4-95d0-f91a0bbc612d","weekStart":"2026-11-30","integrati
+"verifiedImpressions":123456 "verifiedFollowers":789 "verifiedAsOf":"2026-12-06T13:12:35.712Z" 
+== session read used by Research/Replies pages
+{"items":[{"id":"3799705a-808d-4517-b501-c4bf05090c50","kind":"post","date":"2026-12-08","integrationId":"qa-x-viper","status":"new","usedPostId":null
+== API key cannot reach session route
+[401]

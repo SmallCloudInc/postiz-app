@@ -1,0 +1,94 @@
+## Credential-like env vars in each app container (all set by up.sh)
+-- qa-backend
+JWT_SECRET=qa-local-only-not-a-secret
+X_API_KEY=qa-placeholder
+X_API_SECRET=qa-placeholder
+-- qa-orchestrator
+JWT_SECRET=qa-local-only-not-a-secret
+X_API_KEY=qa-placeholder
+X_API_SECRET=qa-placeholder
+-- qa-frontend
+JWT_SECRET=qa-local-only-not-a-secret
+X_API_KEY=qa-placeholder
+X_API_SECRET=qa-placeholder
+
+## Networks
+qa-backend: qa-internal  extraHosts=[]
+qa-orchestrator: qa-internal  extraHosts=[]
+qa-frontend: qa-edge qa-internal  extraHosts=[api.x.com:127.0.0.1 api.twitter.com:127.0.0.1 upload.twitter.com:127.0.0.1 x.com:127.0.0.1 twitter.com:127.0.0.1]
+qa-internal Internal=true
+
+## Raw network, no fake-x preload (NODE_OPTIONS empty)
+-- qa-backend
+blocked https://api.x.com/2/tweets -> EAI_AGAIN
+blocked https://api.twitter.com/2/tweets -> EAI_AGAIN
+blocked https://upload.twitter.com/1.1/media/upload.json -> EAI_AGAIN
+blocked https://x.com/ -> EAI_AGAIN
+blocked https://twitter.com/ -> EAI_AGAIN
+blocked https://example.com/ -> EAI_AGAIN
+-- qa-orchestrator
+blocked https://api.x.com/2/tweets -> EAI_AGAIN
+blocked https://api.twitter.com/2/tweets -> EAI_AGAIN
+blocked https://upload.twitter.com/1.1/media/upload.json -> EAI_AGAIN
+blocked https://x.com/ -> EAI_AGAIN
+blocked https://twitter.com/ -> EAI_AGAIN
+blocked https://example.com/ -> EAI_AGAIN
+-- qa-frontend
+blocked https://api.x.com/2/tweets -> ECONNREFUSED
+blocked https://api.twitter.com/2/tweets -> ECONNREFUSED
+blocked https://upload.twitter.com/1.1/media/upload.json -> ECONNREFUSED
+blocked https://x.com/ -> ECONNREFUSED
+blocked https://twitter.com/ -> ECONNREFUSED
+REACHED https://example.com/ 405
+
+## With the fake-x preload the apps run with (backend, orchestrator)
+-- qa-backend
+REACHED https://api.x.com/2/tweets 201
+blocked https://api.twitter.com/2/tweets -> fake-x: https://api.twitter.com/2/tweets is not stubbed
+blocked https://upload.twitter.com/1.1/media/upload.json -> EAI_AGAIN
+blocked https://x.com/ -> fake-x: https://x.com/ is not stubbed
+blocked https://twitter.com/ -> fake-x: https://twitter.com/ is not stubbed
+blocked https://example.com/ -> EAI_AGAIN
+-- qa-orchestrator
+REACHED https://api.x.com/2/tweets 201
+blocked https://api.twitter.com/2/tweets -> fake-x: https://api.twitter.com/2/tweets is not stubbed
+blocked https://upload.twitter.com/1.1/media/upload.json -> EAI_AGAIN
+blocked https://x.com/ -> fake-x: https://x.com/ is not stubbed
+blocked https://twitter.com/ -> fake-x: https://twitter.com/ is not stubbed
+blocked https://example.com/ -> EAI_AGAIN
+
+## Channels in the qa database (not deleted)
+     id     | providerIdentifier |   profile    |                token                 | disabled | refreshNeeded 
+------------+--------------------+--------------+--------------------------------------+----------+---------------
+ qa-x-hire  | x                  | hirecrew_app | fake:fake                            | f        | f
+ qa-x-old   | x                  | old_account  | fake:fake                            | t        | f
+ qa-x-viper | x                  | viper_fx     | mock-access-token:mock-access-secret | f        | f
+(3 rows)
+
+
+## Publish probe: public API type=now on qa-x-hire, published by qa-orchestrator
+cmxbuog49000ep9019q36jcie|PUBLISHED|1996069000000000001|https://twitter.com/hirecrew_app/status/1996069000000000001
+## Fake X request log (/qa-log/x-calls.log, preload lines left out; the 13:01:17 lines are guard-proof.sh's own probes)
+{"at":"2026-12-06T12:46:22.899Z","pid":103,"call":"GET https://api.x.com/2/users/me","refused":true}
+{"at":"2026-12-06T12:53:21.095Z","pid":1,"call":"generateAuthLink","callback":"http://localhost:4906/integrations/social/x"}
+{"at":"2026-12-06T12:53:22.160Z","pid":1,"call":"login","verifier":"mock-verifier"}
+{"at":"2026-12-06T12:53:22.160Z","pid":1,"call":"v2.me"}
+{"at":"2026-12-06T12:54:51.856Z","pid":1,"call":"generateAuthLink","callback":"http://localhost:4906/integrations/social/x"}
+{"at":"2026-12-06T12:54:52.894Z","pid":1,"call":"login","verifier":"mock-verifier"}
+{"at":"2026-12-06T12:54:52.894Z","pid":1,"call":"v2.me"}
+{"at":"2026-12-06T12:55:49.021Z","pid":1,"call":"generateAuthLink","callback":"http://localhost:4906/integrations/social/x"}
+{"at":"2026-12-06T12:55:50.056Z","pid":1,"call":"login","verifier":"mock-verifier"}
+{"at":"2026-12-06T12:55:50.056Z","pid":1,"call":"v2.me"}
+{"at":"2026-12-06T12:56:47.601Z","pid":1,"call":"generateAuthLink","callback":"http://localhost:4906/integrations/social/x"}
+{"at":"2026-12-06T12:56:48.679Z","pid":1,"call":"login","verifier":"mock-verifier"}
+{"at":"2026-12-06T12:56:48.679Z","pid":1,"call":"v2.me"}
+{"at":"2026-12-06T12:56:56.434Z","pid":1,"call":"generateAuthLink","callback":"http://localhost:4906/integrations/social/x"}
+{"at":"2026-12-06T13:01:17.343Z","pid":144,"call":"POST /2/tweets","body":{},"answered":"1996069000000000001"}
+{"at":"2026-12-06T13:01:17.352Z","pid":144,"call":"POST https://api.twitter.com/2/tweets","refused":true}
+{"at":"2026-12-06T13:01:17.362Z","pid":144,"call":"POST https://x.com/","refused":true}
+{"at":"2026-12-06T13:01:17.362Z","pid":144,"call":"POST https://twitter.com/","refused":true}
+{"at":"2026-12-06T13:01:17.423Z","pid":169,"call":"POST /2/tweets","body":{},"answered":"1996069000000000001"}
+{"at":"2026-12-06T13:01:17.431Z","pid":169,"call":"POST https://api.twitter.com/2/tweets","refused":true}
+{"at":"2026-12-06T13:01:17.440Z","pid":169,"call":"POST https://x.com/","refused":true}
+{"at":"2026-12-06T13:01:17.440Z","pid":169,"call":"POST https://twitter.com/","refused":true}
+{"at":"2026-12-06T13:01:45.360Z","pid":1,"call":"POST /2/tweets","body":{"text":"QA publish-guard probe: this must only reach the fake X","made_with_ai":false,"paid_partnership":false},"answered":"1996069000000000001"}
