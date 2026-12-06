@@ -96,7 +96,7 @@ const TAKING_OFF_RATIO = 2;
 const TAKING_OFF_BASELINE_DAYS = 30;
 const TAKING_OFF_MIN_BASELINE = 3;
 // the winners list ranks by public impressions, then by these added up
-const ENGAGEMENT_METRICS = [
+export const ENGAGEMENT_METRICS = [
   'likes',
   'replies',
   'reposts',

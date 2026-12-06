@@ -471,6 +471,14 @@ export class GrowthDeskService {
     );
   }
 
+  // the verified figures over time, for Insights (SMA-89)
+  getVerifiedSnapshots(orgId: string, integrationId: string) {
+    return this._growthDeskRepository.getVerifiedSnapshots(
+      orgId,
+      integrationId
+    );
+  }
+
   // The desk's channel for its session routes (compose and queue, SMA-79):
   // its id, or the same 422 as the research routes when it isn't set up.
   async deskChannel(orgId: string) {
