@@ -263,6 +263,8 @@ A calm, writing-first frontend beside the classic one, in the same Next app, on 
   - **Board:** four columns, drag between and inside them (on the idea's page, the column menu does the same from the keyboard), search (`/`), delete with Undo. `n` is New idea here: one text box, whose first line becomes the title. Closing it keeps the text.
   - **Idea:** title and text save by themselves. Labels, and up to 4 images through the same library and upload as Write (Generate comes with SMA-86).
   - **Notes:** Gather notes takes optional guidance and can be run again; each run adds its own group, newest first. While a request is open both pages look for the answer every 10 seconds. After 15 minutes: "No answer yet", with Try again.
+  - **Variations (SMA-112, SMA-114).** Choose a template, with an optional line of direction, then `/ideas/<id>/variations?view=single|series|thread` shows the newest answer of each kind. Once he made a post from a variation, its card shows his text and the post's state. Schedule opens Write's dialog and queues the draft as it is saved at that moment. A series plans one post a day from tomorrow, in the free slot nearest to 2:30 PM ET; "Schedule N edited" queues the edited ones there.
+  - **In Write (SMA-113).** `/write?idea=<id>&variation=<id>` fills in the variation's words and the idea's images (the first day's only, in a series): the one place Write prefills text. Nothing is saved until he changes something. Schedule and Publish stay off while the words are still the variation's (the edit rule, under Ideas below).
 - **Research (SMA-87).** `/research?date=` (an ET day, today by default), Social's post ideas as a calm list (Paper "Research"; its search, topics, Save and Sources aren't built). Code: `components/desk/research/`. It only calls Postiz's own routes, shows no post text, and X is asked only when he sends a reply.
   - Each idea: source, author and followers, the multiple over the author's median when Social sent one, the topic, the metrics, why it fits, his material, the format, and the suggested type and slot (a slot without an offset is ET). The suggested slot is only shown; Write doesn't take it over.
   - Keys: `j`/`k`, `w` Write about it (`/write?research=<id>&quote=0`), `q` Quote it (`/write?research=<id>`), `r` Reply, `x` Dismiss (with Undo). `g w`, `g q` and `g r` still go to their pages. Opening Write changes nothing; the first save marks the idea used.
@@ -365,6 +367,13 @@ Only his session writes an idea. The API key (Social) reads ideas and answers th
 - `POST /ideas/:id/notes` `{ text }` (his own note), `PATCH /ideas/:id/notes/:noteId` `{ included }` (ticked notes go into variations and images), `DELETE /ideas/:id/notes/:noteId`.
 - **Gather notes:** `POST /ideas/:id/notes-request` `{ guidance? }`, `DELETE` cancels it. One run at a time (409); after 15 minutes with no answer (`IDEA_NO_ANSWER_MINUTES`) it can be sent again, which replaces the old run. Each run's notes are added, with its `guidance`, and replace nothing.
 - **Variations:** `POST /ideas/:id/variations-request` `{ template, direction? }`, `DELETE` cancels it. Same rules.
+
+### Posts made from variations (SMA-113)
+
+- `POST /compose` takes `variationId`, the variation the post was started from. The first save links them (`IdeaVariation.usedPostId`) and moves the idea to In progress; it moves to Done once every post made from it is published (a thread, with its last part), from the `updatePost` activity. Neither can fail a save or a publish.
+- **The edit rule.** `POST /compose` with any mode but `draft`, and `PUT /compose/:postId/slot` on a draft, are a 422 while the post has the variation's words. Spacing, links and where a thread splits don't count as a change (`sameWords` in `strip.links.ts`). It covers the desk's routes; the classic editor and the public API's schedule routes don't check it.
+- A variation has one open post at a time: starting a second one is a 409 while the first is a draft or queued.
+- **What Social reads.** On every variation, `post` is `null` or `{ id, state, publishDate, releaseURL, parts, edited }`: his text as it is now, drafts included, so Social learns from his edits (in the plan approved 2026-12-06). `GET /ideas` has `postStates`.
 
 ### Wake (SMA-108)
 

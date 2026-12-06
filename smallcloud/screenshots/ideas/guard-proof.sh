@@ -5,7 +5,7 @@
 D=$(cd "$(dirname "$0")" && pwd); . "$D/env.sh"
 {
 echo "# Ideas guard proof, $(date -u +%FT%TZ)"
-for c in ideas-backend ideas-edge; do
+for c in ideas-backend ideas-orchestrator ideas-edge; do
   echo "## $c: networks $(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' $c)"
   for n in ideas-internal ideas-edge; do echo "   $n internal=$(docker network inspect -f '{{.Internal}}' $n)"; done
   docker exec $c grep -E 'x\.com|twitter\.com' /etc/hosts | sed 's/^/   hosts: /'
