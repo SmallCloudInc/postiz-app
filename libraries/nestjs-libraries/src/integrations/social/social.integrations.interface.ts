@@ -182,6 +182,20 @@ export type FetchPageInformationResult = {
 // honours its replySettings only on a post that has it.
 export const REVIEW_REPLY_SETTING = '__review_reply';
 
+// a post of the platform as the desk shows it, see SocialProvider.sourcePost
+export type SourcePost = {
+  id: string;
+  text: string;
+  // a long post of which the platform gives only the start
+  truncated: boolean;
+  createdAt?: string;
+  likes?: number;
+  replies?: number;
+  author: { name: string; handle: string; picture?: string };
+  // url is the picture, or a video's still
+  media: { type: 'image' | 'video'; url: string; alt?: string }[];
+};
+
 export interface SocialProvider
   extends IAuthenticator,
     ISocialMediaIntegration {
@@ -218,6 +232,10 @@ export interface SocialProvider
   // for the age of a thread on the desk's Replies page (SMA-84). undefined
   // when the id doesn't say.
   postedAt?(postId: string): Date | undefined;
+  // Someone else's public post, to show it on the desk (SMA-104). Read-only
+  // and free: no token, no API key. undefined when it is deleted or hidden.
+  // Throws when the platform can't be reached.
+  sourcePost?(postId: string): Promise<SourcePost | undefined>;
   refreshCron?: boolean;
   refreshErrorMessage?(err: any): string | undefined;
   dto?: any;

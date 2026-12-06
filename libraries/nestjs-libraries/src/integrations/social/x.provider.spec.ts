@@ -212,3 +212,77 @@ describe('XProvider.postedAt', () => {
     expect(provider.postedAt('abc')).toBeUndefined();
   });
 });
+
+describe('XProvider.sourcePost', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  // the syndication call is stubbed, nothing leaves the test
+  const read = async (body: object, status = 200, id = '1541815603606036480') => {
+    const fetch = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify(body), { status }));
+    vi.stubGlobal('fetch', fetch);
+    return { fetch, post: await new XProvider().sourcePost(id) };
+  };
+  const tweet = {
+    __typename: 'Tweet',
+    text: '@bob 👋 a &lt; b &amp;amp; c https://t.co/one https://t.co/pic',
+    display_text_range: [5, 44],
+    created_at: '2026-12-06T15:00:00.000Z',
+    favorite_count: 12,
+    conversation_count: 3,
+    user: { name: 'Ada K', screen_name: 'adak', profile_image_url_https: 'https://pbs.twimg.com/a.jpg' },
+    entities: {
+      urls: [{ url: 'https://t.co/one', expanded_url: 'https://example.com/?a=1&b=2' }],
+      media: [{ url: 'https://t.co/pic' }],
+    },
+    mediaDetails: [
+      { type: 'photo', media_url_https: 'https://pbs.twimg.com/1.jpg', ext_alt_text: 'A chart' },
+      { type: 'video', media_url_https: 'https://pbs.twimg.com/2.jpg' },
+    ],
+  };
+
+  it('reads a post from the syndication endpoint, with no credentials', async () => {
+    const { fetch, post } = await read(tweet);
+    expect(post).toEqual({
+      id: '1541815603606036480',
+      text: '👋 a < b &amp; c https://example.com/?a=1&b=2',
+      truncated: false,
+      createdAt: '2026-12-06T15:00:00.000Z',
+      likes: 12,
+      replies: 3,
+      author: { name: 'Ada K', handle: 'adak', picture: 'https://pbs.twimg.com/a.jpg' },
+      media: [
+        { type: 'image', url: 'https://pbs.twimg.com/1.jpg', alt: 'A chart' },
+        { type: 'video', url: 'https://pbs.twimg.com/2.jpg', alt: undefined },
+      ],
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const url = new URL(fetch.mock.calls[0][0]);
+    expect(url.origin + url.pathname).toBe('https://cdn.syndication.twimg.com/tweet-result');
+    // react-tweet's getToken
+    expect(url.searchParams.get('token')).toBe(
+      ((Number('1541815603606036480') / 1e15) * Math.PI).toString(6 ** 2).replace(/(0+|\.)/g, '')
+    );
+    expect(fetch.mock.calls[0][1]).not.toHaveProperty('headers');
+  });
+
+  it('drops the link of its own media and marks a long post as cut', async () => {
+    const { post } = await read({ ...tweet, text: 'hi https://t.co/pic', display_text_range: undefined, note_tweet: { id: '1' } });
+    expect(post).toMatchObject({ text: 'hi', truncated: true });
+  });
+
+  it('is undefined for a post that is gone', async () => {
+    expect((await read({}, 404)).post).toBeUndefined();
+    expect((await read({})).post).toBeUndefined();
+    expect((await read({ __typename: 'TweetTombstone' })).post).toBeUndefined();
+  });
+
+  it('asks nothing for an id that is not one of X', async () => {
+    const { fetch, post } = await read(tweet, 200, 'abc');
+    expect(post).toBeUndefined();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('throws when X refuses or answers in another shape', async () => {
+    await expect(read({}, 429)).rejects.toThrow('429');
+    await expect(read({ hello: 1 })).rejects.toThrow('another shape');
+  });
+});

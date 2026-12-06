@@ -8,6 +8,7 @@ import {
   PostDetails,
   PostResponse,
   SocialProvider,
+  SourcePost,
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { lookup } from 'mime-types';
 import sharp from 'sharp';
@@ -70,6 +71,32 @@ type XPendingData = {
   // outcome is detected instead of run again (X has no idempotency key).
   attempting?: boolean;
   confirmed?: boolean;
+};
+
+// what sourcePost reads of cdn.syndication.twimg.com/tweet-result
+type XSyndicationTweet = {
+  __typename?: string;
+  text?: string;
+  display_text_range?: [number, number];
+  // only an id: the full text of a long post is not in the answer
+  note_tweet?: { id: string };
+  created_at?: string;
+  favorite_count?: number;
+  conversation_count?: number;
+  user?: {
+    name?: string;
+    screen_name?: string;
+    profile_image_url_https?: string;
+  };
+  entities?: {
+    urls?: { url: string; expanded_url: string }[];
+    media?: { url: string }[];
+  };
+  mediaDetails?: {
+    type: string;
+    media_url_https: string;
+    ext_alt_text?: string;
+  }[];
 };
 
 @Rules(
@@ -1737,6 +1764,71 @@ export class XProvider extends SocialAbstract implements SocialProvider {
     const client = await this.getClient(accessToken);
     const tweet = await client.v2.singleTweet(targetId);
     return !!tweet?.data?.id;
+  }
+
+  // X's syndication endpoint, the one behind its embeds: public and free, but
+  // undocumented. The token is computed as Vercel's react-tweet does.
+  async sourcePost(postId: string): Promise<SourcePost | undefined> {
+    if (!/^\d{1,20}$/.test(postId)) {
+      return undefined;
+    }
+    const token = ((Number(postId) / 1e15) * Math.PI)
+      .toString(36)
+      .replace(/(0+|\.)/g, '');
+    const response = await fetch(
+      `https://cdn.syndication.twimg.com/tweet-result?id=${postId}&lang=en&token=${token}`,
+      { signal: AbortSignal.timeout(10000) }
+    );
+    if (response.status === 404) {
+      return undefined;
+    }
+    if (!response.ok) {
+      throw new Error(`syndication answered ${response.status}`);
+    }
+    const tweet: XSyndicationTweet = await response.json();
+    // a post that is gone is an empty object or a tombstone
+    if (!Object.keys(tweet).length || tweet.__typename === 'TweetTombstone') {
+      return undefined;
+    }
+    if (typeof tweet.text !== 'string' || !tweet.user?.screen_name) {
+      throw new Error('syndication answered in another shape');
+    }
+
+    // The range leaves out a reply's leading mentions, counted in code points
+    // of the escaped text. t.co links become the real ones, and the link X
+    // adds for the post's own media goes.
+    const links = tweet.entities?.urls || [];
+    const ownMedia = (tweet.entities?.media || []).map((m) => m.url);
+    const text = Array.from(tweet.text)
+      .slice(...(tweet.display_text_range || []))
+      .join('')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&amp;/g, '&')
+      .replace(/https:\/\/t\.co\/\w+/g, (short) =>
+        ownMedia.includes(short)
+          ? ''
+          : links.find((l) => l.url === short)?.expanded_url || short
+      )
+      .trim();
+    return {
+      id: postId,
+      text,
+      truncated: !!tweet.note_tweet,
+      createdAt: tweet.created_at,
+      likes: tweet.favorite_count,
+      replies: tweet.conversation_count,
+      author: {
+        name: tweet.user.name || tweet.user.screen_name,
+        handle: tweet.user.screen_name,
+        picture: tweet.user.profile_image_url_https,
+      },
+      media: (tweet.mediaDetails || []).map((m) => ({
+        type: m.type === 'photo' ? 'image' : 'video',
+        url: m.media_url_https,
+        alt: m.ext_alt_text,
+      })),
+    };
   }
 
   async postAnalytics(
