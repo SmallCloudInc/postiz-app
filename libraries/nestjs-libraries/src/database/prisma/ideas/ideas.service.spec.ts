@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ConflictException,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import { Webhook } from 'standardwebhooks';
 import { IdeasService } from './ideas.service';
 
 vi.mock('@gitroom/nestjs-libraries/database/prisma/prisma.service', () => ({
@@ -74,14 +75,20 @@ const setup = () => {
       }
       return matches ? 1 : 0;
     },
+    getOpenRequest: async (_i: string, what: string, requestId: string) =>
+      row[`${what}RequestId`] === requestId && row[`${what}Status`] === 'open'
+        ? { id: row.id }
+        : null,
     answerNotes: answer('notes'),
     answerVariations: answer('variations'),
   };
+  const start = vi.fn(async () => undefined);
   const service = new IdeasService(
     repository as any,
-    { deskChannel: async () => 'desk-x' } as any
+    { deskChannel: async () => 'desk-x' } as any,
+    { client: { getRawClient: () => ({ workflow: { start } }) } } as any
   );
-  return { row, service, repository };
+  return { row, service, repository, start };
 };
 
 const note = (text: string) => ({ text, sourceLabel: 'GitHub' });
@@ -224,5 +231,82 @@ describe('IdeasService', () => {
       NotFoundException
     );
     expect((await t.service.restoreIdea('org', 'idea')).id).toBe('idea');
+  });
+
+  describe('the wake', () => {
+    beforeEach(() => {
+      vi.stubEnv('SOCIAL_DESK_WEBHOOK_URL', 'http://social.test/hook');
+      vi.stubEnv('SOCIAL_DESK_WEBHOOK_SECRET', 'raw-key');
+      vi.stubEnv('SOCIAL_DESK_WEBHOOK_TOKEN', 'token-1');
+    });
+    afterEach(() => {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    });
+
+    it('is off without its env, and the button still works', async () => {
+      vi.stubEnv('SOCIAL_DESK_WEBHOOK_URL', '');
+      const idea = await t.service.requestNotes('org', 'idea', {});
+      expect(idea.notesRequest!.status).toBe('open');
+      expect(t.start).not.toHaveBeenCalled();
+    });
+
+    it('never fails the button when it cannot start', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      t.start.mockRejectedValue(new Error('no temporal'));
+      const idea = await t.service.requestNotes('org', 'idea', {});
+      expect(idea.notesRequest!.status).toBe('open');
+    });
+
+    it('sends only ids, signed, with the same eventId on a retry', async () => {
+      const error = vi
+        .spyOn(console, 'error')
+        .mockImplementation(() => undefined);
+      const post = vi.fn(async (_url: string, _init: any) => ({
+        ok: false,
+        status: 401,
+      }));
+      vi.stubGlobal('fetch', post);
+      const idea = await t.service.requestNotes('org', 'idea', {
+        guidance: 'secret plan',
+      });
+      const requestId = idea.notesRequest!.id;
+      await expect(
+        t.service.sendWake('idea', 'notes', requestId, false)
+      ).rejects.toThrow('401');
+      expect(error).not.toHaveBeenCalled();
+      await expect(
+        t.service.sendWake('idea', 'notes', requestId, true)
+      ).rejects.toThrow('401');
+      const [first, second] = post.mock.calls.map(([, init]) => init);
+      const eventId = `idea.notes_requested:${requestId}`;
+      expect(first.headers['webhook-id']).toBe(eventId);
+      expect(second.headers['webhook-id']).toBe(eventId);
+      expect(first.headers.Authorization).toBe('Bearer token-1');
+      expect(Object.keys(JSON.parse(first.body))).toEqual([
+        'eventId',
+        'type',
+        'ideaId',
+        'requestId',
+        'sentAt',
+      ]);
+      new Webhook(Buffer.from('raw-key'), { format: 'raw' }).verify(
+        first.body,
+        first.headers
+      );
+      expect(error).toHaveBeenCalledWith(
+        `Idea wake FAILED idea=idea status=401 eventId=${eventId}`
+      );
+    });
+
+    it('skips a request that is no longer open', async () => {
+      const post = vi.fn();
+      vi.stubGlobal('fetch', post);
+      const idea = await t.service.requestNotes('org', 'idea', {});
+      await t.service.cancelNotes('org', 'idea');
+      await t.service.sendWake('idea', 'notes', idea.notesRequest!.id, false);
+      expect(post).not.toHaveBeenCalled();
+    });
   });
 });
