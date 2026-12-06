@@ -1,0 +1,12 @@
+# SMA-96 browser run (before: base code) 2026-12-06T14:01:43Z: agent-browser (Chromium), user sma96@example.com
+## AC2: the ▶ Video badge stays on one line on every tile size
+viewport 1440x900, Generated filter: "[{\"tile\":143,\"h\":32,\"inside\":false},{\"tile\":143,\"h\":32,\"inside\":false},{\"tile\":143,\"h\":32,\"inside\":false}]"
+viewport 1180x900, Generated filter: "[{\"tile\":143,\"h\":32,\"inside\":false},{\"tile\":143,\"h\":32,\"inside\":false},{\"tile\":143,\"h\":32,\"inside\":false}]"
+viewport 1024x768, Generated filter: "[{\"tile\":135,\"h\":32,\"inside\":false},{\"tile\":135,\"h\":32,\"inside\":false},{\"tile\":135,\"h\":32,\"inside\":false}]"
+viewport 820x1180, Generated filter: "[{\"tile\":168,\"h\":18,\"inside\":true},{\"tile\":168,\"h\":18,\"inside\":true},{\"tile\":168,\"h\":18,\"inside\":true}]"
+viewport 390x844, Generated filter: "[{\"tile\":167,\"h\":18,\"inside\":true},{\"tile\":167,\"h\":18,\"inside\":true},{\"tile\":167,\"h\":18,\"inside\":true}]"
+viewport 360x740, Generated filter: "[{\"tile\":152,\"h\":32,\"inside\":true},{\"tile\":152,\"h\":32,\"inside\":true},{\"tile\":152,\"h\":32,\"inside\":true}]"
+grid forced to one 132px column (the grid's smallest tile): "[{\"tile\":132,\"h\":32,\"inside\":false},{\"tile\":132,\"h\":32,\"inside\":false},{\"tile\":132,\"h\":32,\"inside\":false}]"
+## AC1: a failed media load shows an error state with a retry
+open /library while GET /media answers 500: summary ""0 files · drop files anywhere to upload""; shows: "No media yet / Upload images or MP4 videos, or drop them here. Images your agents generate show up here too. / Upload"
+(base code: stops here)

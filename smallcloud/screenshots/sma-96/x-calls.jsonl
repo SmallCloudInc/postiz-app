@@ -1,0 +1,26 @@
+{"at":"2026-12-06T13:59:13.385Z","pid":1,"call":"preload","argv":"/usr/local/bin/pnpm run prisma-db-push"}
+{"at":"2026-12-06T13:59:13.532Z","pid":20,"call":"preload","argv":"/usr/local/bin/pnpm dlx prisma@6.5.0 db push --schema ./libraries/nestjs-libraries/src/database/prisma/schema.prisma"}
+{"at":"2026-12-06T13:59:13.762Z","pid":32,"call":"preload","argv":"/root/.cache/pnpm/dlx/591e3721dc1e8d0c5422e09fd61c47d75efdb16646fdd08b0c96bb48b8cf8574/1a24b8b9989-58/node_modules/.bin/prisma db push --schema ./libraries/nestjs-libraries/src/database/prisma/schema.prisma"}
+{"at":"2026-12-06T13:59:14.668Z","pid":113,"call":"preload","argv":"/app/node_modules/@prisma/client/generator-build/index.js"}
+{"at":"2026-12-06T13:59:15.284Z","pid":124,"call":"preload","argv":"/root/.cache/pnpm/dlx/591e3721dc1e8d0c5422e09fd61c47d75efdb16646fdd08b0c96bb48b8cf8574/1a24b8b9989-58/node_modules/prisma/build/child {\"product\":\"prisma\",\"version\":\"6.5.0\",\"cli_install_type\":\"local\",\"information\":\"\",\"local_timestamp\":\"2026-12-06T13:59:15Z\",\"project_hash\":\"2d01f381\",\"cli_path\":\"/root/.cache/pnpm/dlx/591e3721dc1e8d0c5422e09fd61c47d75efdb16646fdd08b0c96bb48b8cf8574/1a24b8b9989-58/node_modules/.bin/prisma\",\"cli_path_hash\":\"7d934c95\",\"endpoint\":\"https://checkpoint.prisma.io\",\"disable\":false,\"arch\":\"x64\",\"os\":\"linux\",\"node_version\":\"v22.23.4\",\"ci\":false,\"ci_name\":\"\",\"command\":\"db push --schema [redacted]\",\"schema_providers\":[\"postgresql\"],\"schema_preview_features\":[],\"schema_generators_providers\":[\"prisma-client-js\"],\"cache_file\":\"/root/.cache/checkpoint-nodejs/prisma-7d934c95\",\"cache_duration\":43200000,\"remind_duration\":172800000,\"force\":false,\"timeout\":5000,\"unref\":true,\"child_path\":\"/root/.cache/pnpm/dlx/591e3721dc1e8d0c5422e09fd61c47d75efdb16646fdd08b0c96bb48b8cf8574/1a24b8b9989-58/node_modules/prisma/build/child\",\"client_event_id\":\"\",\"previous_client_event_id\":\"\",\"check_if_update_available\":false}"}
+{"at":"2026-12-06T13:59:15.792Z","pid":1,"call":"preload","argv":"/app/apps/backend/dist/apps/backend/src/main.js"}
+{"at":"2026-12-06T13:59:51.819Z","pid":93,"call":"preload","argv":""}
+{"at":"2026-12-06T13:59:51.876Z","pid":110,"call":"preload","argv":""}
+{"at":"2026-12-06T13:59:51.935Z","pid":127,"call":"preload","argv":""}
+{"at":"2026-12-06T13:59:51.989Z","pid":144,"call":"preload","argv":""}
+{"at":"2026-12-06T13:59:52.042Z","pid":161,"call":"preload","argv":""}
+{"at":"2026-12-06T13:59:52.459Z","pid":178,"call":"preload","argv":""}
+{"at":"2026-12-06T13:59:52.522Z","pid":196,"call":"preload","argv":""}
+{"at":"2026-12-06T13:59:52.523Z","pid":196,"call":"POST /2/tweets","body":{"text":"sma96 guard check, never sent"},"answered":"1996079000000000001"}
+{"at":"2026-12-06T13:59:52.588Z","pid":209,"call":"preload","argv":""}
+{"at":"2026-12-06T13:59:52.589Z","pid":209,"call":"GET https://upload.twitter.com/1.1/media/upload.json","refused":true}
+{"at":"2026-12-06T14:02:35.140Z","pid":228,"call":"preload","argv":""}
+{"at":"2026-12-06T14:02:35.194Z","pid":245,"call":"preload","argv":""}
+{"at":"2026-12-06T14:02:35.249Z","pid":262,"call":"preload","argv":""}
+{"at":"2026-12-06T14:02:35.305Z","pid":279,"call":"preload","argv":""}
+{"at":"2026-12-06T14:02:35.358Z","pid":296,"call":"preload","argv":""}
+{"at":"2026-12-06T14:02:35.744Z","pid":313,"call":"preload","argv":""}
+{"at":"2026-12-06T14:02:35.798Z","pid":330,"call":"preload","argv":""}
+{"at":"2026-12-06T14:02:35.799Z","pid":330,"call":"POST /2/tweets","body":{"text":"sma96 guard check, never sent"},"answered":"1996079000000000001"}
+{"at":"2026-12-06T14:02:35.856Z","pid":343,"call":"preload","argv":""}
+{"at":"2026-12-06T14:02:35.857Z","pid":343,"call":"GET https://upload.twitter.com/1.1/media/upload.json","refused":true}
