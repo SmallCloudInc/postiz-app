@@ -17,9 +17,16 @@ import { formatDayTime } from '@gitroom/frontend/components/desk/write/desk.writ
 
 type ListTab = 'drafts' | 'scheduled';
 
+// What a post dragged from the rail carries: its id. Queue's slots take it.
+export const DESK_POST_DRAG = 'application/x-desk-post';
+
 // Write's rail: his drafts and his queued posts, newest draft first. A post
-// opens at /write?draft=<postId>.
-export const DeskWriteList: FC<{ current: string | null }> = ({ current }) => {
+// opens at /write?draft=<postId>. On Queue (`draggable`), a post can be
+// dragged onto a slot.
+export const DeskWriteList: FC<{ current: string | null; draggable?: boolean }> = ({
+  current,
+  draggable,
+}) => {
   const t = useT();
   const [tab, setTab] = useState<ListTab>('drafts');
   const drafts = useComposeDrafts();
@@ -42,14 +49,20 @@ export const DeskWriteList: FC<{ current: string | null }> = ({ current }) => {
           { value: 'scheduled', label: t('desk_write_scheduled', 'Scheduled') },
         ]}
       />
-      <Link
-        href="/write"
-        className="h-[32px] px-[10px] flex items-center gap-[8px] rounded-[8px] text-[13px] font-[600] text-desk-text hover:bg-desk-subtle"
-      >
-        <DeskIcon name="plus" size={14} />
-        <span className="flex-1">{t('desk_new_draft', 'New draft')}</span>
-        <span className="text-[12px] font-[600] text-desk-muted">N</span>
-      </Link>
+      {draggable ? (
+        <p className="px-[10px] pt-[4px] text-[12px] font-[500] text-desk-muted">
+          {t('desk_queue_drag_hint', 'Drag a post onto a slot')}
+        </p>
+      ) : (
+        <Link
+          href="/write"
+          className="h-[32px] px-[10px] flex items-center gap-[8px] rounded-[8px] text-[13px] font-[600] text-desk-text hover:bg-desk-subtle"
+        >
+          <DeskIcon name="plus" size={14} />
+          <span className="flex-1">{t('desk_new_draft', 'New draft')}</span>
+          <span className="text-[12px] font-[600] text-desk-muted">N</span>
+        </Link>
+      )}
       {list.isLoading && !list.data ? (
         <DeskSkeleton lines={4} className="px-[10px] py-[8px]" />
       ) : list.error ? (
@@ -66,7 +79,7 @@ export const DeskWriteList: FC<{ current: string | null }> = ({ current }) => {
         <ul className="flex flex-col gap-[2px]">
           {posts.map((post) => (
             <li key={post.postId}>
-              <DeskWriteListItem post={post} active={post.postId === current} />
+              <DeskWriteListItem post={post} active={post.postId === current} draggable={draggable} />
             </li>
           ))}
         </ul>
@@ -75,7 +88,11 @@ export const DeskWriteList: FC<{ current: string | null }> = ({ current }) => {
   );
 };
 
-const DeskWriteListItem: FC<{ post: ComposeView; active: boolean }> = ({ post, active }) => {
+const DeskWriteListItem: FC<{ post: ComposeView; active: boolean; draggable?: boolean }> = ({
+  post,
+  active,
+  draggable,
+}) => {
   const t = useT();
   const first = post.parts[0];
   const text = first?.text.trim() || (first?.media.length ? t('desk_write_image_post', 'Image post') : '');
@@ -91,8 +108,18 @@ const DeskWriteListItem: FC<{ post: ComposeView; active: boolean }> = ({ post, a
     <Link
       href={`/write?draft=${encodeURIComponent(post.postId)}`}
       aria-current={active ? 'page' : undefined}
+      draggable={draggable}
+      onDragStart={
+        draggable
+          ? (e) => {
+              e.dataTransfer.setData(DESK_POST_DRAG, post.postId);
+              e.dataTransfer.effectAllowed = 'move';
+            }
+          : undefined
+      }
       className={clsx(
         'block px-[10px] py-[8px] rounded-[8px]',
+        draggable && 'cursor-grab active:cursor-grabbing',
         active
           ? 'bg-desk-bg shadow-[inset_2px_0_0_var(--desk-accent),0_0_0_1px_var(--desk-border)]'
           : 'hover:bg-desk-subtle'

@@ -64,6 +64,11 @@ export const formatClock = (date: Date) => {
 // "Tue, Dec 8, 10:30 AM"
 export const formatDayTime = (date: Date) =>
   `${etFormat({ weekday: 'short', month: 'short', day: 'numeric' }).format(date)}, ${formatSlotTime(date)}`;
+// the ET day of an instant, "2026-12-08", as /compose/slots gives `date`
+export const etDateOf = (date: Date) => {
+  const p = etParts(date);
+  return `${p.year}-${p.month.padStart(2, '0')}-${p.day.padStart(2, '0')}`;
+};
 // "Tuesday Dec 8"
 const formatDay = (date: Date) =>
   `${etFormat({ weekday: 'long' }).format(date)} ${etFormat({ month: 'short', day: 'numeric' }).format(date)}`;

@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback } from 'react';
-import useSWR from 'swr';
+import useSWR, { useSWRConfig } from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 
 // What Write reads: the /compose routes (SMA-79), a research item, a media
@@ -101,13 +101,27 @@ export const useComposeQueue = () => {
   });
 };
 
-// the slots of today plus 6 days, each free or with the post in it
-export const useComposeSlots = () => {
+// the slots of today and the days after it (today plus 6 by default, up
+// to 28), each free or with the post in it
+export const useComposeSlots = (days = 7) => {
   const load = useLoad();
   return useSWR<{ timezone: string; slots: ComposeSlot[] }>(
-    '/compose/slots?days=7',
+    `/compose/slots?days=${days}`,
     load,
     { revalidateOnFocus: false }
+  );
+};
+
+// Reloads every /compose read (drafts, queue, the slots of any range), so a
+// change made on one desk page shows on the others.
+export const useComposeRefresh = () => {
+  const { mutate } = useSWRConfig();
+  return useCallback(
+    () =>
+      mutate(
+        (key) => typeof key === 'string' && key.startsWith('/compose/')
+      ),
+    [mutate]
   );
 };
 
