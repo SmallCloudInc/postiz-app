@@ -1,4 +1,4 @@
-# PR 2 browser run 2026-12-06T21:14:36Z, user ideas@example.com
+# PR 2 browser run 2026-12-06T22:50:28Z, user ideas@example.com
 ## Board
 "unassigned: What my agents cost per day | 138 GB of leftover worktrees | Coil whine that was just fan spikes | Watch it work, then take over
    todo: /tmp was full on day one
@@ -50,7 +50,7 @@ after Cancel: cancelled, box back: true
 Try again made a new request: yes
 ## The ? sheet and a phone
 ## Wakes at the fake Social (500 to the first try of each, then 200)
-13 requests for 7 events; signed: True bearer: True
+12 requests for 6 events; signed: True bearer: True
 fields: ['eventId', 'ideaId', 'requestId', 'sentAt', 'type']
-last: {"at": "2026-12-06T21:17:09.265Z", "signed": true, "bearer": true, "answered": 200, "body": {"eventId": "idea.notes_requested:1f1a8d44-7480-4644-8b07-0fdb0a074b2c", "type": "idea.notes_requested", "ideaId": "a8820266-1d87-4241-b70c-8f9a26a6d455", "requestId": "1f1a8d44-7480-4644-8b07-0fdb0a074b2c", "sentAt": "2026-12-06T21:17:09.264Z"}}
+last: {"at": "2026-12-06T22:53:05.283Z", "signed": true, "bearer": true, "answered": 200, "body": {"eventId": "idea.notes_requested:7b30b244-3c9d-4607-a5d7-b4f524bf2753", "type": "idea.notes_requested", "ideaId": "c4bd8f00-c43a-4f1e-b8fe-1907c383c98f", "requestId": "7b30b244-3c9d-4607-a5d7-b4f524bf2753", "sentAt": "2026-12-06T22:53:05.282Z"}}
 posts in the database: 0
