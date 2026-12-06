@@ -49,6 +49,7 @@ model Organization {
   postReviews         PostReview[]
   researchItems       ResearchItem[]
   weeklyReviews       WeeklyReview[]
+  ideas               Idea[]
 
   @@index([apiKey])
   @@index([streakSince])
@@ -403,6 +404,7 @@ model Integration {
   posts                 Post[]
   researchItems         ResearchItem[]
   weeklyReviews         WeeklyReview[]
+  ideas                 Idea[]
 
   @@unique([organizationId, internalId])
   @@index([rootInternalId])
@@ -607,6 +609,106 @@ model WeeklyReview {
   integration         Integration  @relation(fields: [integrationId], references: [id])
 
   @@unique([organizationId, integrationId, weekStart])
+}
+
+// Growth desk (SmallCloud): an idea on the Ideas board. Only his session
+// writes its text; Social (the API key) answers the open request below with
+// notes or variations, and writes nothing else.
+model Idea {
+  id                    String          @id @default(uuid())
+  organizationId        String
+  integrationId         String
+  title                 String
+  body                  String          @default("")
+  // the board's column: unassigned | todo | in_progress | done
+  status                String          @default("unassigned")
+  // its place in the column, lowest first. Between two ideas is the middle of
+  // their positions, so a move writes only the idea that moved
+  position              Float           @default(0)
+  // JSON array of strings
+  labels                String          @default("[]")
+  // JSON array of { id, path, alt } from the media library
+  media                 String          @default("[]")
+  // the latest Gather notes run: open | done | cancelled, null before the
+  // first one. message is why a run came back without notes
+  notesRequestId        String?
+  notesStatus           String?
+  notesGuidance         String?
+  notesMessage          String?
+  notesRequestedAt      DateTime?
+  // the latest variations request, the same way
+  variationsRequestId   String?
+  variationsStatus      String?
+  variationsTemplate    String?
+  variationsDirection   String?
+  variationsMessage     String?
+  variationsRequestedAt DateTime?
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+  deletedAt             DateTime?
+  organization          Organization    @relation(fields: [organizationId], references: [id])
+  integration           Integration     @relation(fields: [integrationId], references: [id])
+  notes                 IdeaNote[]
+  variations            IdeaVariation[]
+
+  @@index([organizationId, integrationId, deletedAt, status])
+}
+
+// A note on an idea: one Social found (with its source) or one he wrote
+model IdeaNote {
+  id          String   @id @default(uuid())
+  ideaId      String
+  // bot | me
+  author      String
+  // the run it came from and what he asked that run for; null on his notes
+  requestId   String?
+  guidance    String?
+  // a short name for what it is, e.g. Number, Gotcha
+  kind        String?
+  text        String
+  sourceLabel String?
+  sourceUrl   String?
+  // the day the fact was true, YYYY-MM-DD
+  asOf        String?
+  // ticked: it goes into variations and images
+  included    Boolean  @default(true)
+  // its place in its run
+  position    Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  idea        Idea     @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+
+  @@index([ideaId])
+}
+
+// A starting point Social wrote for an idea when he asked. It is never a
+// post: usedPostId is the desk draft he made from it.
+model IdeaVariation {
+  id            String    @id @default(uuid())
+  ideaId        String
+  requestId     String
+  // see IDEA_TEMPLATES
+  template      String
+  // single | series | thread
+  output        String
+  // the angle, in a few words
+  angle         String
+  // JSON array of strings, the posts of a thread; one for anything else
+  parts         String
+  // the article's outline, hook_article only
+  outline       String?
+  // something to check before it goes out, e.g. a number that will change
+  caution       String?
+  // its place in the request: A, B, C, or the day of a series
+  position      Int       @default(0)
+  suggestedSlot DateTime?
+  usedPostId    String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  idea          Idea      @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+
+  @@index([ideaId])
+  @@index([usedPostId])
 }
 
 model Notifications {

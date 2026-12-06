@@ -1,0 +1,78 @@
+> CREATE TABLE public."Idea" (
+>     id text NOT NULL,
+>     "organizationId" text NOT NULL,
+>     "integrationId" text NOT NULL,
+>     title text NOT NULL,
+>     body text DEFAULT ''::text NOT NULL,
+>     status text DEFAULT 'unassigned'::text NOT NULL,
+>     "position" double precision DEFAULT 0 NOT NULL,
+>     labels text DEFAULT '[]'::text NOT NULL,
+>     media text DEFAULT '[]'::text NOT NULL,
+>     "notesRequestId" text,
+>     "notesStatus" text,
+>     "notesGuidance" text,
+>     "notesMessage" text,
+>     "notesRequestedAt" timestamp(3) without time zone,
+>     "variationsRequestId" text,
+>     "variationsStatus" text,
+>     "variationsTemplate" text,
+>     "variationsDirection" text,
+>     "variationsMessage" text,
+>     "variationsRequestedAt" timestamp(3) without time zone,
+>     "createdAt" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+>     "updatedAt" timestamp(3) without time zone NOT NULL,
+>     "deletedAt" timestamp(3) without time zone
+> );
+> ALTER TABLE public."Idea" OWNER TO ideas;
+> CREATE TABLE public."IdeaNote" (
+>     id text NOT NULL,
+>     "ideaId" text NOT NULL,
+>     author text NOT NULL,
+>     "requestId" text,
+>     guidance text,
+>     kind text,
+>     text text NOT NULL,
+>     "sourceLabel" text,
+>     "sourceUrl" text,
+>     "asOf" text,
+>     included boolean DEFAULT true NOT NULL,
+>     "position" integer DEFAULT 0 NOT NULL,
+>     "createdAt" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+>     "updatedAt" timestamp(3) without time zone NOT NULL
+> );
+> ALTER TABLE public."IdeaNote" OWNER TO ideas;
+> CREATE TABLE public."IdeaVariation" (
+>     id text NOT NULL,
+>     "ideaId" text NOT NULL,
+>     "requestId" text NOT NULL,
+>     template text NOT NULL,
+>     output text NOT NULL,
+>     angle text NOT NULL,
+>     parts text NOT NULL,
+>     outline text,
+>     caution text,
+>     "position" integer DEFAULT 0 NOT NULL,
+>     "suggestedSlot" timestamp(3) without time zone,
+>     "usedPostId" text,
+>     "createdAt" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+>     "updatedAt" timestamp(3) without time zone NOT NULL
+> );
+> ALTER TABLE public."IdeaVariation" OWNER TO ideas;
+> ALTER TABLE ONLY public."IdeaNote"
+>     ADD CONSTRAINT "IdeaNote_pkey" PRIMARY KEY (id);
+> ALTER TABLE ONLY public."IdeaVariation"
+>     ADD CONSTRAINT "IdeaVariation_pkey" PRIMARY KEY (id);
+> ALTER TABLE ONLY public."Idea"
+>     ADD CONSTRAINT "Idea_pkey" PRIMARY KEY (id);
+> CREATE INDEX "IdeaNote_ideaId_idx" ON public."IdeaNote" USING btree ("ideaId");
+> CREATE INDEX "IdeaVariation_ideaId_idx" ON public."IdeaVariation" USING btree ("ideaId");
+> CREATE INDEX "IdeaVariation_usedPostId_idx" ON public."IdeaVariation" USING btree ("usedPostId");
+> CREATE INDEX "Idea_organizationId_integrationId_deletedAt_status_idx" ON public."Idea" USING btree ("organizationId", "integrationId", "deletedAt", status);
+> ALTER TABLE ONLY public."IdeaNote"
+>     ADD CONSTRAINT "IdeaNote_ideaId_fkey" FOREIGN KEY ("ideaId") REFERENCES public."Idea"(id) ON UPDATE CASCADE ON DELETE CASCADE;
+> ALTER TABLE ONLY public."IdeaVariation"
+>     ADD CONSTRAINT "IdeaVariation_ideaId_fkey" FOREIGN KEY ("ideaId") REFERENCES public."Idea"(id) ON UPDATE CASCADE ON DELETE CASCADE;
+> ALTER TABLE ONLY public."Idea"
+>     ADD CONSTRAINT "Idea_integrationId_fkey" FOREIGN KEY ("integrationId") REFERENCES public."Integration"(id) ON UPDATE CASCADE ON DELETE RESTRICT;
+> ALTER TABLE ONLY public."Idea"
+>     ADD CONSTRAINT "Idea_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES public."Organization"(id) ON UPDATE CASCADE ON DELETE RESTRICT;

@@ -334,3 +334,29 @@ Signed in with a Postiz session; the API key doesn't reach them.
 ### Deploying it
 
 This is a schema change (two new tables, their indexes and foreign keys to `Organization` and `Integration`; no existing table changes): `deploy.sh` needs `--allow-schema-change`, which needs Tharshan's OK. Set `GROWTH_DESK_INTEGRATION_ID` to @viper_fx's integration id on the instance.
+
+## Ideas (`/ideas`, `/public/v1/ideas`, SMA-105)
+
+Storage and routes for the Ideas board: ideas he jots down, notes gathered for them, and variations to start a post from. Three tables, `Idea`, `IdeaNote` and `IdeaVariation`, all for the desk's channel (`GROWTH_DESK_INTEGRATION_ID`; unset is the research routes' 422). Code: `IdeasService` (`libraries/nestjs-libraries/src/database/prisma/ideas/`).
+
+Only his session writes an idea. The API key (Social) reads ideas and answers the request he made on one. **No route here creates, queues or publishes a post.**
+
+### Session routes
+
+- `GET /ideas` (every idea, in column order, with `noteCount` and `variationCount`), `GET /ideas/:id` (with `notes`, newest run first, and `variations`).
+- `POST /ideas` `{ text, status? }`: the first line is the title, the rest the body. It goes on top of its column (`unassigned`, `todo`, `in_progress`, `done`).
+- `PATCH /ideas/:id` `{ title?, body?, labels?, media? }`; `PUT /ideas/:id/move` `{ status, beforeId? }` (above `beforeId`, else last; a `beforeId` no longer in that column is a 409); `DELETE /ideas/:id` (kept, with `deletedAt`) and `POST /ideas/:id/restore`.
+- `POST /ideas/:id/notes` `{ text }` (his own note), `PATCH /ideas/:id/notes/:noteId` `{ included }` (ticked notes go into variations and images), `DELETE /ideas/:id/notes/:noteId`.
+- **Gather notes:** `POST /ideas/:id/notes-request` `{ guidance? }`, `DELETE` cancels it. One run at a time (409); after 15 minutes with no answer (`IDEA_NO_ANSWER_MINUTES`) it can be sent again, which replaces the old run. Each run's notes are added, with its `guidance`, and replace nothing.
+- **Variations:** `POST /ideas/:id/variations-request` `{ template, direction? }`, `DELETE` cancels it. Same rules.
+
+### API key routes (Social)
+
+- `GET /public/v1/ideas?open=notes|variations` and `GET /public/v1/ideas/:id`, the same shape as the session's. `notesRequest` and `variationsRequest` hold the request: `{ id, status, guidance | template + direction, message, requestedAt }`.
+- `POST /public/v1/ideas/:id/notes` `{ requestId, notes: [{ text, kind?, sourceLabel, sourceUrl?, asOf? }], message? }`: at most 12 notes.
+- `POST /public/v1/ideas/:id/variations` `{ requestId, variations: [{ angle, parts, outline?, caution? }], message? }`, in the shape the template asks for (`IDEA_TEMPLATES` in `dtos/ideas/ideas.dto.ts`): 1 to 4 single posts, a series of 3 to 5 days (one post each, in order), or 1 to 3 threads of 3 to 6 posts. `outline` is for `hook_article` only.
+- An empty answer needs a `message`, shown on the idea. The same push again writes nothing (`result: "unchanged"`); a request he cancelled or sent again is a 422.
+
+### Deploying it
+
+This is a schema change (three new tables; no existing table's columns change): `deploy.sh` needs `--allow-schema-change`. **Once an idea is stored, a release from before these tables won't start:** its `prisma db push` refuses to drop tables that hold rows (tested; nothing is lost). So the tables ship in their own release, and a rollback goes no further back than that one.
