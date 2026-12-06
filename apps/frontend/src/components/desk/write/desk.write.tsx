@@ -161,6 +161,8 @@ export const DeskWrite: FC = () => {
   const chain = useRef<Promise<unknown>>(Promise.resolve());
   // the post the editor holds, so its own ?draft= doesn't reload it
   const loadedRef = useRef<string | null>(null);
+  // the post just queued or published, while the URL still names it
+  const leavingRef = useRef<string | null>(null);
   const prefilledRef = useRef<string | null>(null);
   const mediaAddedRef = useRef<string | null>(null);
   const researchRef = useRef(research.data);
@@ -194,12 +196,13 @@ export const DeskWrite: FC = () => {
     const left = !!previousParam.current && !draftParam;
     previousParam.current = draftParam;
     if (!draftParam) {
+      leavingRef.current = null;
       if (left) {
         reset();
       }
       return;
     }
-    if (draftParam === loadedRef.current) {
+    if (draftParam === loadedRef.current || draftParam === leavingRef.current) {
       return;
     }
     const view = [...(drafts.data?.posts || []), ...(queue.data?.posts || [])].find(
@@ -353,7 +356,10 @@ export const DeskWrite: FC = () => {
     return () => window.removeEventListener('beforeunload', onLeave);
   }, []);
 
+  // after a queue or a publish: a new draft, and the post just sent isn't
+  // reopened (or reported missing) on its way out of the URL
   const startNew = useCallback(() => {
+    leavingRef.current = postRef.current?.postId || null;
     reset();
     router.push('/write');
   }, [reset, router]);
@@ -441,15 +447,14 @@ export const DeskWrite: FC = () => {
       setConfirmNow(false);
       if (view) {
         setPublished({ postId: view.postId, at: Date.now() });
-        reset();
-        router.push('/write');
+        startNew();
       }
     } catch (e) {
       toast.warning((e as Error).message);
     } finally {
       setBusy(null);
     }
-  }, [busy, empty, save, reset, router]);
+  }, [busy, empty, save, startNew]);
 
   const updatePart = useCallback(
     (index: number, change: (part: WritePart) => WritePart) =>
