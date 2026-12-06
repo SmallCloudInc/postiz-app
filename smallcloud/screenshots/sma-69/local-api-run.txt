@@ -1,0 +1,155 @@
+## 1 plan-replies (2026-12-05 ET): alice (with a link), bob (his post is deleted: ...404), carol (X unreachable: ...503), dave (same post as alice)
+A=cmxb6vu4a0008fwf4mokc2sbl B=cmxb6vu4g0009fwf49w3yg6ra C=cmxb6vu4j000afwf4xbp38ow4 D=cmxb6vu4m000bfwf4mt85ttxq
+the drafts keep their links (STRIP_LINKS_FROM_X_POSTS is on): post id | state | content | releaseId | releaseURL | settings | review status | flags
+cmxb6vu4a0008fwf4mokc2sbl|DRAFT|Same here, the boring version taught us more. Notes: https://smallcloud.ai/blog/boring|-|-|{"__type":"x"}|planned|-
+cmxb6vu4m000bfwf4mt85ttxq|DRAFT|+1, the boring script wins. https://smallcloud.ai|-|-|{"__type":"x"}|planned|-
+
+## 2 the inline editor's save keeps links too (PUT /reviews/:id/reply-text, session)
+HTTP 200
+{
+ "postId": "cmxb6vu4a0008fwf4mokc2sbl",
+ "status": "edited",
+ "approvedText": "Same here, the boring version taught us more.\nNotes: https://smallcloud.ai/blog/boring and the script: https://github.com/smallcloud/boring",
+ "plannedSlot": "2026-12-05T05:00:00.000Z"
+}
+cmxb6vu4a0008fwf4mokc2sbl|DRAFT|Same here, the boring version taught us more. Notes: https://smallcloud.ai/blog/boring and the script: https://github.com/smallcloud/boring|-|-|{"__type":"x"}|edited|-
+
+## 3 the API key can't send a reply: no such route on /public/v1
+HTTP 404
+{
+ "message": "Cannot POST /public/v1/reviews/cmxb6vu4a0008fwf4mokc2sbl/send",
+ "error": "Not Found",
+ "statusCode": 404
+}
+
+## 4 Send, confirm step (dry run): what would go out, nothing sent
+HTTP 201
+{
+ "postId": "cmxb6vu4a0008fwf4mokc2sbl",
+ "dryRun": true,
+ "text": "Same here, the boring version taught us more.\nNotes: https://smallcloud.ai/blog/boring and the script: https://github.com/smallcloud/boring",
+ "targetPostId": "1996069100000000001",
+ "targetUrl": "https://x.com/alicebuilds/status/1996069100000000001",
+ "alreadyReplied": false
+}
+cmxb6vu4a0008fwf4mokc2sbl|DRAFT|Same here, the boring version taught us more. Notes: https://smallcloud.ai/blog/boring and the script: https://github.com/smallcloud/boring|-|-|{"__type":"x"}|edited|-
+-- calls X got so far:
+{"at":"2026-12-06T01:55:18.435Z","call":"GET /2/tweets/1996069100000000001"}
+
+## 5 bob's post is deleted on X, carol's can't be reached: 422, nothing sent, both still drafts
+HTTP 422
+{
+ "message": "The post this replies to (1996069100000000404) was deleted or is not visible on X, nothing was sent",
+ "error": "Unprocessable Entity",
+ "statusCode": 422
+}
+HTTP 422
+{
+ "message": "The post this replies to (1996069100000000503) could not be reached on X, nothing was sent",
+ "error": "Unprocessable Entity",
+ "statusCode": 422
+}
+cmxb6vu4g0009fwf49w3yg6ra|DRAFT|What did you cut first?|-|-|{"__type":"x"}|planned|-
+cmxb6vu4j000afwf4xbp38ow4|DRAFT|We tried that and went back.|-|-|{"__type":"x"}|planned|-
+-- calls X got so far:
+{"at":"2026-12-06T01:55:18.435Z","call":"GET /2/tweets/1996069100000000001"}
+{"at":"2026-12-06T01:55:18.500Z","call":"GET /2/tweets/1996069100000000404"}
+{"at":"2026-12-06T01:55:18.529Z","call":"GET /2/tweets/1996069100000000503"}
+
+## 6 Send alice's reply: QUEUE now, the worker publishes it as a reply to 1996069100000000001, links kept
+HTTP 201
+{
+ "postId": "cmxb6vu4a0008fwf4mokc2sbl",
+ "status": "scheduled",
+ "state": "QUEUE",
+ "targetPostId": "1996069100000000001",
+ "alreadyReplied": false
+}
+cmxb6vu4a0008fwf4mokc2sbl|PUBLISHED|Same here, the boring version taught us more. Notes: https://smallcloud.ai/blog/boring and the script: https://github.com/smallcloud/boring|1996069000000000004|https://twitter.com/sma69local/status/1996069000000000004|{"__type":"x","in_reply_to_tweet_id":"1996069100000000001","__review_reply":true}|scheduled|-
+-- calls X got so far:
+{"at":"2026-12-06T01:55:18.435Z","call":"GET /2/tweets/1996069100000000001"}
+{"at":"2026-12-06T01:55:18.500Z","call":"GET /2/tweets/1996069100000000404"}
+{"at":"2026-12-06T01:55:18.529Z","call":"GET /2/tweets/1996069100000000503"}
+{"at":"2026-12-06T01:55:18.628Z","call":"GET /2/tweets/1996069100000000001"}
+{"at":"2026-12-06T01:55:39.709Z","call":"POST /2/tweets","body":{"text":"Same here, the boring version taught us more.\nNotes: https://smallcloud.ai/blog/boring and the script: https://github.com/smallcloud/boring","reply":{"in_reply_to_tweet_id":"1996069100000000001"},"made_with_ai":false,"paid_partnership":false},"answered":"1996069000000000004"}
+-- GET /reviews and GET /public/v1/reviews (get_review) return the release fields:
+  cmxb6vu4a0008fwf4mokc2sbl @alicebuilds scheduled PUBLISHED flags=[] releaseId=1996069000000000004 releaseURL=https://twitter.com/sma69local/status/1996069000000000004 "Same here, the boring version taught us more.\nNotes: https://smallcloud.ai/blog/boring and the script: https://github.com/smallcloud/boring"
+  cmxb6vu4g0009fwf49w3yg6ra @bobships planned DRAFT flags=[] releaseId=null releaseURL=null "What did you cut first?"
+  cmxb6vu4j000afwf4xbp38ow4 @carolcodes planned DRAFT flags=[] releaseId=null releaseURL=null "We tried that and went back."
+  cmxb6vu4m000bfwf4mt85ttxq @davedeploys planned DRAFT flags=[] releaseId=null releaseURL=null "+1, the boring script wins. https://smallcloud.ai"
+  public: cmxb6vu4a0008fwf4mokc2sbl PUBLISHED 1996069000000000004 https://twitter.com/sma69local/status/1996069000000000004 publishDate 2026-12-06T01:55:18.638Z
+-- the stats wake started for the reply (reviewStatsWorkflow, same 1h / 24h / 7d windows):
+  review-stats_cmxb6vu4a0008fwf4mokc2sbl reviewStatsWorkflow RUNNING
+  input {"postId":"cmxb6vu4a0008fwf4mokc2sbl","publishedAt":"2026-12-06T01:55:39.716Z"}
+  timer 1 fires in 3599.996s
+  Review stats wake started for post cmxb6vu4a0008fwf4mokc2sbl, published Sat Dec 5, 2026 8:55 PM ET
+
+## 7 a second Send on alice's card sends nothing
+HTTP 400
+{
+ "message": "Post cmxb6vu4a0008fwf4mokc2sbl is scheduled on the review board and can't be sent",
+ "error": "Bad Request",
+ "statusCode": 400
+}
+
+## 8 dave replies to the same post: the dry run says he already replied, the send is not blocked and the card is flagged
+HTTP 201
+{
+ "postId": "cmxb6vu4m000bfwf4mt85ttxq",
+ "dryRun": true,
+ "text": "+1, the boring script wins. https://smallcloud.ai",
+ "targetPostId": "1996069100000000001",
+ "targetUrl": "https://x.com/alicebuilds/status/1996069100000000001",
+ "alreadyReplied": true
+}
+HTTP 201
+{
+ "postId": "cmxb6vu4m000bfwf4mt85ttxq",
+ "status": "scheduled",
+ "state": "QUEUE",
+ "targetPostId": "1996069100000000001",
+ "alreadyReplied": true
+}
+  cmxb6vu4a0008fwf4mokc2sbl @alicebuilds scheduled PUBLISHED flags=[] releaseId=1996069000000000004 releaseURL=https://twitter.com/sma69local/status/1996069000000000004 "Same here, the boring version taught us more.\nNotes: https://smallcloud.ai/blog/boring and the script: https://github.com/smallcloud/boring"
+  cmxb6vu4g0009fwf49w3yg6ra @bobships planned DRAFT flags=[] releaseId=null releaseURL=null "What did you cut first?"
+  cmxb6vu4j000afwf4xbp38ow4 @carolcodes planned DRAFT flags=[] releaseId=null releaseURL=null "We tried that and went back."
+  cmxb6vu4m000bfwf4mt85ttxq @davedeploys scheduled PUBLISHED flags=["already_replied"] releaseId=1996069000000000005 releaseURL=https://twitter.com/sma69local/status/1996069000000000005 "+1, the boring script wins. https://smallcloud.ai"
+
+## 9 Approve day still leaves reply cards out (dry run)
+HTTP 201
+{
+ "date": "2026-12-05",
+ "timezone": "America/Toronto",
+ "dryRun": true,
+ "scheduled": [],
+ "refused": [],
+ "alreadyScheduled": []
+}
+
+## 10 an ordinary X post is still link-stripped and can't be made a reply: a draft through POST /public/v1/posts with a link and both reply keys in its settings, then Post now (session)
+HTTP 201
+[
+ {
+  "postId": "cmxb6wtet000ffwf47yvdiofs",
+  "integration": "sma69-x"
+ }
+]
+stored: link stripped, __review_reply dropped, in_reply_to_tweet_id kept but ignored:
+cmxb6wtet000ffwf47yvdiofs|DRAFT|Ship the boring version first.|-|-|{"__type":"x","who_can_reply_post":"everyone","in_reply_to_tweet_id":"1996069100000000001"}|-|-
+HTTP 201
+{
+ "id": "cmxb6wtet000ffwf47yvdiofs",
+ "state": "QUEUE"
+}
+cmxb6wtet000ffwf47yvdiofs|PUBLISHED|Ship the boring version first.|1996069000000000006|https://twitter.com/sma69local/status/1996069000000000006|{"__type":"x","who_can_reply_post":"everyone","in_reply_to_tweet_id":"1996069100000000001"}|-|-
+-- the last call X got (a plain tweet: no reply, no link):
+{"at":"2026-12-06T01:56:25.092Z","call":"POST /2/tweets","body":{"text":"Ship the boring version first.","made_with_ai":false,"paid_partnership":false},"answered":"1996069000000000006"}
+
+## 11 the settings route can't add the marker either: PUT /public/v1/posts/:id/settings with both reply keys on an X draft
+HTTP 200
+{
+ "postId": "cmxb6xav4000gfwf4pyd5m3kq",
+ "publishDate": "2026-12-08T01:56:26"
+}
+stored settings (no __review_reply):
+cmxb6xav4000gfwf4pyd5m3kq|DRAFT|Settings route check|-|-|{"__type":"x","who_can_reply_post":"everyone","in_reply_to_tweet_id":"1996069100000000001"}|-|-
