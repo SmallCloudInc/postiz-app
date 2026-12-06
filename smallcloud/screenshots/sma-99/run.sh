@@ -14,7 +14,7 @@ log() { echo "$*" | tee -a $OUT; }
 summary() { A eval "document.querySelector('main p')?.textContent"; }
 names() { A eval "[...document.querySelectorAll('main [class*=grid] > button')].map(b=>b.getAttribute('aria-label')).join(', ')||document.querySelector('main .border-dashed')?.innerText.split('\n')[0]"; }
 chips() { A eval "[...document.querySelectorAll('main div[role=group] button')].filter(b=>b.getAttribute('aria-pressed')==='true').map(b=>b.textContent).join(' + ')"; }
-chip() { A find role button --name "$1" click >/dev/null 2>&1 || A eval "[...document.querySelectorAll('main div[role=group] button')].find(b=>b.textContent.includes('$1')).click()" >/dev/null; A wait 1500 >/dev/null; }
+chip() { A eval "[...document.querySelectorAll('main div[role=group] button')].find(b=>b.textContent.includes('$1')).click()" >/dev/null; A wait 1500 >/dev/null; }
 files() { A wait --fn "document.querySelector('main p')?.textContent.startsWith('$1')" >/dev/null; }
 search() { A click "main input[type=search]" >/dev/null; A press Control+a >/dev/null; A press Backspace >/dev/null; [ -n "$1" ] && A type "main input[type=search]" "$1" >/dev/null; A wait 1500 >/dev/null; }
 
@@ -34,9 +34,12 @@ shot 1-library-durations.png
 
 log "## AC3: the search field filters by the file name shown on the tile"
 search board; log "search 'board': $(names)"
-search 4229ed; log "search '4229ed' (a generated video, no original name): $(names)"
+# stored names are random per seed: read them from the database
+GEN=$($PG "select left(name,6) from \"Media\" where \"originalName\" is null and path like '%.mp4';")
+TEAM=$($PG "select left(name,6) from \"Media\" where \"originalName\"='team-call.mp4';")
+search $GEN; log "search '$GEN' (start of a generated video's name; it has no original name): $(names)"
 shot 2-search-generated-name.png
-search 66; log "search '66' (two generated names contain 66; team-call.mp4, stored as 66d7….mp4, is not matched): $(names)"
+search $TEAM; log "search '$TEAM' (start of team-call.mp4's stored name, which the tile doesn't show): $(names)"
 search MP4; log "search 'MP4': $(names)"
 search zzz; log "search 'zzz': $(names)"
 search ''; files '8 files'
@@ -49,7 +52,7 @@ chip Images; log "chips [$(chips)] (both types = every type): $(summary) -> $(na
 shot 4-filter-uploaded-images-video.png
 chip Images; chip Video; log "chips [$(chips)]: $(summary)"
 chip All; log "chip All clears them: [$(chips)] $(summary)"
-search 66; chip Generated; chip Images; log "search '66' + chips [$(chips)]: $(names)"
+search png; chip Generated; chip Images; log "search 'png' + chips [$(chips)]: $(names)"
 search ''; chip All; files '8 files'
 
 log "## Top bar: Search or jump to… ⌘K opens the command palette"
@@ -63,7 +66,7 @@ A eval "[...document.querySelectorAll('main [class*=grid] > button')].find(b=>b.
 log "panel buttons: $(A eval "[...document.querySelectorAll('aside button, aside a')].map(b=>b.textContent.trim()).filter(Boolean).join(' | ')")"
 shot 6-details-use-in-post.png
 ID=$($PG "select id from \"Media\" where \"originalName\"='team-call.mp4';")
-A eval "[...document.querySelectorAll('aside button')].find(b=>b.textContent.includes('Use in new post')).click()" >/dev/null; A wait 4000 >/dev/null
+A eval "[...document.querySelectorAll('aside a')].find(b=>b.textContent.includes('Use in new post')).click()" >/dev/null; A wait 4000 >/dev/null
 log "after Use in new post: $(A get url) (team-call.mp4 id $ID)"
 shot 7-write-with-media-id.png
 

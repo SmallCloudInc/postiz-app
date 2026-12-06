@@ -25,32 +25,37 @@ its hand-off to Write.
   (`preload="metadata"`), so no column or migration. Screen readers hear
   "▶ Video, 0:14". Until the metadata loads, or if it can't be read, the tile
   still says "▶ Video".
-- AC2, Use in new post: the details panel (and the phone dialog) has "Use in
-  new post" first, then Download and Delete, as in Paper
+- AC2, Use in new post: the details panel (and the phone dialog) has a "Use in
+  new post" link first, then Download and Delete, as in Paper
   (`6-details-use-in-post.png`, `9-phone-details.png`). It opens
   `/write?media=<id>` (`7-write-with-media-id.png`). Write is still a
   placeholder, so nothing reads the id yet: **follow-up for SMA-82**, the
   Write media picker should attach `?media=<id>` on open.
 - AC3, search by file name: the 280px "Search media…" field matches the
-  name shown on the tile. "board" → board.png; "4229ed" → the generated
-  video (no original name; before this change it matched nothing); "66" →
-  the two generated files whose names contain 66, and not team-call.mp4
-  (stored as 66d7….mp4, shown as team-call.mp4); "MP4" → the 3 videos;
-  "zzz" → "Nothing matches" (`2-search-generated-name.png`).
+  name shown on the tile. "board" → board.png; the start of the generated
+  video's stored name → that video (it has no original name; before this
+  change it matched nothing); the start of team-call.mp4's stored name →
+  "Nothing matches" (the tile shows team-call.mp4, not that name); "MP4" →
+  the 3 videos; "zzz" → "Nothing matches" (`2-search-generated-name.png`).
+  Stored names are random per seed, so `run.sh` and `api-checks.sh` read the
+  search terms from the database.
 - AC4, title once: the page has one `<h1>`, the 28px "Media" heading. The top
   bar shows "Media" as a 13px/600 crumb (a `<span>`), as in Paper. Only the
   Media page opts in (`DeskPage crumb`); other desk pages keep their title.
 - AC5, filters: chips toggle. Generated + Video → 1 file (the generated clip,
   `3-filter-generated-video.png`); Uploaded + Video → 2; Uploaded + Images +
   Video → 5, both types meaning any type (`4-filter-uploaded-images-video.png`);
-  All clears them (8). Search and chips combine ("66" + Generated + Images → 2).
+  All clears them (8). Search and chips combine ("png" + Generated + Images → the 2 generated images).
   The API keeps its single `kind` and `source` values: one choice in a group
   sends it, none or both send nothing.
 - Top bar: "Search or jump to… ⌘K" (Paper's field) opens the existing command
   palette (`5-topbar-palette.png`). It is in the Media page's own actions, so
   the shared top bar is unchanged for other pages.
+- Each video's length is read once: a tile that already renders the
+  `<video>` (no thumbnail) takes it from that element; only tiles showing a
+  thumbnail open a detached metadata-only `<video>`.
 
-## API checks (`api-checks.txt`, session cookie)
+## API checks (`api-checks.sh` → `api-checks.txt`, session cookie)
 
 `GET /media`: search matches the original name, or the stored name when
 there is none, and still ANDs with `kind` and `source`.
