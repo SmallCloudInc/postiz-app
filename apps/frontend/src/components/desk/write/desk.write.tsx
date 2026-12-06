@@ -43,6 +43,7 @@ import {
   DeskWriteResearch,
 } from '@gitroom/frontend/components/desk/write/desk.write.preview';
 import { DeskWriteList } from '@gitroom/frontend/components/desk/write/desk.write.list';
+import { DeskQueueUpNext } from '@gitroom/frontend/components/desk/queue/desk.queue.up.next';
 import {
   DESK_TIMEZONE,
   DeskWriteSchedule,
@@ -113,6 +114,9 @@ export const DeskWrite: FC = () => {
   const draftParam = params.get('draft');
   const researchId = params.get('research');
   const mediaId = params.get('media');
+  // /write?slot=<UTC slot>: Queue's "Write for this slot"; Add to queue
+  // puts the post in that slot while it is free
+  const slotParam = params.get('slot');
   const fetch = useFetch();
   const toast = useDeskToast();
   const user = useUser();
@@ -134,7 +138,8 @@ export const DeskWrite: FC = () => {
 
   const drafts = useComposeDrafts();
   const queue = useComposeQueue();
-  const slots = useComposeSlots();
+  // Queue's week grid offers slots up to 4 weeks out
+  const slots = useComposeSlots(slotParam ? 28 : 7);
   const research = useResearchItem(researchId);
   const linkedMedia = useLinkedMedia(draftParam ? null : mediaId);
 
@@ -305,6 +310,9 @@ export const DeskWrite: FC = () => {
           if (researchId) {
             query.set('research', researchId);
           }
+          if (slotParam) {
+            query.set('slot', slotParam);
+          }
           router.replace(`/write?${query.toString()}`, { scroll: false });
         }
         // saving a post written from research marks the item used
@@ -327,7 +335,7 @@ export const DeskWrite: FC = () => {
       chain.current = next.catch(() => undefined);
       return next;
     },
-    [fetch, researchId, router]
+    [fetch, researchId, slotParam, router]
   );
 
   // autosave: a moment after he stops typing
@@ -374,6 +382,19 @@ export const DeskWrite: FC = () => {
     () => slots.data?.slots.find((s) => s.free || (!!post && s.postId === post.postId)),
     [slots.data, post]
   );
+  // the slot from ?slot=, while it is still free (or holds this post)
+  const forSlot = useMemo(
+    () =>
+      slotParam
+        ? slots.data?.slots.find(
+            (s) =>
+              new Date(s.slot).getTime() === new Date(slotParam).getTime() &&
+              (s.free || (!!post && s.postId === post.postId))
+          )
+        : undefined,
+    [slotParam, slots.data, post]
+  );
+  const queueSlot = forSlot || nextFree;
 
   const saveDraft = useCallback(async () => {
     if (empty || busy || locked) {
@@ -437,7 +458,10 @@ export const DeskWrite: FC = () => {
     },
     [busy, locked, empty, save, startNew, router]
   );
-  const addToQueue = useCallback(() => schedule('next'), [schedule]);
+  const addToQueue = useCallback(
+    () => (forSlot ? schedule('slot', { slot: forSlot.slot }) : schedule('next')),
+    [schedule, forSlot]
+  );
 
   const publishNow = useCallback(async () => {
     if (busy || empty) {
@@ -626,6 +650,7 @@ export const DeskWrite: FC = () => {
         <>
           {!!research.data && <DeskWriteResearch item={research.data} />}
           <DeskWritePreview parts={doc.parts} quoteUrl={doc.quoteUrl} channel={channel} />
+          <DeskQueueUpNext current={post?.postId || null} />
         </>
       }
       actions={
@@ -655,10 +680,14 @@ export const DeskWrite: FC = () => {
             <DeskTooltip
               content={
                 <span className="flex flex-col items-start gap-[2px] py-[2px]">
-                  <span className="font-[700]">{t('desk_write_next_free_slot', 'Next free slot')}</span>
+                  <span className="font-[700]">
+                    {forSlot
+                      ? t('desk_write_this_slot', 'The slot you picked')
+                      : t('desk_write_next_free_slot', 'Next free slot')}
+                  </span>
                   <span className="font-[500]">
-                    {nextFree
-                      ? `${formatDayTime(new Date(nextFree.slot))} (America › Toronto)`
+                    {queueSlot
+                      ? `${formatDayTime(new Date(queueSlot.slot))} (America › Toronto)`
                       : t('desk_write_no_free_slot', 'No free slot in the next 7 days')}
                   </span>
                   <span className="font-[500] opacity-80">
@@ -703,6 +732,15 @@ export const DeskWrite: FC = () => {
       {!channelId && channelId !== undefined && (
         <p role="alert" className="mb-[16px] px-[12px] py-[8px] rounded-[8px] bg-desk-warning-soft text-desk-warning text-[13px] font-[600]">
           {t('desk_write_no_channel', 'The desk has no channel yet (GROWTH_DESK_INTEGRATION_ID), so nothing can be saved.')}
+        </p>
+      )}
+      {!!slotParam && !queued && !!slots.data && (
+        <p role="status" className="mb-[16px] px-[12px] py-[8px] rounded-[8px] bg-desk-accent-soft text-desk-accent text-[13px] font-[600]">
+          {forSlot
+            ? t('desk_write_for_slot', 'Writing for the {{slot}} slot. Add to queue (⌘⌥↵) puts it there.', {
+                slot: formatDayTime(new Date(forSlot.slot)),
+              })
+            : t('desk_write_slot_gone', 'The slot you picked is taken or has passed; Add to queue uses the next free slot.')}
         </p>
       )}
       {locked && (
