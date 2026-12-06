@@ -1,0 +1,26 @@
+# SMA-94 browser run: agent-browser (Chromium) 1440x900, user sma94@example.com
+open /library: "11 files · drop files anywhere to upload"
+rail Media link (/library) aria-current: page
+select a generated tile: panel "e41fe7507d261e945b94681767587f69.png"
+Esc closes the panel: true
+filter "✦ Generated": "4 files · drop files anywhere to upload"
+filter "Uploaded": "7 files · drop files anywhere to upload"
+filter "Images": "10 files · drop files anywhere to upload"
+filter "Video": "1 file · drop files anywhere to upload"; tiles: "team-call.mp4"
+filter "All": "11 files · drop files anywhere to upload"
+search 'desk': "1 file · drop files anywhere to upload"; tiles: "desk-notes.jpg"
+search 'deskzzz': "Nothing matches / Try another search or filter."
+search cleared: "11 files · drop files anywhere to upload"
+upload launch-hero.png: "12 files · drop files anywhere to upload"; toast: "launch-hero.png uploaded"; panel: "launch-hero.png"
+alt text saved (toast)
+alt text in GET /media: "A warm yellow gradient"
+delete dialog: "Delete launch-hero.png?" / "It leaves your media library. Posts that already use it keep it. This can’t be undone."
+Generated badge tooltip: "Made or added by an agent"
+Esc cancels: dialog open=false, "12 files · drop files anywhere to upload"
+Delete file: "11 files · drop files anywhere to upload"; toast: "launch-hero.png deleted"; panel open=false
+picker: picked "7d995165f49370dada7e10ef7bb5a32aa.png,board.png"; footer: "2 selected · up to 4 images or 1 video on X"
+picker Generated filter: 4 tiles
+Add 2 to post: dialog open=false; inserted: "84c536d9bccb925ba6f84574bb14e7cb.png,7d995165f49370dada7e10ef7bb5a32aa.png"
+phone 390px, tap board.png: details dialog open=true, title "board.png"
+done
+classic /media (13-classic-media.png): 11 files, same order as /library

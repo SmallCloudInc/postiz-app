@@ -1,0 +1,362 @@
+'use client';
+
+import { FC, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import useSWR from 'swr';
+import clsx from 'clsx';
+import { useDebounce } from 'use-debounce';
+import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
+import { hasExtension } from '@gitroom/helpers/utils/has.extension';
+import { useMediaDirectory } from '@gitroom/react/helpers/use.media.directory';
+import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { useToaster } from '@gitroom/react/toaster/toaster';
+import { useUppyUploader } from '@gitroom/frontend/components/media/new.uploader';
+import { DeskIcon } from '@gitroom/frontend/components/desk/desk.icons';
+import { DeskInput } from '@gitroom/frontend/components/desk/ui/input';
+import { DeskChip } from '@gitroom/frontend/components/desk/ui/chip';
+import { DeskButton } from '@gitroom/frontend/components/desk/ui/button';
+import { DeskEmptyState, DeskSkeleton } from '@gitroom/frontend/components/desk/ui/feedback';
+
+// The media library pieces shared by the desk /library page and the media
+// picker: the same GET /media list as the classic library, plus its optional
+// `kind` and `source` filters.
+
+export interface DeskMediaItem {
+  id: string;
+  name: string;
+  originalName: string | null;
+  path: string;
+  thumbnail: string | null;
+  alt: string | null;
+  createdAt: string;
+}
+
+export type DeskMediaFilter = 'all' | 'uploaded' | 'generated' | 'image' | 'video';
+
+const filterParams: Record<DeskMediaFilter, Record<string, string>> = {
+  all: {},
+  uploaded: { source: 'uploaded' },
+  generated: { source: 'generated' },
+  image: { kind: 'image' },
+  video: { kind: 'video' },
+};
+
+// Only uploads through the Postiz UI keep their original name; files added
+// by agents (postiz-drafts) and the AI generator have none.
+export const isGeneratedMedia = (media: DeskMediaItem) => !media.originalName;
+export const isVideoMedia = (media: DeskMediaItem) => hasExtension(media.path, 'mp4');
+export const deskMediaName = (media: DeskMediaItem) => media.originalName || media.name;
+
+// `enabled` false fetches nothing (a closed picker).
+export const useDeskMediaList = (
+  page: number,
+  search: string,
+  filter: DeskMediaFilter,
+  enabled = true
+) => {
+  const fetch = useFetch();
+  const load = useCallback(
+    async (key: string) => (await fetch(key)).json(),
+    [fetch]
+  );
+  const params = new URLSearchParams({ page: String(page + 1), ...filterParams[filter] });
+  if (search.trim()) {
+    params.set('search', search.trim());
+  }
+  return useSWR<{ pages: number; total: number; results: DeskMediaItem[] }>(
+    enabled ? `/media?${params.toString()}` : null,
+    load,
+    { keepPreviousData: true }
+  );
+};
+
+// Search, filter and page state for a library view. A new search or filter
+// starts again from the first page.
+export const useDeskMediaQuery = (enabled = true) => {
+  const [search, setSearch] = useState('');
+  const [debouncedSearch] = useDebounce(search, 300);
+  const [filter, setFilter] = useState<DeskMediaFilter>('all');
+  const [page, setPage] = useState(0);
+  useEffect(() => {
+    setPage(0);
+  }, [debouncedSearch, filter]);
+  const list = useDeskMediaList(page, debouncedSearch, filter, enabled);
+  return { search, setSearch, debouncedSearch, filter, setFilter, page, setPage, list };
+};
+
+// Uploads through the same uploader as the classic library (local disk, R2
+// or Transloadit, whichever the instance uses).
+export const useDeskMediaUpload = (onUploaded: (media: DeskMediaItem[]) => void) => {
+  const t = useT();
+  const toaster = useToaster();
+  const input = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const uppy = useUppyUploader({
+    allowedFileTypes: 'image/*,video/mp4',
+    onUploadSuccess: (result: DeskMediaItem[]) => onUploaded(result.filter(Boolean)),
+    onStart: () => setUploading(true),
+    onEnd: () => {
+      setUploading(false);
+      setProgress(0);
+    },
+  });
+  useEffect(() => {
+    const onProgress = (value: number) => setProgress(value);
+    uppy.on('progress', onProgress);
+    return () => {
+      uppy.off('progress', onProgress);
+    };
+  }, [uppy]);
+
+  const addFiles = useCallback(
+    (files: File[]) => {
+      if (!files.length) {
+        return;
+      }
+      if (uploading) {
+        toaster.show(
+          t('desk_media_upload_busy', 'An upload is running. Try again when it finishes.'),
+          'warning'
+        );
+        return;
+      }
+      const total = files.reduce((acc, file) => acc + file.size, 0);
+      if (total > 1024 * 1024 * 1024) {
+        toaster.show(
+          t('upload_size_limit_exceeded', 'Upload size limit exceeded. Maximum 1 GB per upload session.'),
+          'warning'
+        );
+        return;
+      }
+      for (const file of files) {
+        try {
+          // same call as the classic library's drop handler
+          // @ts-ignore
+          uppy.addFile(file);
+        } catch {
+          // the uploader already showed why the file was refused
+        }
+      }
+    },
+    [uppy, uploading, toaster, t]
+  );
+
+  const fileInput = (
+    <input
+      ref={input}
+      type="file"
+      multiple
+      accept="image/*,video/mp4"
+      className="hidden"
+      onChange={(e) => {
+        addFiles(Array.from(e.target.files || []));
+        e.target.value = '';
+      }}
+    />
+  );
+
+  return {
+    uploading,
+    progress,
+    addFiles,
+    openFileDialog: () => input.current?.click(),
+    fileInput,
+  };
+};
+
+export const DeskMediaToolbar: FC<{
+  search: string;
+  onSearch: (value: string) => void;
+  filter: DeskMediaFilter;
+  onFilter: (value: DeskMediaFilter) => void;
+  filters?: DeskMediaFilter[];
+}> = ({ search, onSearch, filter, onFilter, filters }) => {
+  const t = useT();
+  const labels: Record<DeskMediaFilter, string> = {
+    all: t('desk_media_all', 'All'),
+    uploaded: t('desk_media_uploaded', 'Uploaded'),
+    generated: `✦ ${t('desk_media_generated', 'Generated')}`,
+    image: t('desk_media_images', 'Images'),
+    video: t('desk_media_video', 'Video'),
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-[8px]">
+      <DeskInput
+        type="search"
+        aria-label={t('desk_media_search', 'Search media')}
+        placeholder={t('desk_media_search_placeholder', 'Search media…')}
+        value={search}
+        onChange={(e) => onSearch(e.target.value)}
+        leading={<DeskIcon name="research" />}
+        className="w-full sm:w-[280px] shrink-0"
+      />
+      <div
+        role="group"
+        aria-label={t('desk_media_filter', 'Filter media')}
+        className="flex flex-wrap items-center gap-[8px]"
+      >
+        {(filters || (Object.keys(labels) as DeskMediaFilter[])).map((value) => (
+          <DeskChip key={value} selected={filter === value} onClick={() => onFilter(value)}>
+            {labels[value]}
+          </DeskChip>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+// One square tile: the picture (or the video's first frame), its badges and
+// its name. `marker` is the corner check or selection number.
+export const DeskMediaTile: FC<{
+  media: DeskMediaItem;
+  selected?: boolean;
+  marker?: 'check' | number | 'empty';
+  onClick: () => void;
+}> = ({ media, selected, marker, onClick }) => {
+  const t = useT();
+  const mediaDirectory = useMediaDirectory();
+  const video = isVideoMedia(media);
+  const name = deskMediaName(media);
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={!!selected}
+      aria-label={name}
+      className="group min-w-0 flex flex-col gap-[6px] text-start"
+    >
+      <span
+        className={clsx(
+          'relative w-full aspect-square rounded-[10px] overflow-hidden bg-desk-subtle',
+          selected
+            ? 'shadow-[0_0_0_2px_var(--desk-bg),0_0_0_4px_var(--desk-accent)]'
+            : 'group-hover:shadow-[0_0_0_2px_var(--desk-bg),0_0_0_4px_var(--desk-border)]'
+        )}
+      >
+        {video ? (
+          media.thumbnail ? (
+            <img src={mediaDirectory.set(media.thumbnail)} alt="" className="w-full h-full object-cover" />
+          ) : (
+            <video
+              src={`${mediaDirectory.set(media.path)}#t=0.1`}
+              preload="metadata"
+              muted
+              className="w-full h-full object-cover pointer-events-none"
+            />
+          )
+        ) : (
+          <img
+            src={mediaDirectory.set(media.path)}
+            alt={media.alt || ''}
+            loading="lazy"
+            className="w-full h-full object-cover"
+          />
+        )}
+        <span className="absolute inset-0 rounded-[10px] shadow-[inset_0_0_0_1px_rgba(24,24,27,0.06)] pointer-events-none" />
+        <span className="absolute inset-x-[8px] top-[8px] flex items-start justify-between gap-[4px]">
+          {isGeneratedMedia(media) ? (
+            <span
+              title={t('desk_media_generated_hint', 'Made or added by an agent')}
+              className="px-[7px] py-[2px] rounded-full bg-white/90 text-[11px] leading-[14px] font-[700] text-desk-accent whitespace-nowrap">
+              ✦ {t('desk_media_generated', 'Generated')}
+            </span>
+          ) : (
+            <span />
+          )}
+          {marker === 'check' && (
+            <span className="w-[20px] h-[20px] rounded-full bg-desk-accent text-desk-on-accent inline-flex items-center justify-center">
+              <DeskIcon name="check" size={12} strokeWidth={2.6} />
+            </span>
+          )}
+          {typeof marker === 'number' && (
+            <span className="w-[20px] h-[20px] rounded-full bg-desk-accent text-desk-on-accent text-[12px] font-[700] inline-flex items-center justify-center">
+              {marker}
+            </span>
+          )}
+          {marker === 'empty' && (
+            <span className="w-[20px] h-[20px] rounded-full bg-white/60 shadow-[inset_0_0_0_1.5px_rgba(24,24,27,0.25)]" />
+          )}
+          {video && marker === undefined && (
+            <span className="inline-flex items-center gap-[3px] px-[7px] py-[2px] rounded-full bg-[rgba(24,24,27,0.75)] text-[11px] leading-[14px] font-[700] text-white">
+              ▶ {t('desk_media_video', 'Video')}
+            </span>
+          )}
+        </span>
+      </span>
+      <span className="text-[12px] leading-[16px] font-[600] text-desk-text truncate">{name}</span>
+    </button>
+  );
+};
+
+export const DeskMediaGridSkeleton: FC = () => (
+  <div className="grid grid-cols-[repeat(auto-fill,minmax(132px,1fr))] gap-x-[16px] gap-y-[20px]">
+    {Array.from({ length: 10 }).map((_, i) => (
+      <div key={i} className="flex flex-col gap-[6px]">
+        <div className="desk-skeleton w-full aspect-square rounded-[10px] bg-desk-subtle" />
+        <DeskSkeleton className="w-[70%]" />
+      </div>
+    ))}
+  </div>
+);
+
+export const DeskMediaGrid: FC<{ children: ReactNode }> = ({ children }) => (
+  <div className="grid grid-cols-[repeat(auto-fill,minmax(132px,1fr))] gap-x-[16px] gap-y-[20px]">
+    {children}
+  </div>
+);
+
+// Nothing in the library, or nothing that matches the search or filter.
+export const DeskMediaEmpty: FC<{ filtered: boolean; onUpload?: () => void }> = ({
+  filtered,
+  onUpload,
+}) => {
+  const t = useT();
+  return filtered ? (
+    <DeskEmptyState
+      title={t('desk_media_no_match', 'Nothing matches')}
+      description={t('desk_media_no_match_hint', 'Try another search or filter.')}
+    />
+  ) : (
+    <DeskEmptyState
+      title={t('desk_media_empty', 'No media yet')}
+      description={t(
+        'desk_media_empty_hint',
+        'Upload images or MP4 videos, or drop them here. Images your agents generate show up here too.'
+      )}
+      action={
+        onUpload && (
+          <DeskButton variant="primary" size="sm" onClick={onUpload}>
+            {t('desk_media_upload', 'Upload')}
+          </DeskButton>
+        )
+      }
+    />
+  );
+};
+
+export const DeskMediaPager: FC<{
+  page: number;
+  pages: number;
+  onPage: (page: number) => void;
+}> = ({ page, pages, onPage }) => {
+  const t = useT();
+  if (pages <= 1) {
+    return null;
+  }
+  return (
+    <nav
+      aria-label={t('desk_media_pages', 'Media pages')}
+      className="flex items-center justify-center gap-[8px] pt-[24px]"
+    >
+      <DeskButton size="sm" disabled={page === 0} onClick={() => onPage(page - 1)}>
+        {t('desk_media_previous', 'Previous')}
+      </DeskButton>
+      <span className="text-[13px] font-[600] text-desk-muted tabular-nums">
+        {t('desk_media_page_of', '{{page}} of {{pages}}', { page: page + 1, pages })}
+      </span>
+      <DeskButton size="sm" disabled={page + 1 >= pages} onClick={() => onPage(page + 1)}>
+        {t('desk_media_next', 'Next')}
+      </DeskButton>
+    </nav>
+  );
+};
