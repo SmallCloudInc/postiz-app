@@ -21,6 +21,7 @@ import { DeskWriteList } from '@gitroom/frontend/components/desk/write/desk.writ
 import {
   ComposeView,
   readError,
+  useComposePublishing,
   useComposeQueue,
   useComposeRefresh,
   useComposeSlots,
@@ -38,6 +39,7 @@ import {
   useDayLabel,
   useQueueRows,
 } from '@gitroom/frontend/components/desk/queue/desk.queue.list';
+import { DeskQueuePublishing } from '@gitroom/frontend/components/desk/queue/desk.queue.publishing';
 import {
   DeskQueueWeek,
   formatWeekOf,
@@ -80,7 +82,16 @@ export const DeskQueue: FC = () => {
   // the queue as last read, for actions run later (a toast's Undo)
   const queueRef = useRef(queue.data);
   queueRef.current = queue.data;
-  const allRows = useQueueRows(slots.data?.slots, queue.data?.posts);
+  // posts going out are in Publishing at the top, not in the list
+  const publishing = useComposePublishing();
+  const waiting = useMemo(
+    () =>
+      queue.data?.posts.filter(
+        (p) => !publishing.data?.posts.some((out) => out.postId === p.postId)
+      ),
+    [queue.data, publishing.data]
+  );
+  const allRows = useQueueRows(slots.data?.slots, waiting);
 
   const [extraDays, setExtraDays] = useState(0);
   const [week, setWeek] = useState(0);
@@ -375,6 +386,15 @@ export const DeskQueue: FC = () => {
           </DeskButton>
         </div>
       )}
+
+      {publishing.error && !error && (
+        <p role="alert" className="mb-[16px] px-[12px] py-[8px] rounded-[8px] bg-desk-danger-soft text-desk-danger text-[13px] font-[600]">
+          {t('desk_queue_publishing_error', 'Couldn’t load what is being published: {{message}}', {
+            message: publishing.error.message,
+          })}
+        </p>
+      )}
+      <DeskQueuePublishing posts={publishing.data?.posts || []} />
 
       {error ? (
         <p role="alert" className="px-[12px] py-[8px] rounded-[8px] bg-desk-danger-soft text-desk-danger text-[13px] font-[600]">
