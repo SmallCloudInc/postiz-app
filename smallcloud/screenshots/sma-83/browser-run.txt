@@ -1,0 +1,100 @@
+# SMA-83 browser run 2026-12-06T16:06:07Z (Sun Dec 6, 11:06 AM ET): agent-browser (Chromium) 1440x900, user sma83@example.com
+## Seed: four queued posts and two drafts, through POST /compose
+   Lesson one: the agent is goo | DRAFT | Sun 11:06 | posts 11:06
+   Most posting tools optimise  | DRAFT | Sun 11:06 | posts 11:06
+   Shipped our review board thi | QUEUE | Sun 13:00 | posts 13:12
+   Three things I would tell my | QUEUE | Sun 16:00 | posts 16:04
+   What a calm writing tool fee | QUEUE | Sun 20:00 | posts 20:09
+   Put the slot time on the car | QUEUE | Tue 10:30 | posts 10:39
+## Up next: one row per slot, grouped by day; real (jittered) time, slot, first line, media and thread badges; free slots faint
+next-up banner: "Next up · in 2 hours Sun, Dec 6, 1:12 PM ET (slot 1 PM)"
+rows: "[\"Sun, Dec 6, 1:12 PM: Shipped our review board this week. Every post our agent drafts now lands on a card.\",\"Sun, Dec 6, 4:04 PM: Three things I would tell myself before building a social agent\",\"Sun, Dec 6, 8:09 PM: What a calm writing tool feels like, in one screenshot.\",\"8:30 AM, empty slot\",\"10:30 AM, empty slot\",\"12:30 PM, empty slot\",\"2:30 PM, empty slot\",\"5 PM, empty slot\"]"
+badges: "[\"Thread · 3\",\"1 media\"]"
+## t: move to top (selected with a click, then j/k)
+selected after k, j: "Tue, Dec 8, 10:39 AM: Put the slot time on the card, not in your head."
+toast: "Top of the queue · Sun, Dec 6, 1 PM slot · posts ≈1:08" · selected: "Sun, Dec 6, 1:08 PM: Put the slot time on the card, not in your head." · same page (no reload): true
+   Lesson one: the agent is goo | DRAFT | Sun 11:06 | posts 11:06
+   Most posting tools optimise  | DRAFT | Sun 11:06 | posts 11:06
+   Put the slot time on the car | QUEUE | Sun 13:00 | posts 13:08
+   Shipped our review board thi | QUEUE | Sun 16:00 | posts 16:16
+   Three things I would tell my | QUEUE | Sun 20:00 | posts 20:14
+   What a calm writing tool fee | QUEUE | Tue 10:30 | posts 10:46
+## n: next free slot
+toast: "Already there · Sun, Dec 6, 1 PM slot · posts ≈1:09" · selected: "Sun, Dec 6, 1:09 PM: Put the slot time on the card, not in your head."
+## m: move to an exact slot (tomorrow 10:30 AM)
+toast: "Moved · Mon, Dec 7, 10:30 AM slot · posts ≈10:40" · selected: "Mon, Dec 7, 10:40 AM: Put the slot time on the card, not in your head." · same page: true
+   Lesson one: the agent is goo | DRAFT | Sun 11:06 | posts 11:06
+   Most posting tools optimise  | DRAFT | Sun 11:06 | posts 11:06
+   Shipped our review board thi | QUEUE | Sun 16:00 | posts 16:16
+   Three things I would tell my | QUEUE | Sun 20:00 | posts 20:14
+   Put the slot time on the car | QUEUE | Mon 10:30 | posts 10:40
+   What a calm writing tool fee | QUEUE | Tue 10:30 | posts 10:46
+## u: unschedule, then Undo
+toast: "Back in drafts" · selected (the slot it left): "10:30 AM, empty slot"
+stored: DRAFT
+after Undo: "Queued · Mon, Dec 7, 10:30 AM slot · posts ≈10:36"
+   Lesson one: the agent is goo | DRAFT | Sun 11:06 | posts 11:06
+   Most posting tools optimise  | DRAFT | Sun 11:06 | posts 11:06
+   Shipped our review board thi | QUEUE | Sun 16:00 | posts 16:16
+   Three things I would tell my | QUEUE | Sun 20:00 | posts 20:14
+   Put the slot time on the car | QUEUE | Mon 10:30 | posts 10:36
+   What a calm writing tool fee | QUEUE | Tue 10:30 | posts 10:46
+## Drag a draft from the rail onto tomorrow's 8:30 AM slot
+toast: "Queued · Mon, Dec 7, 8:30 AM slot · posts ≈8:42" · same page: true
+   Lesson one: the agent is goo | DRAFT | Sun 11:06 | posts 11:06
+   Shipped our review board thi | QUEUE | Sun 16:00 | posts 16:16
+   Three things I would tell my | QUEUE | Sun 20:00 | posts 20:14
+   Most posting tools optimise  | QUEUE | Mon 08:30 | posts 08:42
+   Put the slot time on the car | QUEUE | Mon 10:30 | posts 10:36
+   What a calm writing tool fee | QUEUE | Tue 10:30 | posts 10:46
+## Drag to reorder: the 8 PM post onto the 4 PM post
+toast: "Queue reordered" · same page: true
+   Lesson one: the agent is goo | DRAFT | Sun 11:06 | posts 11:06
+   Three things I would tell my | QUEUE | Sun 16:00 | posts 16:10
+   Shipped our review board thi | QUEUE | Sun 20:00 | posts 20:06
+   Most posting tools optimise  | QUEUE | Mon 08:30 | posts 08:42
+   Put the slot time on the car | QUEUE | Mon 10:30 | posts 10:36
+   What a calm writing tool fee | QUEUE | Tue 10:30 | posts 10:46
+## AC: a stale reorder shows a refresh prompt
+another tab moves the last post to the top: 200
+prompt: "The queue changed since you loaded it, so nothing moved. · Refresh"
+stored (nothing moved):
+   Lesson one: the agent is goo | DRAFT | Sun 11:06 | posts 11:06
+   Most posting tools optimise  | QUEUE | Sun 16:00 | posts 16:10
+   Three things I would tell my | QUEUE | Sun 20:00 | posts 20:10
+   Shipped our review board thi | QUEUE | Mon 08:30 | posts 08:45
+   Put the slot time on the car | QUEUE | Mon 10:30 | posts 10:36
+   What a calm writing tool fee | QUEUE | Tue 10:30 | posts 10:46
+after Refresh: prompt "gone" · first row: "1 PM, empty slot"
+## AC: an empty slot offers 'Write for this slot' (↵), Write queues the post there
+row: "12:30 PM, empty slot" · button: "Write for this slot ↵"
+url: http://localhost:4283/write?slot=2026-12-07T17%3A30%3A00.000Z
+note: "Writing for the Mon, Dec 7, 12:30 PM slot. Add to queue (⌘⌥↵) puts it there."
+toast: "Mon 12:30 PM slot · posts ≈12:37"
+   Lesson one: the agent is goo | DRAFT | Sun 11:06 | posts 11:06
+   Most posting tools optimise  | QUEUE | Sun 16:00 | posts 16:10
+   Three things I would tell my | QUEUE | Sun 20:00 | posts 20:10
+   Shipped our review board thi | QUEUE | Mon 08:30 | posts 08:45
+   Put the slot time on the car | QUEUE | Mon 10:30 | posts 10:36
+   Written for the 12:30 slot f | QUEUE | Mon 12:30 | posts 12:37
+   What a calm writing tool fee | QUEUE | Tue 10:30 | posts 10:46
+## Write's side panel: the Up next strip
+strip: "UP NEXT · Open queue · 6 · Sun 4:10 PM · Most posting tools optimise for volume. We optimised for saying no. · Sun 8:10 PM · Three things I would tell myself before building a social agent · Mon 8:45 AM · Shipped our review board this week. Every post our agent drafts now lands on a card."
+## Week grid: Sun to Sat, Today pill, America/Toronto chip, dashed slots, posts with their real time
+title: "Week of December 6" · days: "[\"SUN Dec 6 (Today)\",\"MON 7\",\"TUE 8\",\"WED 9\",\"THU 10\",\"FRI 11\",\"SAT 12\"]"
+footer: "6 of 37 slots filled"
+drag the rail's draft onto Wed 8:30 AM:
+toast: "Queued · Wed, Dec 9, 8:30 AM slot · posts ≈8:44"
+drag the 12:30 post between slots, onto Wed 2:30 PM:
+toast: "Moved · Wed, Dec 9, 2:30 PM slot · posts ≈2:40" · same page: true
+   Most posting tools optimise  | QUEUE | Sun 16:00 | posts 16:10
+   Three things I would tell my | QUEUE | Sun 20:00 | posts 20:10
+   Shipped our review board thi | QUEUE | Mon 08:30 | posts 08:45
+   Put the slot time on the car | QUEUE | Mon 10:30 | posts 10:36
+   What a calm writing tool fee | QUEUE | Tue 10:30 | posts 10:46
+   Lesson one: the agent is goo | QUEUE | Wed 08:30 | posts 08:44
+   Written for the 12:30 slot f | QUEUE | Wed 14:30 | posts 14:40
+next week: "Week of December 13"
+## ? sheet lists the queue's keys
+sheet: "GLOBAL Go to Write G then W Go to Queue G then Q Go to Research G then R Go to Replies G then P Go to Weekly G then K Go to Media G then M Go to Insights G then I Command palette Ctrl K Keyboard shortcuts ? Collapse or expand the rail [ Show or hide the side panel ] || EDITOR Focus mode Ctrl . || LISTS Next row J Previous row K Move to top T Next free slot N Move to a slot M Unschedule U Open in Write, or write for an empty slot ↵"
+## Phone
