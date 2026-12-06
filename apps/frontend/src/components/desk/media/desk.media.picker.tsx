@@ -1,0 +1,200 @@
+'use client';
+
+import { FC, useCallback, useEffect, useState } from 'react';
+import { useDropzone } from 'react-dropzone';
+import clsx from 'clsx';
+import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { DeskDialog } from '@gitroom/frontend/components/desk/ui/dialog';
+import { DeskTabs } from '@gitroom/frontend/components/desk/ui/tabs';
+import { DeskButton } from '@gitroom/frontend/components/desk/ui/button';
+import { DeskProgressBar } from '@gitroom/frontend/components/desk/ui/feedback';
+import {
+  DeskMediaEmpty,
+  DeskMediaGrid,
+  DeskMediaGridSkeleton,
+  DeskMediaItem,
+  DeskMediaPager,
+  DeskMediaTile,
+  DeskMediaToolbar,
+  useDeskMediaQuery,
+  useDeskMediaUpload,
+} from '@gitroom/frontend/components/desk/media/desk.media.grid';
+
+type PickerTab = 'library' | 'upload';
+
+// The media picker for Write and Article mode: the same library as the
+// desk /library page, plus an upload tab. Choosing returns the media in the
+// order they were picked; Write turns them into the post's images.
+export const DeskMediaPicker: FC<{
+  open: boolean;
+  onClose: () => void;
+  onSelect: (media: DeskMediaItem[]) => void;
+  // how many items one post can take, such as 4 images on X
+  max?: number;
+  // one line under the selection count, such as "up to 4 images or 1 video on X"
+  limitHint?: string;
+}> = ({ open, onClose, onSelect, max = 4, limitHint }) => {
+  const t = useT();
+  const [tab, setTab] = useState<PickerTab>('library');
+  const [picked, setPicked] = useState<DeskMediaItem[]>([]);
+  const { search, setSearch, debouncedSearch, filter, setFilter, page, setPage, list } =
+    useDeskMediaQuery(open);
+  const { data, isLoading, mutate } = list;
+
+  useEffect(() => {
+    if (open) {
+      setPicked([]);
+      setTab('library');
+    }
+  }, [open]);
+
+  const toggle = useCallback(
+    (media: DeskMediaItem) =>
+      setPicked((current) =>
+        current.some((p) => p.id === media.id)
+          ? current.filter((p) => p.id !== media.id)
+          : current.length >= max
+          ? current
+          : [...current, media]
+      ),
+    [max]
+  );
+
+  const upload = useDeskMediaUpload((added) => {
+    mutate();
+    setPicked((current) => [...current, ...added].slice(0, max));
+    setTab('library');
+  });
+  const { getRootProps, isDragActive } = useDropzone({
+    onDrop: upload.addFiles,
+    noClick: true,
+    noKeyboard: true,
+  });
+
+  const confirm = useCallback(() => {
+    if (!picked.length) {
+      return;
+    }
+    onSelect(picked);
+    onClose();
+  }, [picked, onSelect, onClose]);
+
+  const results = data?.results || [];
+
+  return (
+    <DeskDialog
+      open={open}
+      onClose={onClose}
+      width={880}
+      escClose
+      title={t('desk_media_picker_title', 'Add image')}
+      footer={
+        <div className="flex-1 flex flex-wrap items-center gap-[8px]">
+          <span className="text-[13px] font-[500] text-desk-muted">
+            <span className="font-[700] text-desk-text">
+              {t('desk_media_picker_selected', '{{count}} selected', { count: picked.length })}
+            </span>
+            {!!limitHint && ` · ${limitHint}`}
+          </span>
+          <div className="ms-auto flex items-center gap-[8px]">
+            <DeskButton onClick={onClose}>{t('desk_cancel', 'Cancel')}</DeskButton>
+            <DeskButton variant="primary" disabled={!picked.length} onClick={confirm}>
+              {picked.length
+                ? t('desk_media_picker_add_count', 'Add {{count}} to post', { count: picked.length })
+                : t('desk_media_picker_add', 'Add to post')}
+            </DeskButton>
+          </div>
+        </div>
+      }
+    >
+      <div
+        className="flex flex-col gap-[16px]"
+        onKeyDown={(e) => {
+          // ⌘↵ adds the selection from anywhere in the picker
+          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault();
+            confirm();
+          }
+        }}
+      >
+        <DeskTabs<PickerTab>
+          label={t('desk_media_picker_source', 'Where the image comes from')}
+          value={tab}
+          onChange={setTab}
+          items={[
+            { value: 'library', label: t('desk_media_picker_library', 'Library') },
+            { value: 'upload', label: t('desk_media_picker_upload', 'Upload') },
+          ]}
+        />
+        {tab === 'library' ? (
+          <>
+            <DeskMediaToolbar
+              search={search}
+              onSearch={setSearch}
+              filter={filter}
+              onFilter={setFilter}
+              filters={['all', 'uploaded', 'generated', 'video']}
+            />
+            <div className="h-[min(440px,50vh)] overflow-y-auto -mx-[24px] px-[24px] pt-[16px] pb-[8px] border-y border-desk-border">
+              {isLoading && !data ? (
+                <DeskMediaGridSkeleton />
+              ) : !results.length ? (
+                <DeskMediaEmpty
+                  filtered={!!debouncedSearch.trim() || filter !== 'all'}
+                  onUpload={() => setTab('upload')}
+                />
+              ) : (
+                <>
+                  <DeskMediaGrid>
+                    {results.map((media) => {
+                      const at = picked.findIndex((p) => p.id === media.id);
+                      return (
+                        <DeskMediaTile
+                          key={media.id}
+                          media={media}
+                          selected={at > -1}
+                          marker={at > -1 ? at + 1 : 'empty'}
+                          onClick={() => toggle(media)}
+                        />
+                      );
+                    })}
+                  </DeskMediaGrid>
+                  <DeskMediaPager page={page} pages={data?.pages || 0} onPage={setPage} />
+                </>
+              )}
+            </div>
+          </>
+        ) : (
+          <div
+            {...getRootProps()}
+            className={clsx(
+              'h-[min(440px,50vh)] flex flex-col items-center justify-center gap-[12px] rounded-[12px] border border-dashed text-center px-[24px] outline-none',
+              isDragActive ? 'border-desk-accent bg-desk-accent-soft' : 'border-desk-border'
+            )}
+          >
+            {upload.fileInput}
+            <div className="text-[15px] font-[700] text-desk-text">
+              {t('desk_media_picker_drop', 'Drop images or an MP4 here')}
+            </div>
+            <div className="text-[13px] font-[500] text-desk-muted">
+              {t('desk_media_picker_drop_hint', 'They go into your media library and are picked for this post.')}
+            </div>
+            {upload.uploading ? (
+              <div className="w-[240px]">
+                <DeskProgressBar
+                  value={upload.progress}
+                  label={t('desk_media_uploading', 'Uploading')}
+                  showValue
+                />
+              </div>
+            ) : (
+              <DeskButton variant="primary" onClick={upload.openFileDialog}>
+                {t('desk_media_picker_choose', 'Choose files')}
+              </DeskButton>
+            )}
+          </div>
+        )}
+      </div>
+    </DeskDialog>
+  );
+};

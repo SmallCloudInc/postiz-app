@@ -1,11 +1,11 @@
 export const dynamic = 'force-dynamic';
 import { Metadata } from 'next';
-import { DeskPlaceholder } from '@gitroom/frontend/components/desk/desk.placeholder';
+import { DeskMediaLibrary } from '@gitroom/frontend/components/desk/media/desk.media.library';
 import { isGeneralServerSide } from '@gitroom/helpers/utils/is.general.server.side';
 export const metadata: Metadata = {
   title: `${isGeneralServerSide() ? 'Postiz' : 'Gitroom'} Media`,
   description: '',
 };
 export default async function Index() {
-  return <DeskPlaceholder page="media" />;
+  return <DeskMediaLibrary />;
 }

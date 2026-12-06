@@ -25,6 +25,8 @@ import {
 } from '@gitroom/frontend/components/desk/ui/feedback';
 import { useDeskToast } from '@gitroom/frontend/components/desk/ui/toast';
 import { DeskIcon } from '@gitroom/frontend/components/desk/desk.icons';
+import { DeskMediaPicker } from '@gitroom/frontend/components/desk/media/desk.media.picker';
+import { DeskMediaItem } from '@gitroom/frontend/components/desk/media/desk.media.grid';
 import {
   useDeskShortcut,
   useDeskShortcutScope,
@@ -77,6 +79,33 @@ const EditorDemo: FC = () => {
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
     />
+  );
+};
+
+// The media picker as Write will use it: open it, pick, and the chosen
+// media come back in the order they were picked.
+const MediaPickerDemo: FC = () => {
+  const [open, setOpen] = useState(false);
+  const [media, setMedia] = useState<DeskMediaItem[]>([]);
+  return (
+    <>
+      <DeskButton onClick={() => setOpen(true)}>Add image</DeskButton>
+      {media.map((m) => (
+        <img
+          key={m.id}
+          src={m.path}
+          alt={m.alt || ''}
+          data-testid="picked-media"
+          className="w-[64px] h-[64px] rounded-[8px] object-cover shadow-[0_0_0_1px_var(--desk-border)]"
+        />
+      ))}
+      <DeskMediaPicker
+        open={open}
+        onClose={() => setOpen(false)}
+        onSelect={setMedia}
+        limitHint="up to 4 images or 1 video on X"
+      />
+    </>
   );
 };
 
@@ -301,6 +330,10 @@ export const DeskKit: FC = () => {
               </>
             }
           />
+        </Section>
+
+        <Section title="Media picker">
+          <MediaPickerDemo />
         </Section>
 
         <Section title="Progress · Skeleton · EmptyState · Toast">
