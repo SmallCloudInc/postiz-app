@@ -110,9 +110,13 @@ export const DeskMediaPicker: FC<{
       <div
         className="flex flex-col gap-[16px]"
         onKeyDown={(e) => {
-          // ⌘↵ adds the selection from anywhere in the picker
+          // ⌘↵ adds the selection from anywhere in the picker. Stopped
+          // here: the picker has closed by the time the page's shortcuts
+          // (on the same document node as React's root) see the key, and
+          // Write's ⌘↵ would queue the post too.
           if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
             e.preventDefault();
+            e.nativeEvent.stopImmediatePropagation();
             confirm();
           }
         }}
