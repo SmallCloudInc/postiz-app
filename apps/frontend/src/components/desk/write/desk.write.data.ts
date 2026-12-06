@@ -59,6 +59,7 @@ export interface ResearchItem {
   formatShape?: string | null;
   material?: string | null;
   suggestedType?: string | null;
+  suggestedSlot?: string | null;
 }
 
 // A failed request is an error for SWR, with the API's message, never an
@@ -132,6 +133,26 @@ export const useResearchItem = (id: string | null) => {
     id ? `/research/${encodeURIComponent(id)}` : null,
     load,
     { revalidateOnFocus: false }
+  );
+};
+
+// the post ideas of one ET day, every status (/research?date=). Read again
+// when the tab gets focus, for Social's push and for posts saved elsewhere.
+export const useResearchDay = (date: string) => {
+  const load = useLoad();
+  return useSWR<{ items: ResearchItem[]; nextCursor: string | null }>(
+    `/research?kind=post&date=${date}`,
+    load
+  );
+};
+
+// A post's stored link on X, empty while it has none (a draft, a post still
+// publishing, a failed or a deleted one). Read again when the tab gets focus.
+export const useReleaseLink = (postId: string | null) => {
+  const load = useLoad();
+  return useSWR<{ releaseURL: string }>(
+    postId ? `/posts/${encodeURIComponent(postId)}/release-url` : null,
+    load
   );
 };
 

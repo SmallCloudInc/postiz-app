@@ -37,7 +37,7 @@ const etParts = (date: Date) =>
   ) as Record<string, string>;
 
 // An ET wall clock (month 1-12) as the instant it is.
-const fromET = (y: number, m: number, d: number, h: number, min: number) => {
+export const fromET = (y: number, m: number, d: number, h: number, min: number) => {
   const wall = Date.UTC(y, m - 1, d, h, min);
   let at = wall;
   // twice, so a guess on the other side of a DST switch settles
