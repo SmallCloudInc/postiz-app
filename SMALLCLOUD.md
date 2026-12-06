@@ -190,6 +190,16 @@ A calm, writing-first frontend beside the classic one, in the same Next app, on 
 - **Shell.** `DeskShell`: the rail (collapsible with `[`), focus mode (⌘.), the ⌘K palette and the `?` sheet. A page renders `DeskPage` with `title`, `actions`, an optional right `panel` (`]` hides it) and optional `rail` content under the account row.
 - **Shortcuts.** `useDeskShortcut(keys, handler, { description, group, scope, allowInInputs })`, on `react-hotkeys-hook`. Scopes are `global` (always on), `editor` and `list` (turned on with `useDeskShortcutScope`). Shortcuts never fire while typing unless `allowInInputs`. Every mounted shortcut with a description is listed in the `?` sheet. `g` then a letter goes to a page.
 - **Components.** `components/desk/ui/`. The development-only gallery is at `/desk-kit`.
+- **Settings (SMA-81).** `/write/settings` (`/settings` is classic's), from the rail's Settings link or ⌘K. It shows:
+  - every channel with its status (Connected, Disconnected, Setup not finished, Disabled), with Reconnect;
+  - a Connect a channel dialog;
+  - the theme (Light; dark comes later);
+  - shortcut help;
+  - links to the classic Settings, Media, Analytics, Review history and the classic editor (Articles).
+
+  Connect and Reconnect call the classic `GET /integrations/social/:identifier` (`refresh` = the channel's `internalId` to reconnect) with `redirectUrl` = `/write/settings`. The OAuth callback page is unchanged and sends the user back there with `?added=…&msg=…`, which the page shows as a toast.
+
+  Providers that need an instance URL, custom fields, web3 or the browser extension connect and reconnect in Classic, because the desk doesn't mount the classic modals. So do channels still between steps.
 
 ## Growth desk API (`/public/v1/research`, `/public/v1/weekly-reviews`)
 

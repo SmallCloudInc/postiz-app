@@ -1,0 +1,23 @@
+# SMA-81 browser run (2026-12-06T06:42:49Z), agent-browser (Chromium) 1440x900, local test user sma81@example.com on the throwaway stack (env.sh)
+AC1 reconnect @viper_fx: settings showed 'Disconnected' + primary Reconnect; click -> mock X consent page (generateAuthLink via GET /integrations/social/x?redirectUrl=...&refresh=sma81-x-internal); Authorize app -> /integrations/social/x callback -> back on http://localhost:4281/write/settings, toast 'Channel Updated', both channels 'Connected'
+AC1 database after: sma81-x @viper_fx refreshNeeded=false token=mock-access-token:mock-access-secret
+AC2 Open Settings -> http://localhost:4281/settings (first heading: "Settings")
+AC2 Open Media -> http://localhost:4281/media (first heading: "Media")
+AC2 Open Analytics -> http://localhost:4281/analytics (first heading: "Analytics")
+AC2 Open Review history -> http://localhost:4281/review (first heading: "Postiz Review")
+AC2 Open Articles -> http://localhost:4281/launches (first heading: "Calendar")
+Connect dialog: 23 platforms listed
+Search 'x': "X"
+Connect X (new channel) -> http://localhost:4381/authorize?oauth_token=mock-1796539535434&cb=http%3A%2F%2Flocalhost%3A4281%2Fintegrations%2Fsocial%2Fx
+  Redis redirect for that state: http://localhost:4281/write/settings
+  Redis refresh for that state (none expected for a new channel): ''
+Show all -> open dialog: "Keyboard shortcuts"
+Ctrl+K 'sett' -> options: "Settings"
+Rail Settings from /write -> http://localhost:4281/write/settings; current rail item: "Settings"
+AC1 the reconnect updated the existing row, no new channel: 2 Integration rows (2 seeded)
+backend log: [mock-x] generateAuthLink -> http://localhost:4381/authorize?oauth_token=mock-1796539344852&cb=http%3A%2F%2Flocalhost%3A4281%2Fintegrations%2Fsocial%2Fx
+backend log: [mock-x] login verifier=mock-verifier
+backend log: [mock-x] v2.me -> id sma81-x-internal @viper_fx
+backend log: [mock-x] generateAuthLink -> http://localhost:4381/authorize?oauth_token=mock-1796539535434&cb=http%3A%2F%2Flocalhost%3A4281%2Fintegrations%2Fsocial%2Fx
+Re-run after review fixes (2026-12-06T06:47:59Z): back on http://localhost:4281/write/settings, statuses: "Connected\nReconnect, Connected, Connected\nReconnect, Connected"; database: sma81-x @viper_fx refreshNeeded=false token=mock-access-token:mock-access-secret; Integration rows: 2
+dialog top border (from divide-y, expect 0px): "0px"
