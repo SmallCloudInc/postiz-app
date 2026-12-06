@@ -53,6 +53,8 @@ type XPendingData = {
     // it answers, and its links are kept
     in_reply_to_tweet_id?: string;
     [REVIEW_REPLY_SETTING]?: boolean;
+    // the tweet this post quotes
+    quote_tweet_id?: string;
   };
   mediaIds: string[];
   // Article cover selected in the settings, uploaded separately from the post
@@ -854,6 +856,7 @@ export class XProvider extends SocialAbstract implements SocialProvider {
       article_cover?: { id: string; path: string };
       in_reply_to_tweet_id?: string;
       [REVIEW_REPLY_SETTING]?: boolean;
+      quote_tweet_id?: string;
     }>[],
     integration: Integration
   ): Promise<PostResponse[]> {
@@ -918,6 +921,7 @@ export class XProvider extends SocialAbstract implements SocialProvider {
             post_type: firstPost?.settings?.post_type,
             article_title: firstPost?.settings?.article_title,
             article_status: firstPost?.settings?.article_status,
+            quote_tweet_id: firstPost?.settings?.quote_tweet_id,
             // only a reply the review board sent is a reply
             ...(firstPost?.settings?.[REVIEW_REPLY_SETTING] &&
             firstPost?.settings?.in_reply_to_tweet_id
@@ -1376,6 +1380,10 @@ export class XProvider extends SocialAbstract implements SocialProvider {
       ...(reviewReply
         ? { reply: { in_reply_to_tweet_id: settings.in_reply_to_tweet_id } }
         : {}),
+      // a field of its own, so stripping links from the text keeps the quote
+      ...(settings.quote_tweet_id
+        ? { quote_tweet_id: settings.quote_tweet_id }
+        : {}),
       made_with_ai: this.assetBoolean(settings.made_with_ai),
       paid_partnership: this.assetBoolean(settings.paid_partnership),
     };
@@ -1424,6 +1432,7 @@ export class XProvider extends SocialAbstract implements SocialProvider {
       paid_partnership?: boolean;
       in_reply_to_tweet_id?: string;
       [REVIEW_REPLY_SETTING]?: boolean;
+      quote_tweet_id?: string;
     }>[],
     integration: Integration
   ): Promise<PostResponse[]> {
