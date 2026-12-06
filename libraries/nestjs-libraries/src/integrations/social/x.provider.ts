@@ -112,7 +112,27 @@ export class XProvider extends SocialAbstract implements SocialProvider {
     const isTwitterPremium = Array.isArray(additionalSettings)
       ? !!additionalSettings.find((p: any) => p?.title === 'Verified')?.value
       : !!additionalSettings;
-    return isTwitterPremium ? 4000 : 280;
+    // a quote post ends with the quoted post's link (quoteText): a space and
+    // the link, which X counts as 23 characters whatever its length
+    return (
+      (isTwitterPremium ? 4000 : 280) -
+      (settings?.quote_tweet_id ? XProvider.QUOTE_LINK_LENGTH : 0)
+    );
+  }
+
+  private static readonly QUOTE_LINK_LENGTH = 24;
+
+  // Quoting with the quote_tweet_id API field needs X's Enterprise plan, so a
+  // quote post ends with the quoted post's link instead, which X shows as a
+  // quote on every plan. It is added after the links are stripped
+  // (STRIP_LINKS_FROM_X_POSTS), so it always stays.
+  private quoteText(text: string, quoteTweetId?: string) {
+    if (!quoteTweetId) {
+      return text;
+    }
+    return [text, `https://x.com/i/status/${quoteTweetId}`]
+      .filter((f) => f)
+      .join(' ');
   }
 
   // Article bodies hold pictures, tweets only take attachments.
@@ -1372,17 +1392,15 @@ export class XProvider extends SocialAbstract implements SocialProvider {
             community_id: settings.community?.split('/').pop() || '',
           }
         : {}),
-      text:
+      text: this.quoteText(
         this.stripLinks() && !reviewReply
           ? removeLinks(pendingData.message)
           : pendingData.message,
+        settings.quote_tweet_id
+      ),
       ...(mediaIds.length ? { media: { media_ids: mediaIds } } : {}),
       ...(reviewReply
         ? { reply: { in_reply_to_tweet_id: settings.in_reply_to_tweet_id } }
-        : {}),
-      // a field of its own, so stripping links from the text keeps the quote
-      ...(settings.quote_tweet_id
-        ? { quote_tweet_id: settings.quote_tweet_id }
         : {}),
       made_with_ai: this.assetBoolean(settings.made_with_ai),
       paid_partnership: this.assetBoolean(settings.paid_partnership),

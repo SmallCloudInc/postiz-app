@@ -4,6 +4,7 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { XProvider } from '@gitroom/nestjs-libraries/integrations/social/x.provider';
 import { XDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/x.dto';
+import { weightedLength } from '@gitroom/helpers/utils/count.length';
 
 // The tweet body finalizePost sends to POST /2/tweets, for a confirmed attempt.
 const tweetBody = async (settings: Record<string, any>, message: string) => {
@@ -43,18 +44,24 @@ describe('XProvider.finalizePost', () => {
     vi.restoreAllMocks();
   });
 
-  it('publishes a quote post with quote_tweet_id', async () => {
+  it('publishes a quote post with the quoted post link at the end', async () => {
     const body = await tweetBody(
       { quote_tweet_id: '1996069200000000001' },
       'My take on this'
     );
 
+    // no quote_tweet_id field: it needs X's Enterprise plan
     expect(body).toEqual({
-      text: 'My take on this',
-      quote_tweet_id: '1996069200000000001',
+      text: 'My take on this https://x.com/i/status/1996069200000000001',
       made_with_ai: false,
       paid_partnership: false,
     });
+  });
+
+  it('quotes with the link alone when there is no text', async () => {
+    const body = await tweetBody({ quote_tweet_id: '1996069200000000001' }, '');
+
+    expect(body.text).toBe('https://x.com/i/status/1996069200000000001');
   });
 
   it('keeps the quote when links are stripped from X posts', async () => {
@@ -65,11 +72,12 @@ describe('XProvider.finalizePost', () => {
       'My take https://example.com/a on this'
     );
 
-    expect(body.quote_tweet_id).toBe('1996069200000000001');
-    expect(body.text).not.toContain('https://example.com/a');
+    expect(body.text).toBe(
+      'My take on this https://x.com/i/status/1996069200000000001'
+    );
   });
 
-  it('sends no quote_tweet_id on a post without one', async () => {
+  it('adds no quote link on a post without one', async () => {
     const body = await tweetBody({}, 'Just a post');
 
     expect(body).toEqual({
@@ -130,5 +138,25 @@ describe('XDto.quote_tweet_id', () => {
       await errors('https://x.com/someone/status/1996069200000000001')
     ).toEqual(['quote_tweet_id']);
     expect(await errors('12a')).toEqual(['quote_tweet_id']);
+  });
+});
+
+describe('XProvider.maxLength', () => {
+  const provider = new XProvider();
+
+  it('keeps room for the quote link (a space and 23 characters)', () => {
+    expect(provider.maxLength(false, {})).toBe(280);
+    expect(
+      provider.maxLength(false, { quote_tweet_id: '1996069200000000001' })
+    ).toBe(256);
+    expect(
+      provider.maxLength(true, { quote_tweet_id: '1996069200000000001' })
+    ).toBe(3976);
+  });
+
+  it('counts the appended link as X does', () => {
+    const text = 'a'.repeat(256);
+    const sent = `${text} https://x.com/i/status/1996069200000000001`;
+    expect(weightedLength(sent)).toBe(280);
   });
 });

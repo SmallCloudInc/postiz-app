@@ -75,15 +75,15 @@ export class XDto {
   })
   in_reply_to_tweet_id?: string;
 
-  // Set by the user or the API: the post quotes this tweet. It is sent as its
-  // own field, not a link in the text, so STRIP_LINKS_FROM_X_POSTS keeps it.
+  // Set by the user or the API: the post quotes this tweet. XProvider ends the
+  // text with its link, which STRIP_LINKS_FROM_X_POSTS keeps.
   @IsOptional()
   @Matches(/^\d{1,20}$/, {
     message: 'quote_tweet_id must be a tweet id (digits only)',
   })
   @JSONSchema({
     description:
-      'Id of an X post to quote: the post is published as a quote of it, with its text as the comment. Ignored on articles',
+      'Id of an X post to quote: its link is added at the end of the post (23 characters of the limit) and X shows it as a quote. Do not put the link in the content yourself. Ignored on articles',
   })
   quote_tweet_id?: string;
 
