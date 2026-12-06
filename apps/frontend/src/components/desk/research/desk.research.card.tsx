@@ -4,8 +4,18 @@ import { FC, ReactNode, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { DeskIcon } from '@gitroom/frontend/components/desk/desk.icons';
+import { DeskReplyBox } from '@gitroom/frontend/components/desk/replies/desk.reply.box';
+import {
+  replyHref,
+  useReplyComposer,
+  useReplyHandle,
+} from '@gitroom/frontend/components/desk/replies/desk.reply.composer';
+import { isOpenReply, ReplyItem } from '@gitroom/frontend/components/desk/replies/desk.reply.item';
+import { DeskAvatar } from '@gitroom/frontend/components/desk/ui/avatar';
 import { DeskBadge } from '@gitroom/frontend/components/desk/ui/chip';
 import { DeskKbd } from '@gitroom/frontend/components/desk/ui/kbd';
+import { quotedPostId } from '@gitroom/frontend/components/desk/write/desk.write.composer';
 import {
   ResearchItem,
   useComposeDrafts,
@@ -21,6 +31,11 @@ import {
 // quote link, which is Write's default for ?research=.
 export const quoteHref = (item: ResearchItem) => `/write?research=${encodeURIComponent(item.id)}`;
 export const writeHref = (item: ResearchItem) => `${quoteHref(item)}&quote=0`;
+
+// Reply is for an idea whose source is an X post: its link and its post id
+// name the same one, as POST /replies/:id/send checks
+export const canReply = (item: ResearchItem) =>
+  item.status === 'new' && !!item.sourcePostId && quotedPostId(item.sourceUrl || '') === item.sourcePostId;
 
 // "14.7K"
 const compactNumber = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
@@ -56,10 +71,16 @@ export const DeskResearchCard: FC<{
   // he moved to it (j, k, a click), so it takes the focus
   focused: boolean;
   busy: boolean;
+  // his reply to the source post, once there is one (from GET /replies);
+  // undefined while that loads
+  reply?: ReplyItem | null;
   onSelect: () => void;
+  onReply: () => void;
   onDismiss: () => void;
   onRestore: () => void;
-}> = ({ item, selected, focused, busy, onSelect, onDismiss, onRestore }) => {
+  // the reply box, while it is open on this idea
+  children?: ReactNode;
+}> = ({ item, selected, focused, busy, reply, onSelect, onReply, onDismiss, onRestore, children }) => {
   const t = useT();
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -147,13 +168,24 @@ export const DeskResearchCard: FC<{
               {t('desk_research_quote', 'Quote it')}
               {selected && <DeskResearchKey letter="q" />}
             </Link>
+            {canReply(item) && (
+              <button type="button" disabled={busy} onClick={onReply} className={textAction}>
+                {t('desk_research_reply', 'Reply')}
+                {selected && <DeskResearchKey letter="r" />}
+              </button>
+            )}
             <button type="button" disabled={busy} onClick={onDismiss} className={textAction}>
               {t('desk_research_dismiss', 'Dismiss')}
               {selected && <DeskResearchKey letter="x" />}
             </button>
           </>
         )}
-        {item.status === 'used' && <DeskResearchPost postId={item.usedPostId} />}
+        {item.status === 'used' &&
+          (reply ? (
+            <DeskResearchReplied item={reply} />
+          ) : (
+            reply === null && <DeskResearchPost postId={item.usedPostId} />
+          ))}
         {item.status === 'dismissed' && (
           <button type="button" disabled={busy} onClick={onRestore} className={textAction}>
             {t('desk_research_restore', 'Restore')}
@@ -165,7 +197,89 @@ export const DeskResearchCard: FC<{
           </a>
         )}
       </div>
+      {children}
     </div>
+  );
+};
+
+// The reply box on an idea: the post he answers, then the same box as Replies.
+export const DeskResearchReply: FC<{
+  item: ResearchItem;
+  // the post's own text. Research stores none, so the topic stands in until
+  // SMA-104's lookup is passed here.
+  snippet?: string;
+  composer: ReturnType<typeof useReplyComposer>;
+  onClose: () => void;
+}> = ({ item, snippet, composer, onClose }) => {
+  const t = useT();
+  const handle = useReplyHandle();
+  const { texts, setText, busy, boxRef, check } = composer;
+  useEffect(() => {
+    boxRef.current?.focus();
+    boxRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [boxRef]);
+
+  return (
+    <div className="mt-[8px] flex gap-[12px]">
+      <DeskAvatar name={item.authorHandle || ''} size={32} />
+      <div className="flex-1 min-w-0 flex flex-col gap-[6px]">
+        <div className="flex flex-wrap items-center gap-x-[6px] text-[13px]">
+          <span className="font-[500] text-desk-muted">{t('desk_research_replying_to', 'Replying to')}</span>
+          <span className="font-[700] text-desk-text">@{item.authorHandle}</span>
+          <a
+            href={item.sourceUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="ms-auto inline-flex items-center gap-[4px] font-[600] text-desk-accent hover:underline"
+          >
+            {t('desk_research_reply_open', 'Open post')}
+            <DeskIcon name="external" size={12} />
+          </a>
+        </div>
+        <p className="line-clamp-3 break-words text-[14px] leading-[21px] font-[500] text-desk-text">
+          {snippet || item.topic}
+        </p>
+        <DeskReplyBox
+          author={item.authorHandle}
+          text={texts[item.id] || ''}
+          busy={busy}
+          handle={handle}
+          boxRef={boxRef}
+          onText={(text) => setText(item.id, text)}
+          onSend={() => check(item, 'now')}
+          onLater={() => check(item, 'later')}
+          onLeave={onClose}
+          leaveLabel={t('desk_cancel', 'Cancel')}
+        />
+      </div>
+    </div>
+  );
+};
+
+// A used idea he answered: where the reply is, and its place on Replies.
+const DeskResearchReplied: FC<{ item: ReplyItem }> = ({ item }) => {
+  const t = useT();
+  const { reply } = item;
+  const scheduled = reply?.state === 'QUEUE' && new Date(reply.publishDate).getTime() > Date.now();
+  return (
+    <>
+      {isOpenReply(item) ? (
+        <DeskBadge tone="danger">{t('desk_research_reply_failed', 'Reply not confirmed')}</DeskBadge>
+      ) : reply?.state === 'PUBLISHED' ? (
+        <DeskBadge tone="success">{t('desk_research_replied', 'Replied')}</DeskBadge>
+      ) : (
+        <DeskBadge tone="accent">
+          {scheduled
+            ? t('desk_research_reply_scheduled', 'Reply scheduled · {{time}} ET', {
+                time: formatDayTime(new Date(reply.publishDate)),
+              })
+            : t('desk_research_reply_sending', 'Sending reply…')}
+        </DeskBadge>
+      )}
+      <Link href={replyHref(item)} className={mainAction}>
+        {t('desk_research_reply_view', 'View in Replies')}
+      </Link>
+    </>
   );
 };
 

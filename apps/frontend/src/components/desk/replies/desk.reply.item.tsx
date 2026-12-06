@@ -2,23 +2,20 @@
 
 import { FC, RefObject, useEffect, useRef } from 'react';
 import clsx from 'clsx';
-import { countLength } from '@gitroom/helpers/utils/count.length';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { DeskIcon } from '@gitroom/frontend/components/desk/desk.icons';
-import { DeskAutosizeTextarea } from '@gitroom/frontend/components/desk/ui/autosize.textarea';
 import { DeskAvatar } from '@gitroom/frontend/components/desk/ui/avatar';
 import { DeskButton } from '@gitroom/frontend/components/desk/ui/button';
 import { DeskBadge } from '@gitroom/frontend/components/desk/ui/chip';
-import { keyLabel } from '@gitroom/frontend/components/desk/ui/kbd';
-import {
-  DeskCharacterRing,
-  partLimit,
-} from '@gitroom/frontend/components/desk/write/desk.write.composer';
+import { DeskReplyBox } from '@gitroom/frontend/components/desk/replies/desk.reply.box';
 import { formatDayTime } from '@gitroom/frontend/components/desk/write/desk.write.schedule';
 
 // a thread as GET /replies returns it, with his reply once there is one
 export interface ReplyItem {
   id: string;
+  // post: an idea he answered from Research (SMA-103)
+  kind: 'post' | 'reply';
+  date: string;
   status: 'new' | 'used' | 'dismissed';
   usedPostId: string | null;
   threadUrl: string;
@@ -140,38 +137,18 @@ export const DeskReplyItem: FC<{
         </p>
 
         {item.status === 'new' && selected && (
-          <div className="mt-[4px] rounded-[10px] bg-desk-bg px-[12px] py-[10px] shadow-[inset_0_0_0_1px_var(--desk-border)] focus-within:shadow-[inset_0_0_0_1px_var(--desk-accent),0_0_0_3px_var(--desk-accent-soft)]">
-            <DeskAutosizeTextarea
-              ref={boxRef}
-              minRows={2}
-              value={text}
-              aria-label={t('desk_replies_box', 'Your reply to @{{handle}}', { handle: item.authorHandle })}
-              placeholder={t('desk_replies_write', 'Write your reply')}
-              className="!p-0 !shadow-none !rounded-none outline-none"
-              onChange={(e) => onText(e.target.value)}
-              onKeyDown={(e) => e.key === 'Escape' && e.currentTarget.blur()}
-            />
-            <div className="mt-[8px] flex flex-wrap items-center gap-[8px]">
-              <DeskCharacterRing used={countLength('x', text)} limit={partLimit(1, '')} />
-              {!!handle && (
-                <span className="text-[12px] font-[600] text-desk-muted">
-                  {t('desk_replies_as', 'Replying as {{handle}}', { handle })}
-                </span>
-              )}
-              <span className="ms-auto flex gap-[8px]">
-                <DeskButton variant="ghost" disabled={busy} onClick={onDismiss}>
-                  {t('desk_replies_dismiss', 'Dismiss')}
-                </DeskButton>
-                <DeskButton disabled={busy || !text.trim()} onClick={onLater}>
-                  {t('desk_replies_later', 'Later')}
-                </DeskButton>
-                <DeskButton variant="primary" disabled={busy || !text.trim()} onClick={onSend}>
-                  {t('desk_replies_send_now', 'Send now')} {keyLabel('mod')}
-                  {keyLabel('enter')}
-                </DeskButton>
-              </span>
-            </div>
-          </div>
+          <DeskReplyBox
+            author={item.authorHandle}
+            text={text}
+            busy={busy}
+            handle={handle}
+            boxRef={boxRef}
+            onText={onText}
+            onSend={onSend}
+            onLater={onLater}
+            onLeave={onDismiss}
+            leaveLabel={t('desk_replies_dismiss', 'Dismiss')}
+          />
         )}
 
         {item.status !== 'new' && (

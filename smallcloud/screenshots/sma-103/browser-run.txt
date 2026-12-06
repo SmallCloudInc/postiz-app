@@ -1,0 +1,71 @@
+# SMA-103 browser run 2026-12-06T21:39:07Z (Sun Dec 6, 4:39 PM ET): agent-browser (Chromium) 1440x900, user sma103@example.com
+## The card: Reply between Quote it and Dismiss, only for an X post
+adak: "X · @adak · 48.2K followers | 4.2× their median | How teams decide which AI drafts ship | 1.2K likes · 53 replies | Why it fits | He runs a review board for exactly this. | Your material | The \"no\" count from the review board | Write about it | W | Quote it | Q | Reply | R | Dismiss | X | Open source ↗"
+miao: "blog.example.com · @miao | What keeping a fork in sync costs | Why it fits | He maintains a fork. | Write about it | W | Quote it | Q | Dismiss | X | Open source ↗"
+## r opens the composer; Esc, Esc closes it; g r (go to Research) opens no box
+focus: "Your reply to @adak = \"\""
+Esc: "BODY = \"\""
+boxes after the second Esc: 0
+r on a card without an X post, boxes: 0
+g r: http://localhost:4213/research, boxes: 0
+## Later: confirm, then scheduled; the card is used
+confirm: "Schedule this reply? | To @adak, in the Sun, Dec 6, 8 PM ET slot, 3 to 18 minutes after it. | We count the \"no\"s: 6 of 10 drafts never ship. | Cancel | Schedule reply"
+before the confirm:
+   adak | post new | no post | reply to - | source 2129668223820365111
+   goneposter | post new | no post | reply to - | source 2129679548441165404
+   jreyes | post new | no post | reply to - | source 2129671998693965222
+   lenap | post new | no post | reply to - | source 2129641799705165666
+   miao | post new | no post | reply to - | source fork-costs
+   samdev | reply new | no post | reply to - | source 2129683323314765777
+toast: "Scheduled · Sun, Dec 6, 8 PM slot · posts ≈8:08 View ×"
+card: "X · @adak · 48.2K followers | How teams decide which AI drafts ship | Reply scheduled · Sun, Dec 6, 8:08 PM ET | View in Replies | Open source ↗"
+   adak | post used | QUEUE | reply to 2129668223820365111 | source 2129668223820365111
+   goneposter | post new | no post | reply to - | source 2129679548441165404
+   jreyes | post new | no post | reply to - | source 2129671998693965222
+   lenap | post new | no post | reply to - | source 2129641799705165666
+   miao | post new | no post | reply to - | source fork-costs
+   samdev | reply new | no post | reply to - | source 2129683323314765777
+## On Replies, through the card's link
+http://localhost:4213/replies?date=2026-12-06&tab=done&item=af200115-c29a-413b-89d8-239050cd7aa2
+row: "A | @adak | · 48.2K followers · 1h old | Open thread | How teams decide which AI drafts ship | Why it fits: He runs a review board for exactly this. | We count the \"no\"s: 6 of 10 drafts never ship. | Scheduled | Sun, Dec 6, 8:08 PM ET | Cancel reply"
+## The scheduled reply can't become a post of its own or lose its card
+POST /posts (the calendar's save): {"message":"This post is a reply to another post, it can only be changed on the Replies page","error":"Bad Request","statusCode":400} -> 400
+PATCH /research/:id dismissed (an old Research tab): {"message":"You already replied to this post, see the Replies page","error":"Conflict","statusCode":409} -> 409
+## Cancel reply: the idea is back in Research with his text
+toast: "Not scheduled any more. The idea is back in Research. Reply again ×"
+   adak | post new | no post | reply to - | source 2129668223820365111
+   goneposter | post new | no post | reply to - | source 2129679548441165404
+   jreyes | post new | no post | reply to - | source 2129671998693965222
+   lenap | post new | no post | reply to - | source 2129641799705165666
+   miao | post new | no post | reply to - | source fork-costs
+   samdev | reply new | no post | reply to - | source 2129683323314765777
+http://localhost:4213/research?date=2026-12-06&reply=af200115-c29a-413b-89d8-239050cd7aa2
+focus: "Your reply to @adak = \"We count the \\\"no\\\"s: 6 of 10 drafts never ship.\""
+## Scheduled again
+toast: "Scheduled · Sun, Dec 6, 8 PM slot · posts ≈8:16 View ×"
+## Send now with Ctrl+Enter, a double click on Send reply sends once
+Reply button, focus: "Your reply to @jreyes = \"\""
+confirm: "Send this reply now? | It is posted publicly, as a reply to @jreyes. | A queue asks one question: what goes next? | Cancel | Send reply"
+sent before the confirm: 0
+sent: 1
+card: "X · @jreyes · 9.1K followers | Posting calendars vs a queue | Replied | View in Replies | Open source ↗"
+   adak | post used | QUEUE | reply to 2129668223820365111 | source 2129668223820365111
+   goneposter | post new | no post | reply to - | source 2129679548441165404
+   jreyes | post used | PUBLISHED | reply to 2129671998693965222 | source 2129671998693965222
+   lenap | post new | no post | reply to - | source 2129641799705165666
+   miao | post new | no post | reply to - | source fork-costs
+   samdev | reply new | no post | reply to - | source 2129683323314765777
+## A deleted source post: 422, nothing written, the text stays
+toast: "The post this replies to (2129679548441165404) was deleted or is not visible on X, nothing was sent ×", "no dialog"
+focus: "Your reply to @goneposter = \"Three to eighteen minutes, never early.\""
+send to the blog idea through the API: {"message":"The source of this idea is not a post on X, it can't be replied to","error":"Unprocessable Entity","statusCode":422} -> 422
+   adak | post used | QUEUE | reply to 2129668223820365111 | source 2129668223820365111
+   goneposter | post new | no post | reply to - | source 2129679548441165404
+   jreyes | post used | PUBLISHED | reply to 2129671998693965222 | source 2129671998693965222
+   lenap | post new | no post | reply to - | source 2129641799705165666
+   miao | post new | no post | reply to - | source fork-costs
+   samdev | reply new | no post | reply to - | source 2129683323314765777
+## Replies itself: r and the box still work on Social's own thread
+focus: "Your reply to @samdev = \"\""
+every tweet the fake X got from the app:
+   {"at":"2026-12-06T21:40:48.006Z","pid":1,"call":"POST /2/tweets","body":{"text":"A queue asks one question: what goes next?","reply":{"in_reply_to_tweet_id":"2129671998693965222"},"made_with_ai":false,"paid_partnership":false},"answered":"1996079000000000001"}
