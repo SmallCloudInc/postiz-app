@@ -1,0 +1,45 @@
+# SMA-103 guard proof, 2026-12-06T21:39:06Z
+## sma103-backend: networks sma103-internal 
+   sma103-internal internal=true
+   sma103-edge internal=false
+   hosts: 127.0.0.1	api.x.com
+   hosts: 127.0.0.1	api.twitter.com
+   hosts: 127.0.0.1	upload.twitter.com
+   hosts: 127.0.0.1	x.com
+   hosts: 127.0.0.1	twitter.com
+   https://api.x.com/ -> failed: ECONNREFUSED
+   https://api.twitter.com/ -> failed: ECONNREFUSED
+   https://upload.twitter.com/ -> failed: ECONNREFUSED
+   https://x.com/ -> failed: ECONNREFUSED
+   https://twitter.com/ -> failed: ECONNREFUSED
+## sma103-orchestrator: networks sma103-internal 
+   sma103-internal internal=true
+   sma103-edge internal=false
+   hosts: 127.0.0.1	api.x.com
+   hosts: 127.0.0.1	api.twitter.com
+   hosts: 127.0.0.1	upload.twitter.com
+   hosts: 127.0.0.1	x.com
+   hosts: 127.0.0.1	twitter.com
+   https://api.x.com/ -> failed: ECONNREFUSED
+   https://api.twitter.com/ -> failed: ECONNREFUSED
+   https://upload.twitter.com/ -> failed: ECONNREFUSED
+   https://x.com/ -> failed: ECONNREFUSED
+   https://twitter.com/ -> failed: ECONNREFUSED
+## sma103-edge: networks sma103-edge sma103-internal 
+   sma103-internal internal=true
+   sma103-edge internal=false
+   hosts: 127.0.0.1	api.x.com
+   hosts: 127.0.0.1	api.twitter.com
+   hosts: 127.0.0.1	upload.twitter.com
+   hosts: 127.0.0.1	x.com
+   hosts: 127.0.0.1	twitter.com
+   https://api.x.com/ -> failed: ECONNREFUSED
+   https://api.twitter.com/ -> failed: ECONNREFUSED
+   https://upload.twitter.com/ -> failed: ECONNREFUSED
+   https://x.com/ -> failed: ECONNREFUSED
+   https://twitter.com/ -> failed: ECONNREFUSED
+## sma103-backend: an outside host (no route out of sma103-internal)
+   https://example.com/ -> failed: EAI_AGAIN
+## sma103-backend: the process's own fetch (fake-x preload)
+   POST https://api.x.com/2/tweets -> fake answered {"data":{"id":"1996079000000000001","text":""}}
+   GET https://upload.twitter.com/1.1/media/upload.json -> refused: fake-x: https://upload.twitter.com/1.1/media/upload.json is not stubbed
