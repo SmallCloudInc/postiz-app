@@ -1,0 +1,179 @@
+## 1 push 3 post items and 2 reply items for 2026-12-07
+{"items":[{"result":"created","id":"179820db-9a0c-4fae-9180-6f4da381a880","kind":"post","date":"2026-12-07","status":"new","sourcePostId":"1000","targetPostId":null},{"result":"created","id":"db41c09d-f277-4c2b-a554-840d1a8aa818","kind":"post","date":"2026-12-07","status":"new","sourcePostId":"1001","targetPostId":null},{"result":"created","id":"f3eb3d17-7c65-4fd0-a935-7586a589af14","kind":"post","date":"2026-12-07","status":"new","sourcePostId":"1002","targetPostId":null},{"result":"created","id":"a85e9520-7960-4cbc-b6fb-747d764a00b2","kind":"reply","date":"2026-12-07","status":"new","sourcePostId":null,"targetPostId":"2000"},{"result":"created","id":"de85bcff-36d7-4b00-acea-c152569f6282","kind":"reply","date":"2026-12-07","status":"new","sourcePostId":null,"targetPostId":"2001"}],"skipped":[]}
+HTTP 201
+one item in full:
+{
+  "result": "created",
+  "id": "179820db-9a0c-4fae-9180-6f4da381a880",
+  "kind": "post",
+  "date": "2026-12-07",
+  "integrationId": "sma75-viperfx",
+  "status": "new",
+  "usedPostId": null,
+  "topic": "Topic 1000",
+  "sourceUrl": "https://x.com/someone/status/1000",
+  "sourcePostId": "1000",
+  "authorHandle": "someone",
+  "authorFollowers": 12000,
+  "metrics": {
+    "impressions": 54000,
+    "likes": 900
+  },
+  "medianMultiple": 4.5,
+  "formatShape": "numbered list",
+  "whyFits": "Same build-in-public angle as his week",
+  "material": "SMA-75 schema PR",
+  "suggestedType": "build_log",
+  "suggestedSlot": "2026-12-07T09:30:00-05:00",
+  "createdAt": "2026-12-06T06:20:52.024Z",
+  "updatedAt": "2026-12-06T06:20:52.024Z"
+}
+ResearchItem: 6dba76404a183dc5f9ef38c9c6685fa7 (5 rows)
+
+## 2 the same request again: same ids, every item unchanged, the rows identical
+["unchanged","unchanged","unchanged","unchanged","unchanged"]
+[]
+same ids
+ResearchItem: 6dba76404a183dc5f9ef38c9c6685fa7 (5 rows)
+every row identical (updatedAt included)
+
+## 3 a new item: 10 identical pushes at the same moment give one row
+      1 HTTP 201 created 35a0adc0-654a-4fae-a0c0-2fa660a9a2a3
+      9 HTTP 201 unchanged 35a0adc0-654a-4fae-a0c0-2fa660a9a2a3
+rows for sourcePostId 3000: 1
+-- the index itself: a second row for the same org, kind, source post and day
+ERROR:  duplicate key value violates unique constraint "ResearchItem_organizationId_kind_sourcePostId_boardDate_key"
+DETAIL:  Key ("organizationId", kind, "sourcePostId", "boardDate")=(f816fa42-3484-4b90-ba40-728db3bddb0b, post, 3000, 2026-12-08) already exists.
+
+## 4 caps: 15 post and 8 reply items an ET day, in one transaction
+-- 13 more posts on 2026-12-08 (it has 1): 14, fine
+{"created":13}
+-- 2 more posts on 2026-12-08 would make 16: refused, nothing written
+{"statusCode":422,"error":"Unprocessable Entity","message":["2026-12-08 would have 16 post items, an ET day holds at most 15 (every status counted); nothing was written"],"errors":[{"index":null,"message":"2026-12-08 would have 16 post items, an ET day holds at most 15 (every status counted); nothing was written"}]}
+HTTP 422
+rows identical
+-- 9 replies on 2026-12-08: refused
+["2026-12-08 would have 9 reply items, an ET day holds at most 8 (every status counted); nothing was written"]
+-- two pushes at the same moment, 1 post each, on 2026-12-08 (14 now, cap 15): one passes, the other is refused
+HTTP 201 ["created"]
+HTTP 422 ["2026-12-08 would have 16 post items, an ET day holds at most 15 (every status counted); nothing was written"]
+post items on 2026-12-08: 15
+
+## 5 refusals: one request with a problem in every item, one 422 listing them all, nothing written
+[
+  "items[0]: text is a text field: research holds pointers, never the text of a post or a draft",
+  "items[1]: draft is a text field: research holds pointers, never the text of a post or a draft",
+  "items[1]: targetText is a text field: research holds pointers, never the text of a post or a draft",
+  "items[2]: mood is not a post field",
+  "items[2]: whyFits must be shorter than or equal to 500 characters",
+  "items[3]: Invalid date 2026-02-30",
+  "items[4]: The date 2026-12-01 has passed",
+  "items[5]: integrationId sma75-hirecrew is not the growth desk's channel, only sma75-viperfx is accepted",
+  "items[6]: medianMultiple must not be greater than 1000000",
+  "items[6]: metrics.impressions must be a count (a whole number, 0 or more)",
+  "items[6]: metrics.bad name is not a metric name",
+  "items[7]: authorHandle must be a handle without the @",
+  "items[7]: material must be shorter than or equal to 1000 characters",
+  "items[8]: kind must be one of post, reply",
+  "items[9]: pointer should not be null or undefined",
+  "items[10]: The same post as items[0] (5001 on 2026-12-07)"
+]
+HTTP 422
+rows identical
+-- not an array, an empty array, 51 items
+["The body must be an array of items"]
+["Nothing to push"]
+["51 items, at most 50 can be pushed at once"]
+
+## 6 read: GET /public/v1/research with filters, and its pages
+{"n":5,"kinds":{"post":3,"reply":2},"nextCursor":null}
+[{"kind":"reply","targetPostId":"2001","pointer":"Share the number from his own launch"},{"kind":"reply","targetPostId":"2000","pointer":"Share the number from his own launch"}]
+-- 5 more days of 15 posts and 8 replies (115 + the 31 above): pages of 100
+      5 HTTP 201
+page 1: {"items":100,"first":"2026-12-14","last":"2026-12-10","next":true}
+page 2: {"items":35,"first":"2026-12-10","last":"2026-12-07","next":false}
+ids read: 135, distinct: 135, in the table: 135
+["Invalid cursor, pass the nextCursor of the previous page"]
+["status must be one of the following values: new, used, dismissed"]
+
+## 7 one item: read, change, use, delete
+{"id":"179820db-9a0c-4fae-9180-6f4da381a880","kind":"post","date":"2026-12-07","status":"new","topic":"Topic 1000","whyFits":"Same build-in-public angle as his week"}
+-- PATCH its fields while new
+{"status":"new","whyFits":"Sharper reason","medianMultiple":6,"material":null}
+-- PATCH a text field, an unknown field, its source post and its day: one 422
+["sourcePostId can't be changed, push a new item instead","date can't be changed, push a new item instead","text is a text field: research holds pointers, never the text of a post or a draft","mood is not a post field"]
+-- mark it used, with the post it became
+{"status":"used","usedPostId":"sma75-draft"}
+["Research item 179820db-9a0c-4fae-9180-6f4da381a880 is used: he decided it on the desk, the API changes only a new item","Post not-a-post was not found"]
+-- a used item's fields can't change, and it can't be deleted
+["Research item 179820db-9a0c-4fae-9180-6f4da381a880 is used: he decided it on the desk, the API changes only a new item","Only a new item's fields can be changed, this one is used"]
+"Research item 179820db-9a0c-4fae-9180-6f4da381a880 is used, only a new item can be deleted"
+-- re-pushing the used item: skipped, unchanged
+{"items":[],"skipped":[{"index":0,"id":"179820db-9a0c-4fae-9180-6f4da381a880","kind":"post","date":"2026-12-07","sourcePostId":"1000","status":"used","reason":"It is used, only a new item is updated"}]}
+-- a new item of a day that has passed (written as stored, Dec 5) can still be changed and decided
+{"date":"2026-12-05","status":"new","whyFits":"Still worth it"}
+{"date":"2026-12-05","status":"dismissed"}
+-- delete a new item
+{"id":"f3eb3d17-7c65-4fd0-a935-7586a589af14","deleted":true}
+"Research item f3eb3d17-7c65-4fd0-a935-7586a589af14 was not found"
+-- the other organization's API key: refused, the desk channel isn't one of its channels
+["The growth desk's channel sma75-viperfx is not a channel of this organization"]
+["The growth desk's channel sma75-viperfx is not a channel of this organization"]
+
+## 8 session routes (the Research and Replies pages): read and decide
+[{"id":"de85bcff-36d7-4b00-acea-c152569f6282","kind":"reply","status":"new","pointer":"Share the number from his own launch"},{"id":"a85e9520-7960-4cbc-b6fb-747d764a00b2","kind":"reply","status":"new","pointer":"Share the number from his own launch"}]
+{"id":"a85e9520-7960-4cbc-b6fb-747d764a00b2","kind":"reply","status":"dismissed","usedPostId":null}
+{"id":"a85e9520-7960-4cbc-b6fb-747d764a00b2","status":"dismissed"}
+-- an unknown status (the DTO): 400
+HTTP 400
+-- Social re-pushes the dismissed reply: skipped
+{"items":[],"skipped":[{"index":0,"id":"a85e9520-7960-4cbc-b6fb-747d764a00b2","kind":"reply","date":"2026-12-07","sourcePostId":"2000","status":"dismissed","reason":"It is dismissed, only a new item is updated"}]}
+-- the API key can't undo his decision
+["Research item a85e9520-7960-4cbc-b6fb-747d764a00b2 is dismissed: he decided it on the desk, the API changes only a new item"]
+-- he undoes it: new again, and Social can update it
+{"status":"new"}
+{"items":[{"result":"updated","pointer":"A better angle"}],"skipped":[]}
+-- without a session: 401/403
+HTTP 401
+
+## 9 weekly review for the week of 2026-11-30
+-- Social pushes the payload
+{"id":"5dd3ebbd-36e4-4e1e-82a4-dad746d83330","weekStart":"2026-11-30","integrationId":"sma75-viperfx","payload":{"impressions":182000,"followers":2140,"winners":["1000"],"notes":"Build logs did best"},"verifiedImpressions":null,"verifiedFollowers":null,"verifiedAsOf":null,"createdAt":"2026-12-06T06:20:54.377Z","updatedAt":"2026-12-06T06:20:54.377Z"}
+-- he enters the verified figures on the Weekly page (session)
+   (the API key can't reach the verified box: no such public route, and the session route needs a session)
+HTTP 404
+HTTP 401
+{"verifiedImpressions":201345,"verifiedFollowers":2188,"verifiedAsOf":"2026-12-06T05:00:00.000Z","payload":{"impressions":182000,"followers":2140,"winners":["1000"],"notes":"Build logs did best"}}
+-- Social pushes the week again: payload replaced, verified figures kept
+{"payload":{"impressions":190000,"followers":2150},"verifiedImpressions":201345,"verifiedFollowers":2188,"verifiedAsOf":"2026-12-06T05:00:00.000Z"}
+-- and reads them back for its pace toward 500K
+{"weekStart":"2026-11-30","payload":{"impressions":190000,"followers":2150},"verifiedImpressions":201345,"verifiedFollowers":2188,"verifiedAsOf":"2026-12-06T05:00:00.000Z"}
+-- the API can't set or clear the verified figures, and other problems: one 422
+["verifiedImpressions is entered on the Weekly page, the API can't set it","verifiedFollowers is entered on the Weekly page, the API can't set it","extra is not a weekly review field"]
+["payload must be an object"]
+["weekStart 2026-12-01 is a Tuesday, a week starts on a Monday"]
+["payload is over 64000 characters as JSON"]
+["integrationId sma75-hirecrew is not the growth desk's channel, only sma75-viperfx is accepted"]
+-- the verified figures are unchanged after the refusals
+{"verifiedImpressions":201345,"verifiedFollowers":2188,"verifiedAsOf":"2026-12-06T05:00:00.000Z"}
+{"message":"No weekly review for the week of 2026-11-23","error":"Not Found","statusCode":404}
+HTTP 400
+["verifiedAsOf is in the future"]
+
+## 10 the tables as stored
+post|2026-12-05|dismissed|1
+post|2026-12-07|new|1
+post|2026-12-07|used|1
+reply|2026-12-07|new|2
+post|2026-12-08|new|15
+post|2026-12-10|new|15
+reply|2026-12-10|new|8
+post|2026-12-11|new|15
+reply|2026-12-11|new|8
+post|2026-12-12|new|15
+reply|2026-12-12|new|8
+post|2026-12-13|new|15
+reply|2026-12-13|new|8
+post|2026-12-14|new|15
+reply|2026-12-14|new|8
+2026-11-30|201345|2188|2026-12-06 05:00:00|{"impressions":190000,"followers":2150}
