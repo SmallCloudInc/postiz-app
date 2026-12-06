@@ -1,0 +1,58 @@
+# SMA-101 guard proof, 2026-12-06T18:00:07Z
+## sma101-backend: networks sma101-internal 
+   sma101-internal internal=true
+   sma101-edge internal=false
+   hosts: 127.0.0.1	api.x.com
+   hosts: 127.0.0.1	api.twitter.com
+   hosts: 127.0.0.1	upload.twitter.com
+   hosts: 127.0.0.1	x.com
+   hosts: 127.0.0.1	twitter.com
+   https://api.x.com/ -> failed: ECONNREFUSED
+   https://api.twitter.com/ -> failed: ECONNREFUSED
+   https://upload.twitter.com/ -> failed: ECONNREFUSED
+   https://x.com/ -> failed: ECONNREFUSED
+   https://twitter.com/ -> failed: ECONNREFUSED
+## sma101-orchestrator: networks sma101-internal 
+   sma101-internal internal=true
+   sma101-edge internal=false
+   hosts: 127.0.0.1	api.x.com
+   hosts: 127.0.0.1	api.twitter.com
+   hosts: 127.0.0.1	upload.twitter.com
+   hosts: 127.0.0.1	x.com
+   hosts: 127.0.0.1	twitter.com
+   https://api.x.com/ -> failed: ECONNREFUSED
+   https://api.twitter.com/ -> failed: ECONNREFUSED
+   https://upload.twitter.com/ -> failed: ECONNREFUSED
+   https://x.com/ -> failed: ECONNREFUSED
+   https://twitter.com/ -> failed: ECONNREFUSED
+## sma101-receiver: networks sma101-internal 
+   sma101-internal internal=true
+   sma101-edge internal=false
+   hosts: 127.0.0.1	api.x.com
+   hosts: 127.0.0.1	api.twitter.com
+   hosts: 127.0.0.1	upload.twitter.com
+   hosts: 127.0.0.1	x.com
+   hosts: 127.0.0.1	twitter.com
+   https://api.x.com/ -> failed: ECONNREFUSED
+   https://api.twitter.com/ -> failed: ECONNREFUSED
+   https://upload.twitter.com/ -> failed: ECONNREFUSED
+   https://x.com/ -> failed: ECONNREFUSED
+   https://twitter.com/ -> failed: ECONNREFUSED
+## sma101-edge: networks sma101-edge sma101-internal 
+   sma101-internal internal=true
+   sma101-edge internal=false
+   hosts: 127.0.0.1	api.x.com
+   hosts: 127.0.0.1	api.twitter.com
+   hosts: 127.0.0.1	upload.twitter.com
+   hosts: 127.0.0.1	x.com
+   hosts: 127.0.0.1	twitter.com
+   https://api.x.com/ -> failed: ECONNREFUSED
+   https://api.twitter.com/ -> failed: ECONNREFUSED
+   https://upload.twitter.com/ -> failed: ECONNREFUSED
+   https://x.com/ -> failed: ECONNREFUSED
+   https://twitter.com/ -> failed: ECONNREFUSED
+## sma101-backend: an outside host (no route out of sma101-internal)
+   https://example.com/ -> failed: EAI_AGAIN
+## sma101-backend: the process's own fetch (fake-x preload)
+   POST https://api.x.com/2/tweets -> fake answered {"data":{"id":"1996079000000000001","text":""}}
+   GET https://upload.twitter.com/1.1/media/upload.json -> refused: fake-x: https://upload.twitter.com/1.1/media/upload.json is not stubbed

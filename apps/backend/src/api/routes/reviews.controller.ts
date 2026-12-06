@@ -37,6 +37,12 @@ export class ReviewsController {
     return this._reviewsService.getWinners(org.id, query);
   }
 
+  // published cards whose stats never came, for the Stats overdue banner
+  @Get('/stats-overdue')
+  getStatsOverdue(@GetOrgFromRequest() org: Organization) {
+    return this._reviewsService.getStatsOverdue(org.id);
+  }
+
   @Put('/:postId/variant')
   selectVariant(
     @GetOrgFromRequest() org: Organization,

@@ -19,6 +19,7 @@ import {
   formatDate,
   useInsights,
 } from '@gitroom/frontend/components/desk/insights/desk.insights.data';
+import { StatsOverdueBanner } from '@gitroom/frontend/components/review/review.stats.overdue';
 import { DeskInsightsCards } from '@gitroom/frontend/components/desk/insights/desk.insights.cards';
 import { DeskInsightsSlots } from '@gitroom/frontend/components/desk/insights/desk.insights.slots';
 import {
@@ -143,6 +144,7 @@ export const DeskInsights: FC = () => {
         </a>
       }
     >
+      <StatsOverdueBanner className="mb-[24px]" />
       {error ? (
         <div className="flex flex-col gap-[24px]">
           {filters}

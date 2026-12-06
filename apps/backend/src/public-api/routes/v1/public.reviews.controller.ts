@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Organization } from '@prisma/client';
 import * as Sentry from '@sentry/nestjs';
@@ -14,9 +14,10 @@ import { PlanRepliesDto } from '@gitroom/nestjs-libraries/dtos/reviews/plan.repl
 import { GetReviewDto } from '@gitroom/nestjs-libraries/dtos/reviews/get.review.dto';
 import { GetReviewsRangeDto } from '@gitroom/nestjs-libraries/dtos/reviews/get.reviews.range.dto';
 import { IngestStatsDto } from '@gitroom/nestjs-libraries/dtos/reviews/ingest.stats.dto';
+import { StatsWakeDto } from '@gitroom/nestjs-libraries/dtos/reviews/stats.wake.dto';
 
-// Review board routes for the API key: plan, read and ingest only. Approving
-// and scheduling stay on the session-authenticated routes.
+// Review board routes for the API key: plan, read, ingest and wake Social for
+// stats. Approving and scheduling stay on the session-authenticated routes.
 @ApiTags('Public API')
 @Controller('/public/v1/reviews')
 export class PublicReviewsController {
@@ -67,5 +68,17 @@ export class PublicReviewsController {
   ) {
     Sentry.metrics.count('public_api-request', 1);
     return this._reviewsService.ingestStats(org.id, body);
+  }
+
+  // sends one stats wake now for a published card, to test Social's webhook
+  // or send a missed window again
+  @Post('/:postId/stats-wake')
+  wakeStats(
+    @GetOrgFromRequest() org: Organization,
+    @Param('postId') postId: string,
+    @Query() query: StatsWakeDto
+  ) {
+    Sentry.metrics.count('public_api-request', 1);
+    return this._reviewsService.wakeStats(org.id, postId, query);
   }
 }

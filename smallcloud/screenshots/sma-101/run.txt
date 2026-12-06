@@ -1,0 +1,69 @@
+# SMA-101 run 2026-12-06T18:00:11Z
+register 200
+
+## 1 The live bug: p1's workflow on the OLD worker (.41, no bearer). Its 1h window gets 401 six times; then it sleeps until 24h
+   2026-12-06T18:00:12.375Z 401 review-stats:p1:1h signature=valid bearer=absent
+   2026-12-06T18:00:14.401Z 401 review-stats:p1:1h signature=valid bearer=absent
+   2026-12-06T18:00:18.414Z 401 review-stats:p1:1h signature=valid bearer=absent
+   2026-12-06T18:00:26.430Z 401 review-stats:p1:1h signature=valid bearer=absent
+   2026-12-06T18:00:42.444Z 401 review-stats:p1:1h signature=valid bearer=absent
+   2026-12-06T18:01:14.455Z 401 review-stats:p1:1h signature=valid bearer=absent
+   p1 overdue: 1h | latestStats null | 1h window null
+   p2 overdue: 1h | latestStats null | 1h window null
+   p4 overdue: statsDue null | latestStats null | 1h window null
+   p3 overdue: none | latestStats null | 1h window null
+
+## 2 The same sleeping run, worker replaced by this branch with the token
+
+## 3 The banner, signed in as sma101@example.com, light mode
+⚠ Chrome 158.0.8127.36 is behind the current stable release 158.0.8127.107, which fixes 230 CVEs (CVE-2026-134401, CVE-2026-141680, CVE-2026-141681, +227 more). Update the browser; for agent-browser's Chrome, run `agent-browser install`.
+[agent-browser] launched browser
+/review banner: "Stats overdue · 2 | No stats came in for these published posts. Social’s webhook may be failing. | No stats after five hours | 1h due Dec 6, 9:00 AM EST | Its 1h wake got a 401 | 1h due Dec 5, 2:05 PM EST"
+/review light: true
+/insights banner: "Stats overdue · 2 | No stats came in for these published posts. Social’s webhook may be failing. | No stats after five hours | 1h due Dec 6, 9:00 AM EST | Its 1h wake got a 401 | 1h due Dec 5, 2:05 PM EST"
+/insights light: false
+-- an open Approve day preview (dry run) is dropped when a banner link changes the day:
+   before: "22 buttons, confirm step: true"
+   after: http://localhost:4291/review?date=2026-12-05 "10 buttons, confirm step: false"
+
+## 4 p1's 24h timer fires on the new worker: the missed 1h goes out once more, then 24h, both 200
+   2026-12-06T18:00:12.375Z 401 review-stats:p1:1h signature=valid bearer=absent
+   2026-12-06T18:00:14.401Z 401 review-stats:p1:1h signature=valid bearer=absent
+   2026-12-06T18:00:18.414Z 401 review-stats:p1:1h signature=valid bearer=absent
+   2026-12-06T18:00:26.430Z 401 review-stats:p1:1h signature=valid bearer=absent
+   2026-12-06T18:00:42.444Z 401 review-stats:p1:1h signature=valid bearer=absent
+   2026-12-06T18:01:14.455Z 401 review-stats:p1:1h signature=valid bearer=absent
+   2026-12-06T18:05:12.088Z 200 review-stats:p1:1h signature=valid bearer=sent
+   2026-12-06T18:05:12.094Z 200 review-stats:p1:24h signature=valid bearer=sent
+   worker: Review stats wake review-stats:p1:1h sent again before the 24h window
+   nondeterminism errors: 0
+   run status WORKFLOW_EXECUTION_STATUS_RUNNING
+
+## 5 Manual route: p2 1h; a draft, an unknown post and a bad window are refused
+{"postId":"p2","window":"1h","eventId":"review-stats:p2:1h","delivered":true,"status":200,"error":null} HTTP 201
+{"message":"The post is not published with a release id, so it has no stats to read","error":"Unprocessable Entity","statusCode":422} HTTP 422
+{"message":"Review not found","error":"Not Found","statusCode":404} HTTP 404
+{"message":["window must be one of the following values: 1h, 24h, 7d"],"error":"Bad Request","statusCode":400} HTTP 400
+-- receiver stopped:
+{"postId":"p2","window":"1h","eventId":"review-stats:p2:1h","delivered":false,"status":null,"error":"EAI_AGAIN"} HTTP 201
+   backend: Review stats wake FAILED post=p2 window=1h status=EAI_AGAIN eventId=review-stats:p2:1h source=manual
+
+## 6 A delivered wake alone clears nothing; ingest-stats does
+   p1 overdue: 1h | latestStats null | 1h window null
+   p2 overdue: 1h | latestStats null | 1h window null
+   p4 overdue: statsDue null | latestStats null | 1h window null
+   p3 overdue: none | latestStats null | 1h window null
+ingest p1 HTTP 201
+ingest p2 HTTP 201
+   p1 overdue: none | latestStats {"impressions":420,"likes":7} | 1h window null
+   p2 overdue: none | latestStats {"impressions":420,"likes":7} | 1h window null
+   p4 overdue: statsDue null | latestStats null | 1h window null
+   p3 overdue: none | latestStats null | 1h window null
+/review banner: "none"
+/review light: true
+/insights banner: "none"
+/insights light: false
+
+## X calls logged by the fake (start-ups and the guard's own probes only)
+{"at":"2026-12-06T18:00:08.861Z","pid":196,"call":"POST /2/tweets","body":{"text":"sma101 guard check, never sent"},"answered":"1996079000000000001"}
+{"at":"2026-12-06T18:00:08.920Z","pid":209,"call":"GET https://upload.twitter.com/1.1/media/upload.json","refused":true}

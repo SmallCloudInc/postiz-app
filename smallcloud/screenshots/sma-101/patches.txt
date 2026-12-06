@@ -1,0 +1,7 @@
+libraries/nestjs-libraries/src/database/prisma/posts/posts.service
+libraries/nestjs-libraries/src/database/prisma/posts/posts.repository
+libraries/nestjs-libraries/src/database/prisma/reviews/reviews.repository
+libraries/nestjs-libraries/src/database/prisma/reviews/reviews.service
+libraries/nestjs-libraries/src/dtos/reviews/stats.wake.dto
+apps/backend/src/api/routes/reviews.controller
+apps/backend/src/public-api/routes/v1/public.reviews.controller

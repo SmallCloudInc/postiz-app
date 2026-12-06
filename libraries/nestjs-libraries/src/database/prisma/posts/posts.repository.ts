@@ -589,11 +589,13 @@ export class PostsRepository {
     });
   }
 
-  // what the review stats wake needs from a post: its release and its card
-  getReviewStatsPost(id: string) {
+  // what the review stats wake needs from a post: its release and its card;
+  // within one organization when it is asked for through the API
+  getReviewStatsPost(id: string, orgId?: string) {
     return this._post.model.post.findFirst({
       where: {
         id,
+        ...(orgId ? { organizationId: orgId } : {}),
         deletedAt: null,
       },
       select: {
@@ -601,9 +603,11 @@ export class PostsRepository {
         state: true,
         releaseId: true,
         releaseURL: true,
+        publishDate: true,
         review: {
           select: {
             id: true,
+            statsUpdatedAt: true,
           },
         },
       },

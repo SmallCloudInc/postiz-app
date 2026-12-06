@@ -75,10 +75,21 @@ import { countLength } from '@gitroom/helpers/utils/count.length';
 // The review stats wake (SmallCloud): reviewStatsWorkflow POSTs to Social's
 // routine at 1h, 24h and 7d after a post with a review card publishes, so
 // Social can read its public metrics and push them back with ingest-stats.
-// The URL and key are set in env by hand, never stored.
+// The URL, key and optional bearer token are set in env by hand, never
+// stored.
 let reviewStatsUnsetLogged = false;
 // logs that show a time to a human use Eastern time
 const REVIEW_STATS_LOG_TIMEZONE = 'America/Toronto';
+const HOUR = 3600000;
+// how long after the post published each wake goes out, as in
+// reviewStatsWorkflow
+export const REVIEW_STATS_WINDOWS = [
+  { window: '1h', after: HOUR },
+  { window: '24h', after: 24 * HOUR },
+  { window: '7d', after: 7 * 24 * HOUR },
+];
+// a window with no snapshot this long after it was due is overdue
+const REVIEW_STATS_OVERDUE_AFTER = HOUR / 2;
 
 type PostWithConditionals = Post & {
   integration?: Integration;
@@ -1045,20 +1056,28 @@ export class PostsService {
     return false;
   }
 
-  // A published post with a review card and a release id that names the
-  // published post: not empty, not 'missing', and part of its release URL
-  // when it has one (a draft's id with a generic URL is not a release yet;
-  // an id connected by hand can come without a URL)
-  private reviewStatsReady(
-    post: Awaited<ReturnType<PostsRepository['getReviewStatsPost']>>
-  ) {
+  // A published post with a release id that names the published post: not
+  // empty, not 'missing', and part of its release URL when it has one (a
+  // draft's id with a generic URL is not a release yet; an id connected by
+  // hand can come without a URL)
+  private isReleased(post: {
+    state: State;
+    releaseId: string | null;
+    releaseURL: string | null;
+  }) {
     return (
-      !!post?.review &&
       post.state === 'PUBLISHED' &&
       !!post.releaseId &&
       post.releaseId !== 'missing' &&
       (!post.releaseURL || post.releaseURL.includes(post.releaseId))
     );
+  }
+
+  // a released post with a review card
+  private reviewStatsReady(
+    post: Awaited<ReturnType<PostsRepository['getReviewStatsPost']>>
+  ) {
+    return !!post?.review && this.isReleased(post);
   }
 
   // Starts reviewStatsWorkflow once a reviewed post is confirmed published.
@@ -1102,9 +1121,44 @@ export class PostsService {
     }
   }
 
-  // One wake for one window. Throws on a network error or a non-2xx answer
-  // so the activity retries it; the eventId stays the same on every attempt.
-  // A post that is gone, or no longer published with a card, is skipped.
+  // When each window's stats are due, by the post's publishDate, and whether
+  // a snapshot captured since then was ingested (statsUpdatedAt is the newest
+  // one's capturedAt). A late snapshot counts: it can't fill the window's
+  // numbers anymore, but the wake it answers isn't missing. Null for a post
+  // that is not published with a real release.
+  reviewStatsDue(
+    post: {
+      state: State;
+      releaseId: string | null;
+      releaseURL: string | null;
+      publishDate: Date;
+    },
+    statsUpdatedAt: Date | null
+  ) {
+    if (!this.isReleased(post)) {
+      return null;
+    }
+    return REVIEW_STATS_WINDOWS.map(({ window, after }) => {
+      const dueAt = new Date(post.publishDate.getTime() + after);
+      const received = !!statsUpdatedAt && statsUpdatedAt >= dueAt;
+      return {
+        window,
+        dueAt,
+        received,
+        overdue:
+          !received &&
+          Date.now() > dueAt.getTime() + REVIEW_STATS_OVERDUE_AFTER,
+      };
+    });
+  }
+
+  // One wake for one window, called by the sendReviewStats activity. Throws
+  // on a network error or a non-2xx answer so the activity retries it; the
+  // eventId stays the same on every attempt. A post that is gone, or no
+  // longer published with a card, is skipped. The first attempt also sends
+  // each earlier window that still has no snapshot, once and without retries,
+  // so a run already sleeping in reviewStatsWorkflow catches up too. At most
+  // three requests of 30s, within the activity's 2 minutes.
   async sendReviewStats(
     postId: string,
     window: string,
@@ -1119,34 +1173,141 @@ export class PostsService {
     }
 
     const post = await this._postRepository.getReviewStatsPost(postId);
-    if (!this.reviewStatsReady(post)) {
+    if (!post || !this.reviewStatsReady(post)) {
       console.log(
         `Review stats wake ${eventId} skipped: the post is no longer published with a review card`
       );
       return;
     }
 
+    if (attempt === 1) {
+      const windows =
+        this.reviewStatsDue(post, post.review!.statsUpdatedAt) || [];
+      const earlier = windows.slice(
+        0,
+        Math.max(
+          windows.findIndex((w) => w.window === window),
+          0
+        )
+      );
+      for (const missed of earlier.filter((w) => !w.received)) {
+        const { ok, status } = await this.postReviewStats(
+          post,
+          missed.window,
+          publishedAt
+        );
+        if (ok) {
+          console.log(
+            `Review stats wake review-stats:${postId}:${missed.window} sent again before the ${window} window`
+          );
+        } else {
+          this.logReviewStatsFailed(postId, missed.window, status, 'catch-up');
+        }
+      }
+    }
+
+    const { ok, status } = await this.postReviewStats(
+      post,
+      window,
+      publishedAt
+    );
+    if (ok) {
+      return { status };
+    }
+
+    if (attempt >= attempts) {
+      this.logReviewStatsFailed(postId, window, status, 'wake');
+    } else {
+      console.log(
+        `Review stats wake ${eventId} failed on attempt ${attempt} of ${attempts}: ${status}`
+      );
+    }
+    throw new Error(`Review stats wake ${eventId} failed: ${status}`);
+  }
+
+  // One wake on demand (POST /public/v1/reviews/:postId/stats-wake), to test
+  // the receiver or send a missed window again: one request, no retries.
+  // publishedAt is the post's publishDate, as Post has no published timestamp.
+  async wakeReviewStats(orgId: string, postId: string, window: string) {
+    const post = await this._postRepository.getReviewStatsPost(postId, orgId);
+    if (!post?.review) {
+      throw new NotFoundException('Review not found');
+    }
+    if (!this.reviewStatsReady(post)) {
+      throw new UnprocessableEntityException(
+        'The post is not published with a release id, so it has no stats to read'
+      );
+    }
+    if (!this.reviewStatsConfigured()) {
+      throw new UnprocessableEntityException(
+        'The stats wake is not configured on this instance'
+      );
+    }
+
+    const { ok, status } = await this.postReviewStats(
+      post,
+      window,
+      post.publishDate.toISOString()
+    );
+    if (!ok) {
+      this.logReviewStatsFailed(postId, window, status, 'manual');
+    }
+    return {
+      postId,
+      window,
+      eventId: `review-stats:${postId}:${window}`,
+      delivered: ok,
+      // the receiver's HTTP status, null when it never answered
+      status: typeof status === 'number' ? status : null,
+      error: typeof status === 'number' ? null : status,
+    };
+  }
+
+  // The line to alert on when a wake is given up; keep its format stable.
+  // Never the URL, the key or the token.
+  private logReviewStatsFailed(
+    postId: string,
+    window: string,
+    status: number | string,
+    source: 'wake' | 'catch-up' | 'manual'
+  ) {
+    console.error(
+      `Review stats wake FAILED post=${postId} window=${window} status=${status} eventId=review-stats:${postId}:${window} source=${source}`
+    );
+  }
+
+  // Signs and sends one wake. status is the receiver's HTTP status, or an
+  // error code when it never answered. The error's message is left out: it
+  // can quote the URL or the Authorization header.
+  private async postReviewStats(
+    post: NonNullable<
+      Awaited<ReturnType<PostsRepository['getReviewStatsPost']>>
+    >,
+    window: string,
+    publishedAt: string
+  ): Promise<{ ok: boolean; status: number | string }> {
+    const eventId = `review-stats:${post.id}:${window}`;
     const sentAt = new Date();
     const body = JSON.stringify({
       eventId,
-      postId,
-      reviewId: post!.review!.id,
+      postId: post.id,
+      reviewId: post.review!.id,
       window,
-      tweetId: post!.releaseId,
-      releaseUrl: post!.releaseURL,
+      tweetId: post.releaseId,
+      releaseUrl: post.releaseURL,
       publishedAt,
       sentAt: sentAt.toISOString(),
     });
 
-    // Standard Webhooks: a whsec_ key is base64 after the prefix, any other
-    // key is used as its own bytes
-    const secret = process.env.SOCIAL_STATS_WEBHOOK_SECRET!;
-    const signer = secret.startsWith('whsec_')
-      ? new Webhook(secret)
-      : new Webhook(Buffer.from(secret, 'utf8'), { format: 'raw' });
-
-    let status = 'network error';
     try {
+      // Standard Webhooks: a whsec_ key is base64 after the prefix, any other
+      // key is used as its own bytes
+      const secret = process.env.SOCIAL_STATS_WEBHOOK_SECRET!;
+      const signer = secret.startsWith('whsec_')
+        ? new Webhook(secret)
+        : new Webhook(Buffer.from(secret, 'utf8'), { format: 'raw' });
+      const token = process.env.SOCIAL_STATS_WEBHOOK_TOKEN;
+
       // not the SSRF-safe fetch: this URL is set in env by hand and may be
       // on the tailnet
       const response = await fetch(process.env.SOCIAL_STATS_WEBHOOK_URL!, {
@@ -1156,24 +1317,16 @@ export class PostsService {
           'webhook-id': eventId,
           'webhook-timestamp': String(Math.floor(sentAt.getTime() / 1000)),
           'webhook-signature': signer.sign(eventId, sentAt, body),
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body,
         signal: AbortSignal.timeout(30000),
       });
-      if (response.ok) {
-        return { status: response.status };
-      }
-      status = `HTTP ${response.status}`;
+      return { ok: response.ok, status: response.status };
     } catch (err) {
-      status = `network error: ${(err as Error)?.message}`;
+      const { name, cause } = err as Error & { cause?: { code?: string } };
+      return { ok: false, status: cause?.code || name || 'Error' };
     }
-
-    console.log(
-      `Review stats wake ${eventId} (post ${postId}, window ${window}) failed on attempt ${attempt} of ${attempts}: ${status}${
-        attempt >= attempts ? ', giving up on this window' : ''
-      }`
-    );
-    throw new Error(`Review stats wake ${eventId} failed: ${status}`);
   }
 
   async startWorkflow(
