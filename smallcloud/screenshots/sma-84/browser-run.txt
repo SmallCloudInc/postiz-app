@@ -1,0 +1,98 @@
+# SMA-84 browser run 2026-12-06T17:55:00Z (Sun Dec 6, 12:55 PM ET): agent-browser (Chromium) 1440x900, user sma84@example.com
+items: "[\"A @adak\",\"M @miao\",\"J @jreyes\",\"G @goneposter\",\"S @samdev\",\"L @lenap\"]"
+box on load: "\"\"" (nothing drafted)
+## Keys: j, k, r; sending an empty box
+j: "M"
+k: "A"
+l with no text: "Write your reply first ×", "no dialog"
+r focuses: "Your reply to @adak"
+## Send now: Ctrl+Enter asks, Cancel sends nothing, a double click on Send reply sends once
+confirm: "Send this reply now? | It is posted publicly, as a reply to @adak. | We count the \"no\"s: 6 of 10 drafts < good enough & never ship. | Card schema: https://example.com/cards | Cancel | Send reply"
+lookups by the dry run: 1, sent: 0
+after Cancel, sent: 0
+   new | adak | no post | card - | posts -
+   new | goneposter | no post | card - | posts -
+   new | jreyes | no post | card - | posts -
+   new | lenap | no post | card - | posts -
+   new | miao | no post | card - | posts -
+   new | samdev | no post | card - | posts -
+   posts: 0
+toast: "Reply on its way View ×"
+sent: 1
+   new | goneposter | no post | card - | posts -
+   new | jreyes | no post | card - | posts -
+   new | lenap | no post | card - | posts -
+   new | miao | no post | card - | posts -
+   new | samdev | no post | card - | posts -
+   used | adak | PUBLISHED | card scheduled | posts Sun 12:55:32
+   posts: 1
+Done: "A | @adak | · 48.2K followers · 31 replies · 35m old | Open thread | Say what the \"no\" button changed, with one number. | Why it fits: Asks how teams decide which AI drafts ship; that is his review board. | We count the \"no\"s: 6 of 10 drafts < good enough & never ship. | Card schema: https://example.com/cards | Sent | Sun, Dec 6, 12:55 PM ET | View your reply"
+its link: "https://twitter.com/viper_fx/status/1996079000000000001"
+## Two sends of the same thread at the same moment, through the API
+answers: 201 409 
+tweets to that thread: 1
+## A deleted thread: 422, nothing created
+toast: "The post this replies to (2129623144913174404) was deleted or is not visible on X, nothing was sent ×", "no dialog"
+a send without the dry run: {"message":"The post this replies to (2129623144913174404) was deleted or is not visible on X, nothing was sent","error":"Unprocessable Entity","statusCode":422} -> 422
+   new | goneposter | no post | card - | posts -
+   new | jreyes | no post | card - | posts -
+   new | lenap | no post | card - | posts -
+   new | miao | no post | card - | posts -
+   used | adak | PUBLISHED | card scheduled | posts Sun 12:55:32
+   used | samdev | PUBLISHED | card scheduled | posts Sun 12:56:03
+   posts: 2
+## Later on a 9h old thread: l warns; then Cancel reply gives the text back
+confirm: "Schedule this reply? | To @miao, in the Sun, Dec 6, 1 PM ET slot, 3 to 18 minutes after it. | Keeping a fork in sync is a weekly chore, not a one-off. | The thread will be over 9 hours old by then. Fewer people may see the reply. | Cancel | Schedule reply"
+toast: "Scheduled · Sun, Dec 6, 1 PM slot · posts ≈1:15 View ×"
+   new | goneposter | no post | card - | posts -
+   new | jreyes | no post | card - | posts -
+   new | lenap | no post | card - | posts -
+   used | adak | PUBLISHED | card scheduled | posts Sun 12:55:32
+   used | miao | QUEUE | card scheduled | posts Sun 13:15:48
+   used | samdev | PUBLISHED | card scheduled | posts Sun 12:56:03
+   posts: 3
+toast: "Not scheduled any more. Your text is back in the box. ×"
+box: "Keeping a fork in sync is a weekly chore, not a one-off."
+   new | goneposter | no post | card - | posts -
+   new | jreyes | no post | card - | posts -
+   new | lenap | no post | card - | posts -
+   new | miao | no post | card - | posts -
+   used | adak | PUBLISHED | card scheduled | posts Sun 12:55:32
+   used | samdev | PUBLISHED | card scheduled | posts Sun 12:56:03
+   posts: 2
+## Later on a fresh thread, left to go out (scheduled.sh checks it)
+confirm: "Schedule this reply? | To @jreyes, in the Sun, Dec 6, 1 PM ET slot, 3 to 18 minutes after it. | A queue asks one question: what goes next? | Cancel | Schedule reply"
+toast: "Scheduled · Sun, Dec 6, 1 PM slot · posts ≈1:13 View ×"
+   new | goneposter | no post | card - | posts -
+   new | lenap | no post | card - | posts -
+   new | miao | no post | card - | posts -
+   used | adak | PUBLISHED | card scheduled | posts Sun 12:55:32
+   used | jreyes | QUEUE | card scheduled | posts Sun 13:13:55
+   used | samdev | PUBLISHED | card scheduled | posts Sun 12:56:03
+   posts: 3
+slots, the next one still free for an original post: 13:00 free
+## The scheduled reply can't lose its target or be answered twice
+PUT /public/v1/posts/:id/settings: {"message":"This post is a reply to another post, it can only be changed on the Replies page","error":"Bad Request","statusCode":400} -> 400
+POST /posts (the editor's save): {"message":"This post is a reply to another post, it can only be changed on the Replies page","error":"Bad Request","statusCode":400} -> 400
+PATCH /replies/:id new: {"message":"This thread already has your reply, reload the page","error":"Conflict","statusCode":409} -> 409
+PATCH /replies/:id dismissed: {"message":"This thread already has your reply, reload the page","error":"Conflict","statusCode":409} -> 409
+stored settings: {"__type":"x","in_reply_to_tweet_id":"2129615595165974222","__review_reply":true}
+## x dismisses, Undo brings it back
+toast: "Dismissed Undo ×"
+after Undo: new
+## Other days, the ? sheet, a phone
+Dec 5: "Replies | Sat, Dec 5 | Replies | Threads worth answering, in your own words · Sat, Dec 5 | Open · 0 | Done · 0 | No threads for this day | Threads Social finds worth answering land here."
+## The scheduled reply went out (1:14:23 PM ET)
+due: Sun 13:13:55 ET
+every tweet the fake X got from the app:
+   {"at":"2026-12-06T17:55:53.327Z","pid":1,"call":"POST /2/tweets","body":{"text":"We count the \"no\"s: 6 of 10 drafts < good enough & never ship.\n\nCard schema: https://example.com/cards","reply":{"in_reply_to_tweet_id":"2129626919786774111"},"made_with_ai":false,"paid_partnership":false},"answered":"1996079000000000001"}
+   {"at":"2026-12-06T17:56:24.353Z","pid":1,"call":"POST /2/tweets","body":{"text":"The publish button. Always a person.","reply":{"in_reply_to_tweet_id":"2129605528836374555"},"made_with_ai":false,"paid_partnership":false},"answered":"1996079000000000002"}
+   {"at":"2026-12-06T18:14:15.071Z","pid":1,"call":"POST /2/tweets","body":{"text":"A queue asks one question: what goes next?","reply":{"in_reply_to_tweet_id":"2129615595165974222"},"made_with_ai":false,"paid_partnership":false},"answered":"1996079000000000003"}
+GET /public/v1/reviews/range?kind=reply:
+   {"kind": "reply", "boardDate": "2026-12-06", "publishStatus": "published", "publishDateET": "Sun Dec 6, 2026 12:55 PM ET (17:55 UTC)", "authorHandle": "adak", "targetPostId": "2129626919786774111", "finalText": "We count the \"no\"s: 6 of 10 drafts < good enough & never ship.\n\nCard schema: https://example.com/cards", "releaseURL": "https://twitter.com/viper_fx/status/1996079000000000001"}
+   {"kind": "reply", "boardDate": "2026-12-06", "publishStatus": "published", "publishDateET": "Sun Dec 6, 2026 12:56 PM ET (17:56 UTC)", "authorHandle": "samdev", "targetPostId": "2129605528836374555", "finalText": "The publish button. Always a person.", "releaseURL": "https://twitter.com/viper_fx/status/1996079000000000002"}
+   {"kind": "reply", "boardDate": "2026-12-06", "publishStatus": "published", "publishDateET": "Sun Dec 6, 2026 1:13 PM ET (18:13 UTC)", "authorHandle": "jreyes", "targetPostId": "2129615595165974222", "finalText": "A queue asks one question: what goes next?", "releaseURL": "https://twitter.com/viper_fx/status/1996079000000000003"}
+stats wakes:
+   Review stats wake started for post cmxc56pah0000lf01zhyd0j9t, published Sun Dec 6, 2026 12:55 PM ET
+   Review stats wake started for post cmxc57dc20001lf015rfutq4x, published Sun Dec 6, 2026 12:56 PM ET
+   Review stats wake started for post cmxc58d3f0004lf01xs4u8q5d, published Sun Dec 6, 2026 1:14 PM ET

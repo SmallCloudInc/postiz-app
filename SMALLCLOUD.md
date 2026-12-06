@@ -118,7 +118,7 @@ Reply drafts for an ET day, shown in a Replies section on `/review?date=` apart 
 
 ### Sending a reply (`POST /reviews/:postId/send`, session only)
 
-Send on a reply card publishes it now as a reply to the card's `targetPostId`. Nothing is sent without that click and its confirm step. There is no API-key route for it, no schedule-later (the post editor never opens a reply card: it could schedule the draft as a post of its own), and Approve day still leaves reply cards alone.
+Send on a reply card publishes it now as a reply to the card's `targetPostId`. Nothing is sent without that click and its confirm step. There is no API-key route for it, no schedule-later on the board; the desk's Replies page has one, SMA-84 (the post editor never opens a reply card: it could schedule the draft as a post of its own), and Approve day still leaves reply cards alone.
 
 - **Confirm step.** `{ dryRun: true }` makes every check and returns `{ text, targetPostId, targetUrl, alreadyReplied }` without sending; the board shows it in the confirm dialog.
 - **What is sent.** His edit (`approvedText`), else `plannedText`, else `originalText`, links kept. It is saved back to the draft, then in one conditional write the draft goes to `QUEUE` at the current time and the card to `scheduled`, as Approve day does at a slot. A second press, or a card dismissed or edited in between, sends nothing.
@@ -209,6 +209,21 @@ Session routes behind the desk's Write and Queue pages: his posts on the desk's 
 - Providers: `quoteSettings?(url?)` on `SocialProvider`, implemented by X; a provider without it can't quote from the desk.
 - Tests: `pnpm exec vitest run libraries/nestjs-libraries/src/database/prisma/compose`. No Prisma schema change.
 
+## Replies from the desk (`/replies`, SMA-84)
+
+Session routes behind the desk's Replies page; the API key can't send, schedule or cancel a reply. Code: `DeskRepliesService` (`libraries/nestjs-libraries/src/database/prisma/desk-replies/`), on `GrowthDeskService` (the items) and `ReviewsService` (the send).
+
+- **`GET /replies?date=`**: the day's `kind: reply` research items, each with `postedAt` (read from the X post id by the provider's `postedAt`, else from `ageMinutes`) and `reply`: `{ postId, text, state, publishDate, releaseURL }` or `null`.
+- **`POST /replies/:id/send`** `{ text, mode: "now" | "later", slot?, dryRun? }`. `dryRun` makes the checks, writes nothing and returns `text`, `slot`, `alreadyReplied` and `oldThreadHours`. Each call makes one `GET /2/tweets/:id`.
+  - **Once.** The item goes from `new` to `used` in one conditional write before anything else is written; a second press is a 409. Then the draft and its `kind: reply` card are created, the item gets its `usedPostId`, and `sendReply` (above) makes its checks and queues the post. Text is kept as typed, links and markup included.
+  - **Refused.** A deleted or hidden thread, X unreachable, or a reply over the channel's length is a 422: the draft and card are removed and the item is `new` again. When the removal fails because the reply may already be queued, the item stays `used`, so it can't go out twice.
+  - **Later** uses the next slot (`ComposeSlotsService.nextSlot`) plus its jitter, whether or not an original post is in it: a reply takes no slot. `slot` is the one the dry run gave; once it isn't the next slot any more, a 422 asks to confirm again.
+- **`POST /replies/:id/cancel`**: a scheduled reply, until 2 minutes before it goes out. Its post and card are removed, its workflow stops, the item is `new` again and the text is returned.
+- **`PATCH /replies/:id`** `{ status: "dismissed" | "new" }`: dismisses an open thread, or opens a dismissed or failed one again. A thread whose reply is queued, published or being sent is a 409. Every change of an item here is a conditional write on the item as it was read.
+- **At publish time** the post carries its reply target: if the thread is gone by then X refuses it and the post fails. It is never posted on its own. A post that was sent or scheduled as a reply can't be saved over in the calendar's editor, the public API or `PUT /public/v1/posts/:id/settings` (400, `guardSentReply` in `PostsService.createPost`), because that save would drop the target.
+- **The card** is like a `plan-replies` card, with his text as `plannedText` and `originalText`, an empty `targetText`, and the ET day it goes out as its day. So it is in `/public/v1/reviews/range` with `kind: "reply"` and gets the stats wakes. Its `origin` is `null`: `compose` would put it in Queue.
+- Tests: `pnpm exec vitest run libraries/nestjs-libraries/src/database/prisma/desk-replies`. No Prisma schema change.
+
 ## Desk (new UI, SMA-76)
 
 A calm, writing-first frontend beside the classic one, in the same Next app, on the same origin and session. Design: the Paper file "Postiz desk" (Screens and Foundations pages). Light mode only for now; the dark artboards are marked "later".
@@ -252,6 +267,11 @@ A calm, writing-first frontend beside the classic one, in the same Next app, on 
 - **Weekly (SMA-88).** `/weekly?week=<Monday>`, Social's review of a week and his verified progress. Code: `components/desk/weekly/`. Without `week`, the newest week with a review; any other day opens its week.
   - **Verified box:** verified impressions and followers he types in from X's creator dashboard, with an "as of" date. X's figure is a rolling window: the bars toward 500,000 and 500 show the latest snapshot, and weeks are never added up. The trend shows every snapshot. An entry is saved on the week of its "as of" day, whichever week is open. A week holds one snapshot, so a second entry in a week replaces the first (the box says so); clearing both figures removes it.
   - **Review:** the sections of Social's payload (names under Weekly reviews below). One that is missing or of another shape is hidden, as is a table column no post has a value for. Posts link to X by their `url`, else by tweet id, so posts made in the X app link too. Charts are native SVG.
+- **Replies (SMA-84).** `/replies?date=` (an ET day, today by default), the threads Social pointed at, answered in his own words (Paper "Replies"). Code: `components/desk/replies/`, on the `/replies` routes below.
+  - Each thread shows its link, author and followers, replies and age, the pointer, why it fits, and, when selected, an empty box with the 280 ring. Nothing is drafted.
+  - Send now and Later both ask first (a dry run, then the confirm dialog with the exact text). Later warns when the thread will be over 6 hours old by the slot. Both warn when he already replied to that post.
+  - Open holds new threads and replies that failed (Try again); Done holds sent ones with their link, scheduled ones (Cancel reply puts the text back in the box; schedule it again to move it) and dismissed ones (Reopen).
+  - Keys: `j`/`k`, `r` reply, ⌘↵ send, Esc leaves the box, `l` later, `x` dismiss (with Undo).
 - **Settings (SMA-81).** `/write/settings` (`/settings` is classic's), from the rail's Settings link or ⌘K. It shows:
   - every channel with its status (Connected, Disconnected, Setup not finished, Disabled), with Reconnect;
   - a Connect a channel dialog;
