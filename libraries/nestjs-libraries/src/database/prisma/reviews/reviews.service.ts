@@ -140,6 +140,8 @@ type ReviewCard = {
   format?: ReviewCardFormat;
   notes?: string;
   source?: string;
+  // set when ingest-stats gave a published post its card (SMA-66)
+  backfilled?: true;
 };
 // the card column of a reply suggestion, as plan-replies sent it
 type ReplyCard = {
@@ -1166,12 +1168,7 @@ export class ReviewsService {
     }
 
     // the editor saves HTML, the review keeps plain text like plan-day sends
-    const text = stripHtmlValidation(
-      'normal',
-      review.post.content.replace(/<br\s*\/?>/gi, '\n'),
-      false,
-      true
-    ).trim();
+    const text = this.plainText(review.post.content);
     // the editor may lay out the blank lines differently, that isn't an edit
     const words = (value: string) => value.replace(/\s+/g, ' ').trim();
     const changed =
@@ -1555,7 +1552,9 @@ export class ReviewsService {
   // snapshot with the same capturedAt replaces the first), and the newest one
   // becomes its latest stats. The whole request is checked first: a metric
   // name outside STATS_METRICS is refused with a 422 listing every problem,
-  // and nothing is stored.
+  // and nothing is stored. A published post with no card (published before
+  // the board, or outside it) gets one first, see backfillReviews; any other
+  // id without a card is listed in notFound.
   async ingestStats(orgId: string, body: IngestStatsDto) {
     const errors = body.stats.flatMap((item, index) =>
       this.refuseMetrics(item.metrics).map((message) => ({
@@ -1576,6 +1575,7 @@ export class ReviewsService {
     }
 
     const postIds = [...new Set(body.stats.map((s) => s.postId))];
+    const backfilled = await this.backfillReviews(orgId, postIds);
     const reviews = await this._reviewsRepository.getReviewsStats(
       orgId,
       postIds
@@ -1645,9 +1645,45 @@ export class ReviewsService {
     const updated = posts.map((p) => p.postId);
     return {
       updated,
+      // the posts of updated that got their card in this request
+      backfilled,
       notFound: postIds.filter((id) => !updated.includes(id)),
       posts,
     };
+  }
+
+  // Gives each published post of postIds that has no card a card, so its
+  // stats are stored and shown on the board like a planned post's: status
+  // scheduled, its published text as variant A and original text, planned at
+  // its publish date (so it is on that ET day). The post itself is not
+  // written. Drafts, queued posts, thread replies and deleted posts get no
+  // card.
+  private async backfillReviews(orgId: string, postIds: string[]) {
+    const posts = await this._reviewsRepository.getPublishedPostsWithoutReview(
+      orgId,
+      postIds
+    );
+    const card: ReviewCard = { backfilled: true };
+    for (const post of posts) {
+      const text = this.plainText(post.content);
+      await this._reviewsRepository.createBackfilledReview(orgId, post.id, {
+        variants: JSON.stringify({ A: text }),
+        originalText: text,
+        plannedSlot: post.publishDate,
+        card: JSON.stringify(card),
+      });
+    }
+    return posts.map((post) => post.id);
+  }
+
+  // a post's HTML as the plain text a card keeps, like plan-day sends it
+  private plainText(content: string) {
+    return stripHtmlValidation(
+      'normal',
+      content.replace(/<br\s*\/?>/gi, '\n'),
+      false,
+      true
+    ).trim();
   }
 
   // why a snapshot's metric names can't be stored, nothing when they can
@@ -1827,6 +1863,7 @@ export class ReviewsService {
       format: card.format ?? null,
       notes: card.notes ?? null,
       source: card.source ?? null,
+      backfilled: !!card.backfilled,
     };
   }
 

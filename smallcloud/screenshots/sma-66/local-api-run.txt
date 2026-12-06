@@ -1,0 +1,222 @@
+## 0 the posts (id | state | publishDate | md5(content) | updatedAt | card status)
+sma66-draft|DRAFT|2026-12-20 15:00:00|d81fe45857f3551bad3635cc9e61c339|2026-12-06 03:33:36.913|(no card)
+sma66-gone|PUBLISHED|2026-11-19 15:00:00|9e01d1c4ac1f8378f9b91b700af3e467|2026-12-06 03:33:36.985|(no card)
+sma66-old1|PUBLISHED|2026-11-20 15:00:00|e1eba361f98a78db072900f2bb526f6b|2026-12-06 03:33:36.804|(no card)
+sma66-old2|PUBLISHED|2026-11-20 21:30:00|f75744e776fcb63c05d5f68de9e04b8a|2026-12-06 03:33:36.84|(no card)
+sma66-old2b|PUBLISHED|2026-11-20 21:30:00|d821fcc3f0b8380ec55a53c05f792040|2026-12-06 03:33:36.877|(no card)
+sma66-old3|PUBLISHED|2026-11-21 14:00:00|188494d54fb34553a848e009810e5d9a|2026-12-06 03:34:04.991|(no card)
+sma66-queued|QUEUE|2026-12-20 16:00:00|4be67c6045447f049e272c43b1be0eb1|2026-12-06 03:33:36.948|(no card)
+
+## 1 get_review for Fri Nov 20 ET before any stats: no cards
+date 2026-11-20 America/Toronto http://localhost:4266/review?date=2026-11-20
+
+## 2 ingest-stats: two published posts with no card, a thread reply, a draft, a queued post, a deleted post, an unknown id
+{
+ "updated": [
+  "sma66-old1",
+  "sma66-old2"
+ ],
+ "backfilled": [
+  "sma66-old1",
+  "sma66-old2"
+ ],
+ "notFound": [
+  "sma66-old2b",
+  "sma66-draft",
+  "sma66-queued",
+  "sma66-gone",
+  "does-not-exist"
+ ],
+ "posts": [
+  {
+   "postId": "sma66-old1",
+   "state": "PUBLISHED",
+   "publishDate": "2026-11-20T15:00:00.000Z",
+   "releaseURL": "https://x.com/sma66local/status/1991000000000000001",
+   "releaseId": "1991000000000000001",
+   "takingOff": false,
+   "latestStats": {
+    "impressions": 1840,
+    "likes": 61,
+    "replies": 7,
+    "reposts": 5,
+    "bookmarks": 9,
+    "verifiedImpressions": 1210
+   },
+   "statsUpdatedAt": "2026-11-21T15:30:00.000Z",
+   "statsUpdatedAtET": "Sat Nov 21, 2026 10:30 AM ET (15:30 UTC)",
+   "statsWindows": {
+    "1h": {
+     "capturedAt": "2026-11-20T16:05:00.000Z",
+     "capturedAtET": "Fri Nov 20, 2026 11:05 AM ET (16:05 UTC)",
+     "metrics": {
+      "impressions": 310,
+      "likes": 12,
+      "replies": 2,
+      "reposts": 1
+     }
+    },
+    "24h": {
+     "capturedAt": "2026-11-21T15:30:00.000Z",
+     "capturedAtET": "Sat Nov 21, 2026 10:30 AM ET (15:30 UTC)",
+     "metrics": {
+      "impressions": 1840,
+      "likes": 61,
+      "replies": 7,
+      "reposts": 5,
+      "bookmarks": 9,
+      "verifiedImpressions": 1210
+     }
+    },
+    "7d": null
+   },
+   "statsHistory": "2 snapshots"
+  },
+  {
+   "postId": "sma66-old2",
+   "state": "PUBLISHED",
+   "publishDate": "2026-11-20T21:30:00.000Z",
+   "releaseURL": "https://x.com/sma66local/status/1991000000000000002",
+   "releaseId": "1991000000000000002",
+   "takingOff": false,
+   "latestStats": {
+    "impressions": 95,
+    "likes": 4
+   },
+   "statsUpdatedAt": "2026-12-06T03:34:05.236Z",
+   "statsUpdatedAtET": "Sat Dec 5, 2026 10:34 PM ET (03:34 UTC)",
+   "statsWindows": {
+    "1h": null,
+    "24h": null,
+    "7d": null
+   },
+   "statsHistory": "1 snapshots"
+  }
+ ]
+}
+HTTP 201
+
+## 3 the posts themselves did not change (text, state, date, updatedAt); only the two cards were added
+sma66-draft|DRAFT|2026-12-20 15:00:00|d81fe45857f3551bad3635cc9e61c339|2026-12-06 03:33:36.913|(no card)
+sma66-gone|PUBLISHED|2026-11-19 15:00:00|9e01d1c4ac1f8378f9b91b700af3e467|2026-12-06 03:33:36.985|(no card)
+sma66-old1|PUBLISHED|2026-11-20 15:00:00|e1eba361f98a78db072900f2bb526f6b|2026-12-06 03:33:36.804|scheduled
+sma66-old2|PUBLISHED|2026-11-20 21:30:00|f75744e776fcb63c05d5f68de9e04b8a|2026-12-06 03:33:36.84|scheduled
+sma66-old2b|PUBLISHED|2026-11-20 21:30:00|d821fcc3f0b8380ec55a53c05f792040|2026-12-06 03:33:36.877|(no card)
+sma66-old3|PUBLISHED|2026-11-21 14:00:00|188494d54fb34553a848e009810e5d9a|2026-12-06 03:34:04.991|(no card)
+sma66-queued|QUEUE|2026-12-20 16:00:00|4be67c6045447f049e272c43b1be0eb1|2026-12-06 03:33:36.948|(no card)
+post rows identical
+
+## 4 get_review for Fri Nov 20 ET: the backfilled cards, at their publish time, with their stats and windows (times in ET)
+date 2026-11-20 America/Toronto http://localhost:4266/review?date=2026-11-20
+{"postId":"sma66-old1","status":"scheduled","state":"PUBLISHED","backfilled":true,"plannedSlot":"2026-11-20T15:00:00.000Z","text":"Shipped the boring version first.\nIt taught us more than the clever one.","variants":{"A":"Shipped the boring version first.\nIt taught us more than the clever one."},"releaseURL":"https://x.com/sma66local/status/1991000000000000001","takingOff":false,"latestStats":{"impressions":1840,"likes":61,"replies":7,"reposts":5,"bookmarks":9,"verifiedImpressions":1210},"statsUpdatedAtET":"Sat Nov 21, 2026 10:30 AM ET (15:30 UTC)","windows":{"1h":"Fri Nov 20, 2026 11:05 AM ET (16:05 UTC) {\"impressions\":310,\"likes\":12,\"replies\":2,\"reposts\":1}","24h":"Sat Nov 21, 2026 10:30 AM ET (15:30 UTC) {\"impressions\":1840,\"likes\":61,\"replies\":7,\"reposts\":5,\"bookmarks\":9,\"verifiedImpressions\":1210}","7d":null},"history":"2 snapshots"}
+{"postId":"sma66-old2","status":"scheduled","state":"PUBLISHED","backfilled":true,"plannedSlot":"2026-11-20T21:30:00.000Z","text":"Thread: what we cut, 1/2","variants":{"A":"Thread: what we cut, 1/2"},"releaseURL":"https://x.com/sma66local/status/1991000000000000002","takingOff":false,"latestStats":{"impressions":95,"likes":4},"statsUpdatedAtET":"Sat Dec 5, 2026 10:34 PM ET (03:34 UTC)","windows":{"1h":null,"24h":null,"7d":null},"history":"1 snapshots"}
+
+## 5 a later 7d snapshot for sma66-old1: stored on the same card, nothing backfilled again
+{
+ "updated": [
+  "sma66-old1"
+ ],
+ "backfilled": [],
+ "notFound": [],
+ "posts": [
+  {
+   "postId": "sma66-old1",
+   "state": "PUBLISHED",
+   "publishDate": "2026-11-20T15:00:00.000Z",
+   "releaseURL": "https://x.com/sma66local/status/1991000000000000001",
+   "releaseId": "1991000000000000001",
+   "takingOff": false,
+   "latestStats": {
+    "impressions": 2950,
+    "likes": 88,
+    "replies": 9,
+    "reposts": 7,
+    "bookmarks": 14
+   },
+   "statsUpdatedAt": "2026-11-27T16:00:00.000Z",
+   "statsUpdatedAtET": "Fri Nov 27, 2026 11:00 AM ET (16:00 UTC)",
+   "statsWindows": {
+    "1h": {
+     "capturedAt": "2026-11-20T16:05:00.000Z",
+     "capturedAtET": "Fri Nov 20, 2026 11:05 AM ET (16:05 UTC)",
+     "metrics": {
+      "impressions": 310,
+      "likes": 12,
+      "replies": 2,
+      "reposts": 1
+     }
+    },
+    "24h": {
+     "capturedAt": "2026-11-21T15:30:00.000Z",
+     "capturedAtET": "Sat Nov 21, 2026 10:30 AM ET (15:30 UTC)",
+     "metrics": {
+      "impressions": 1840,
+      "likes": 61,
+      "replies": 7,
+      "reposts": 5,
+      "bookmarks": 9,
+      "verifiedImpressions": 1210
+     }
+    },
+    "7d": {
+     "capturedAt": "2026-11-27T16:00:00.000Z",
+     "capturedAtET": "Fri Nov 27, 2026 11:00 AM ET (16:00 UTC)",
+     "metrics": {
+      "impressions": 2950,
+      "likes": 88,
+      "replies": 9,
+      "reposts": 7,
+      "bookmarks": 14
+     }
+    }
+   },
+   "statsHistory": "3 snapshots"
+  }
+ ]
+}
+HTTP 201
+date 2026-11-20 America/Toronto http://localhost:4266/review?date=2026-11-20
+{"postId":"sma66-old1","status":"scheduled","state":"PUBLISHED","backfilled":true,"plannedSlot":"2026-11-20T15:00:00.000Z","text":"Shipped the boring version first.\nIt taught us more than the clever one.","variants":{"A":"Shipped the boring version first.\nIt taught us more than the clever one."},"releaseURL":"https://x.com/sma66local/status/1991000000000000001","takingOff":false,"latestStats":{"impressions":2950,"likes":88,"replies":9,"reposts":7,"bookmarks":14},"statsUpdatedAtET":"Fri Nov 27, 2026 11:00 AM ET (16:00 UTC)","windows":{"1h":"Fri Nov 20, 2026 11:05 AM ET (16:05 UTC) {\"impressions\":310,\"likes\":12,\"replies\":2,\"reposts\":1}","24h":"Sat Nov 21, 2026 10:30 AM ET (15:30 UTC) {\"impressions\":1840,\"likes\":61,\"replies\":7,\"reposts\":5,\"bookmarks\":9,\"verifiedImpressions\":1210}","7d":"Fri Nov 27, 2026 11:00 AM ET (16:00 UTC) {\"impressions\":2950,\"likes\":88,\"replies\":9,\"reposts\":7,\"bookmarks\":14}"},"history":"3 snapshots"}
+{"postId":"sma66-old2","status":"scheduled","state":"PUBLISHED","backfilled":true,"plannedSlot":"2026-11-20T21:30:00.000Z","text":"Thread: what we cut, 1/2","variants":{"A":"Thread: what we cut, 1/2"},"releaseURL":"https://x.com/sma66local/status/1991000000000000002","takingOff":false,"latestStats":{"impressions":95,"likes":4},"statsUpdatedAtET":"Sat Dec 5, 2026 10:34 PM ET (03:34 UTC)","windows":{"1h":null,"24h":null,"7d":null},"history":"1 snapshots"}
+
+## 6 canonical metric names still apply: an alias for a published post without a card is a 422, and no card is made
+{"statusCode":422,"error":"Unprocessable Entity","message":["stats[0]: impression_count is not a metric name, send it as impressions","stats[0]: like_count is not a metric name, send it as likes"],"errors":[{"index":0,"postId":"sma66-old3","message":"impression_count is not a metric name, send it as impressions"},{"index":0,"postId":"sma66-old3","message":"like_count is not a metric name, send it as likes"}]}
+HTTP 422
+0 cards for sma66-old3
+
+## 7 a backfilled card can't be planned again (it is scheduled, the post is published)
+{"statusCode":422,"error":"Unprocessable Entity","message":["posts[0]: Post sma66-old1 is not a draft (PUBLISHED), only drafts can be planned again"],"errors":[{"index":0,"postId":"sma66-old1","slot":"2026-12-20T10:00","message":"Post sma66-old1 is not a draft (PUBLISHED), only drafts can be planned again"}]}
+HTTP 422
+sma66-old1|scheduled|2026-11-20 15:00:00|{"backfilled":true}
+
+## 8 a post planned on the board as before: ingest updates it and backfills nothing
+{
+ "updated": [
+  "cmxbaevlr0000fw6nv2jd9z07"
+ ],
+ "backfilled": [],
+ "notFound": [],
+ "posts": [
+  {
+   "postId": "cmxbaevlr0000fw6nv2jd9z07",
+   "state": "PUBLISHED",
+   "publishDate": "2026-11-21T14:00:00.000Z",
+   "releaseURL": "https://x.com/sma66local/status/1991000000000000006",
+   "releaseId": "1991000000000000006",
+   "takingOff": false,
+   "latestStats": {
+    "impressions": 120,
+    "likes": 5
+   },
+   "statsUpdatedAt": "2026-12-06T03:34:05.513Z",
+   "statsUpdatedAtET": "Sat Dec 5, 2026 10:34 PM ET (03:34 UTC)",
+   "statsWindows": {
+    "1h": null,
+    "24h": null,
+    "7d": null
+   },
+   "statsHistory": "1 snapshots"
+  }
+ ]
+}
+HTTP 201
