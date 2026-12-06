@@ -1,0 +1,15 @@
+# SMA-76 browser run (2026-12-06T06:11:16Z), agent-browser, user viper@sma76.local on the throwaway stack
+AC1 logged out (no cookie): GET /write -> 307 to http://localhost:4276/auth
+AC1 logged in: http://localhost:4276/write, page heading 'Write', rail account '"T Tharshan"'
+AC3 Ctrl+K, type 'go to q', Enter -> http://localhost:4276/queue
+AC3 g then r -> http://localhost:4276/research
+AC3 g then w -> http://localhost:4276/write
+AC3 ? opens the sheet with 13 shortcuts: "Go to Write, Go to Queue, Go to Research, Go to Replies, Go to Weekly, Go to Media, Go to Insights, Command palette, Keyboard shortcuts, Collapse or expand the rail, Show or hide the side panel, Focus mode, New draft"
+AC3 g q and [ while the sheet is open -> http://localhost:4276/write, rail width 220
+AC3 typing ' gq?n[' in an input -> stays on http://localhost:4276/desk-kit, open dialogs 0, rail width 220, input value "viper_fx gq?n["
+AC3 opt-in: Ctrl+Enter in the editor textarea fires its shortcut: true
+Focus mode (Ctrl+.): rail shown false, side panel shown false
+Rail [ -> width 56
+Panel ] -> side panel shown false
+Toast with Undo shown: true
+AC4 Classic Postiz link -> http://localhost:4276/launches

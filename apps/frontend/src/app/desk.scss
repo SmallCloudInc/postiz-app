@@ -1,0 +1,108 @@
+// Desk design tokens (SMA-76).
+// Everything here is scoped under the `.desk` root class, so the old pages
+// never see these variables or rules. The Paper file "Postiz desk" holds the
+// same tokens (Foundations page); keep both in step.
+//
+// Light theme only in v1 (dark is designed in Paper, marked "later").
+// Tailwind maps `desk-*` colours to these variables (tailwind.config.cjs).
+
+@mixin desk-light {
+  --desk-bg: #ffffff;
+  --desk-surface: #f7f7f8;
+  --desk-subtle: #efeff1;
+  --desk-border: #e4e4e7;
+  --desk-text: #18181b;
+  --desk-muted: #5f5f69;
+  --desk-faint: #6e6e78;
+  --desk-accent: #2747d1;
+  --desk-accent-soft: #edf1ff;
+  --desk-on-accent: #ffffff;
+  --desk-success: #1d7a4c;
+  --desk-success-soft: #e6f4ec;
+  --desk-warning: #8f5f00;
+  --desk-warning-soft: #fff4db;
+  --desk-danger: #c2312b;
+  --desk-danger-soft: #fdecea;
+  --desk-scrim: rgba(24, 24, 27, 0.32);
+  --desk-shadow-sm: 0 1px 2px rgba(24, 24, 27, 0.06);
+  --desk-shadow-lg: 0 12px 32px rgba(24, 24, 27, 0.14);
+  color-scheme: light;
+}
+
+.desk {
+  @include desk-light;
+
+  // 4px spacing grid, radii and type scale. Plus Jakarta Sans ships
+  // weights 500 to 700, so 500 is the body weight.
+  --desk-radius-sm: 6px;
+  --desk-radius-md: 8px;
+  --desk-radius-lg: 12px;
+  --desk-column: 640px;
+  --desk-rail: 220px;
+  --desk-panel: 360px;
+
+  position: fixed;
+  inset: 0;
+  display: flex;
+  overflow: hidden;
+  background: var(--desk-bg);
+  color: var(--desk-text);
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 500;
+  text-align: start;
+  -webkit-font-smoothing: antialiased;
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  ::selection {
+    background: var(--desk-accent-soft);
+    color: var(--desk-text);
+  }
+
+  // One visible focus ring for every interactive element. global.scss sets
+  // `body * { outline: none !important }`, so this needs !important too
+  // (and wins on specificity). Fields that draw their own focus state opt
+  // out with data-desk-ring="off".
+  :focus-visible:not([data-desk-ring='off']) {
+    outline: 2px solid var(--desk-accent) !important;
+    outline-offset: 2px;
+  }
+
+  dialog {
+    color: inherit;
+  }
+
+  dialog::backdrop {
+    background: var(--desk-scrim);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@keyframes desk-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.desk .desk-skeleton {
+  animation: desk-pulse 1.6s ease-in-out infinite;
+}
