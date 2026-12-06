@@ -160,6 +160,8 @@ type ReviewCard = {
   source?: string;
   // set when ingest-stats gave a published post its card (SMA-66)
   backfilled?: true;
+  // set on the card of a post written in the desk (SMA-74)
+  origin?: 'compose';
 };
 // the card column of a reply suggestion, as plan-replies sent it
 type ReplyCard = {
@@ -255,7 +257,11 @@ export class ReviewsService {
         ? 'It was not found'
         : this.isReply(post.review?.card)
         ? 'It is a reply card, remove it with plan-replies'
-        : this.refuseToRemove(post.review?.status as ReviewStatus, post);
+        : this.refuseToRemove(
+            post.review?.status as ReviewStatus,
+            post,
+            post.review?.card
+          );
       if (reason) {
         errors.push({
           index: null,
@@ -412,7 +418,8 @@ export class ReviewsService {
       }
       const reason = this.refuseToRemove(
         card.status as ReviewStatus,
-        card.post
+        card.post,
+        card.card
       );
       if (reason) {
         skipped.push({
@@ -595,7 +602,11 @@ export class ReviewsService {
         ? 'It was not found'
         : !this.isReply(post.review?.card)
         ? 'It is not a reply card, remove it with plan-day'
-        : this.refuseToRemove(post.review?.status as ReviewStatus, post);
+        : this.refuseToRemove(
+            post.review?.status as ReviewStatus,
+            post,
+            post.review?.card
+          );
       if (reason) {
         errors.push({
           index: null,
@@ -1191,6 +1202,11 @@ export class ReviewsService {
         `Post ${postId} is a reply card, it has no hook variants`
       );
     }
+    if (this.isCompose(review.card)) {
+      throw new BadRequestException(
+        `Post ${postId} was written in the desk, it has no hook variants`
+      );
+    }
     const status = review.status as ReviewStatus;
     if (!REPLANNABLE_STATUSES.includes(status)) {
       throw new BadRequestException(
@@ -1238,6 +1254,11 @@ export class ReviewsService {
     if (!review) {
       throw new NotFoundException(`Post ${postId} has no review`);
     }
+    // a post written in the desk has no edit next to an original: its card
+    // takes the saved text as his text, and keeps its nominal slot
+    if (this.isCompose(review.card)) {
+      return this.saveComposeCard(orgId, postId, review.plannedSlot);
+    }
 
     // the editor saves HTML, the review keeps plain text like plan-day sends
     const text = this.plainText(review.post.content);
@@ -1274,6 +1295,45 @@ export class ReviewsService {
       ...(changed ? { approvedText: text } : {}),
       ...(moved ? { plannedSlot: review.post.publishDate } : {}),
     });
+  }
+
+  // Gives a post written in the desk its card, or brings the card up to
+  // date after another save (SMA-74), so it gets its stats wakes like any
+  // card. Called once the post itself is saved, queued or published: its
+  // text (the first part of a thread) is variant A and the original text,
+  // as plain text like the other cards keep; a draft's card is planned, a
+  // post taken out of drafts is scheduled. plannedSlot is the nominal slot
+  // he picked (now for Post now); the post's publishDate keeps the jittered
+  // time it goes out at. Only a card of the desk is written: a card planned
+  // on the board or given by ingest-stats is refused and left as it was.
+  async saveComposeCard(orgId: string, postId: string, plannedSlot: Date) {
+    const post = await this._reviewsRepository.getPostToCompose(orgId, postId);
+    if (!post || post.deletedAt) {
+      throw new NotFoundException(`Post ${postId} not found`);
+    }
+    if (post.parentPostId) {
+      throw new BadRequestException(
+        `Post ${postId} is part of a thread, its first post has the card`
+      );
+    }
+    if (post.review && !this.isCompose(post.review.card)) {
+      throw new BadRequestException(
+        `Post ${postId} has a card on the review board, it wasn't written in the desk`
+      );
+    }
+
+    const text = this.plainText(post.content);
+    const card: ReviewCard = { origin: 'compose' };
+    const review = await this._reviewsRepository.upsertCompose(orgId, postId, {
+      variants: JSON.stringify({ A: text }),
+      originalText: text,
+      status: post.state === 'DRAFT' ? 'planned' : 'scheduled',
+      plannedSlot,
+      card: JSON.stringify(card),
+    });
+
+    const { card: saved, ...rest } = review;
+    return { ...rest, ...this.fromCard(saved) };
   }
 
   // Approve day: the human go for a day on the board. Every single draft card
@@ -1314,7 +1374,11 @@ export class ReviewsService {
         continue;
       }
 
-      const reason = this.refuseToSchedule(status, post, review.plannedSlot);
+      // a post written in the desk is queued from the desk, at its jittered
+      // time, never at its card's slot
+      const reason = this.isCompose(review.card)
+        ? 'It was written in the desk, schedule it there'
+        : this.refuseToSchedule(status, post, review.plannedSlot);
       if (reason) {
         refused.push({
           postId: review.postId,
@@ -1446,6 +1510,9 @@ export class ReviewsService {
     if (!reply && isReply) {
       return `Post ${postId} is a reply card, plan it with plan-replies`;
     }
+    if (this.isCompose(post.review?.card)) {
+      return `Post ${postId} was written in the desk and can't be planned`;
+    }
     if (post.parentPostId) {
       return `Post ${postId} is part of a thread, only single posts can be planned`;
     }
@@ -1466,10 +1533,14 @@ export class ReviewsService {
       state: string;
       parentPostId: string | null;
       childrenPost: { id: string }[];
-    }
+    },
+    card: string | null | undefined
   ) {
     if (!status) {
       return 'It has no card on the review board';
+    }
+    if (this.isCompose(card)) {
+      return 'It was written in the desk';
     }
     if (!REMOVABLE_STATUSES.includes(status)) {
       return `It is ${status} on the review board`;
@@ -1491,6 +1562,7 @@ export class ReviewsService {
     card: {
       postId: string;
       status: string;
+      card: string | null;
       post: {
         state: string;
         parentPostId: string | null;
@@ -1506,7 +1578,10 @@ export class ReviewsService {
     if (postId) {
       return `${taken}: choose another slot for ${postId}`;
     }
-    if (!this.refuseToRemove(status, card.post)) {
+    if (this.isCompose(card.card)) {
+      return `${taken}, which was written in the desk and stays on the board`;
+    }
+    if (!this.refuseToRemove(status, card.post, card.card)) {
       return `${taken}: pass postId ${card.postId} to update that card, or replaceDay to replace the day`;
     }
     if (REPLANNABLE_STATUSES.includes(status)) {
@@ -1577,6 +1652,11 @@ export class ReviewsService {
     if (this.isReply(review.card)) {
       throw new BadRequestException(
         `Post ${postId} is a reply card, it has no slot to move`
+      );
+    }
+    if (this.isCompose(review.card)) {
+      throw new BadRequestException(
+        `Post ${postId} was written in the desk, move it there`
       );
     }
     if (
@@ -1936,6 +2016,8 @@ export class ReviewsService {
       notes: card.notes ?? null,
       source: card.source ?? null,
       backfilled: !!card.backfilled,
+      // compose for a post written in the desk, null for any other card
+      origin: card.origin ?? null,
     };
   }
 
@@ -1976,6 +2058,8 @@ export class ReviewsService {
       // already_replied once another reply to its post was sent
       flags: this.parse(flags, []),
       ...this.fromReplyCard(card),
+      // only post cards are written in the desk
+      origin: null as ReviewCard['origin'] | null,
       ...this.stats(
         this.parse(review.latestStats, null),
         review.statsUpdatedAt,
@@ -2042,6 +2126,11 @@ export class ReviewsService {
   // a reply suggestion's card, planned by plan-replies
   private isReply(value: string | null | undefined) {
     return this.parse<{ kind?: string }>(value ?? null, {}).kind === 'reply';
+  }
+
+  // the card of a post written in the desk, see saveComposeCard
+  private isCompose(value: string | null | undefined) {
+    return this.parse<ReviewCard>(value ?? null, {}).origin === 'compose';
   }
 
   private toReplyCard(item: PlanReplyDto) {
