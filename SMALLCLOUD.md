@@ -244,6 +244,9 @@ A calm, writing-first frontend beside the classic one, in the same Next app, on 
   - **Verified followers and Verified progress** (toward 500K) are the figures entered on Weekly, the one with the newest `verifiedAsOf`. The two figures of a week share that date, so saving an old week again makes its figures the newest.
   - **Slots by weekday:** average impressions per original, by its planned time's nearest posting slot that day.
   - Tests: `pnpm exec vitest run libraries/nestjs-libraries/src/database/prisma/insights`. No Prisma schema change.
+- **Weekly (SMA-88).** `/weekly?week=<Monday>`, Social's review of a week and his verified progress. Code: `components/desk/weekly/`. Without `week`, the newest week with a review; any other day opens its week.
+  - **Verified box:** verified impressions and followers he types in from X's creator dashboard, with an "as of" date. X's figure is a rolling window: the bars toward 500,000 and 500 show the latest snapshot, and weeks are never added up. The trend shows every snapshot. An entry is saved on the week of its "as of" day, whichever week is open. A week holds one snapshot, so a second entry in a week replaces the first (the box says so); clearing both figures removes it.
+  - **Review:** the sections of Social's payload (names under Weekly reviews below). One that is missing or of another shape is hidden, as is a table column no post has a value for. Posts link to X by their `url`, else by tweet id, so posts made in the X app link too. Charts are native SVG.
 - **Settings (SMA-81).** `/write/settings` (`/settings` is classic's), from the rail's Settings link or ⌘K. It shows:
   - every channel with its status (Connected, Disconnected, Setup not finished, Disabled), with Reconnect;
   - a Connect a channel dialog;
@@ -285,7 +288,13 @@ Storage and routes for the X growth desk: research items Social pushes for an ET
 ### Weekly reviews
 
 - **Push** `PUT /public/v1/weekly-reviews/:weekStart`: `{ payload: { ... }, integrationId? }`. `weekStart` is the week's ET Monday, `YYYY-MM-DD`. One row per organization, channel and week: a push creates it or replaces its `payload`, and writes nothing else. `verifiedImpressions`, `verifiedFollowers` and `verifiedAsOf` in the body are refused, so a push never sets or clears them.
-- **Read** `GET /public/v1/weekly-reviews/:weekStart`: `{ id, weekStart, integrationId, payload, verifiedImpressions, verifiedFollowers, verifiedAsOf, createdAt, updatedAt }`, so Social can track its pace toward 500K with the verified figures; 404 when the week has no row.
+- **Read** `GET /public/v1/weekly-reviews/:weekStart`: `{ id, weekStart, integrationId, payload, verifiedImpressions, verifiedFollowers, verifiedAsOf, createdAt, updatedAt }`, so Social can track its pace toward 500K with the verified figures; 404 when the week has no row. It also has `verifiedSnapshots`: `[{ weekStart, verifiedImpressions, verifiedFollowers, verifiedAsOf }]`, every week's entry, oldest first, whichever week is read (SMA-88, approved by Tharshan 2026-12-06). The figures are a rolling window: compare snapshots, never add them up.
+- **Payload sections the Weekly page shows** (all optional; the API still takes any JSON object):
+  - `totals` `{ originalAndQuotePosts, publicImpressions, averagePublicImpressions }`, `medianImpressions30d` (a number: his 30-day median), `capturedAtET`, and the notes `impressionsNote`, `scope`, `source`.
+  - `posts`: `[{ id, url, createdAt, slotET, summary, publicImpressions, topic, type (else kind), hookShape, length, media, trend, medianMultiple, weightedScore, note }]`. `id` is the tweet id, as a string. Without `medianMultiple` the page divides by `medianImpressions30d`.
+  - `top` and `bottom`: up to 3 `{ id, reason }` each, `id` being one of `posts`. Without them, `bestPost` and `worstPost`.
+  - `patterns` (`{ pattern, evidence }`), `hookIdeas` (5, `{ hook, why }`), `proposedChanges` (3, `{ change, why }`), `lastWeekChanges` (3, `{ change, result }`), `learnings` (`{ title, status }`): lists of these objects or of plain text.
+  - `repliesLine`: one line on replies.
 
 ### Session routes (the desk pages)
 
@@ -293,8 +302,9 @@ Signed in with a Postiz session; the API key doesn't reach them.
 
 - `GET /research?date=&kind=&status=&cursor=` and `GET /research/:id`: the Research (`kind=post`) and Replies (`kind=reply`) pages, the same shape as the API.
 - `PATCH /research/:id` `{ status, usedPostId? }`: his decision, used (with the post it became), dismissed, or back to new, on an item in any status (the API key can't reopen one). A status that isn't one of the three is a 400.
-- `GET /weekly-reviews/:weekStart`: the Weekly page.
-- `PUT /weekly-reviews/:weekStart/verified` `{ verifiedImpressions?, verifiedFollowers?, verifiedAsOf? }`: the verified box. Writes only these fields (at least one figure; `verifiedAsOf` is now by default, not in the future), creating the week's row if Social hasn't pushed it yet, and never touches `payload`.
+- `GET /weekly-reviews`: `{ latestReview, verifiedSnapshots }`, the newest week with a payload and every snapshot, so a week without a row still shows progress.
+- `GET /weekly-reviews/:weekStart`: the Weekly page, the same shape as the API.
+- `PUT /weekly-reviews/:weekStart/verified` `{ verifiedImpressions?, verifiedFollowers?, verifiedAsOf? }`: the verified box. Writes only these fields (at least one of the two; one left out is kept, `null` clears it; `verifiedAsOf` is now by default, not in the future), creating the week's row if Social hasn't pushed it yet, and never touches `payload`.
 
 ### Deploying it
 
