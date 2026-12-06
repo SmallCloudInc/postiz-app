@@ -333,6 +333,8 @@ export const DeskWrite: FC = () => {
   // autosave: a moment after he stops typing
   useEffect(() => {
     if (JSON.stringify(payload(doc)) === savedRef.current) {
+      // back to what the server has, e.g. a post moved down and up again
+      setStatus((s) => (s === 'unsaved' ? 'saved' : s));
       return;
     }
     if (status !== 'new' || !isEmpty(doc)) {
@@ -609,8 +611,8 @@ export const DeskWrite: FC = () => {
             role="status"
             className={
               status === 'error'
-                ? 'text-desk-danger font-[600] max-w-[360px] truncate'
-                : 'text-desk-muted font-[500]'
+                ? 'text-desk-danger font-[600] max-w-[140px] sm:max-w-[360px] truncate'
+                : 'hidden sm:inline text-desk-muted font-[500]'
             }
           >
             {statusText}
