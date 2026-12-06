@@ -213,6 +213,52 @@ export class ReviewsRepository {
     });
   }
 
+  // the posts ingest-stats can give a card: published, not deleted, a whole
+  // post rather than a thread reply, and no card yet
+  getPublishedPostsWithoutReview(orgId: string, ids: string[]) {
+    return this._post.model.post.findMany({
+      where: {
+        organizationId: orgId,
+        id: { in: ids },
+        state: 'PUBLISHED',
+        deletedAt: null,
+        parentPostId: null,
+        review: null,
+      },
+      select: {
+        id: true,
+        content: true,
+        publishDate: true,
+      },
+    });
+  }
+
+  // A card for a published post that never had one, so its stats have
+  // somewhere to go. Only the review row is written: the post's text, state
+  // and date stay as they are. A card created in between is left as it is.
+  createBackfilledReview(
+    orgId: string,
+    postId: string,
+    data: {
+      variants: string;
+      originalText: string;
+      plannedSlot: Date;
+      card: string;
+    }
+  ) {
+    return this._postReview.model.postReview.upsert({
+      where: { postId },
+      create: {
+        ...data,
+        postId,
+        organizationId: orgId,
+        status: 'scheduled',
+      },
+      update: {},
+      select: { postId: true },
+    });
+  }
+
   // the latest stats of the cards planned in a period, what the taking-off
   // rule compares a post with
   getStatsBaseline(orgId: string, from: Date, to: Date) {
