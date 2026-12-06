@@ -1,0 +1,52 @@
+# SMA-97 browser run: agent-browser (Chromium) 1440x900, user sma97@example.com, branch 8e260e95
+
+## Connect dialog (bug 1: focus and keys, bug 3: stale search)
+open Connect: dialogs=[Connect a channel] focused="input \"Search platforms\""
+type l, i, n: path=/write/settings search="lin" platforms="LinkedIn,LinkedIn Page"
+Esc: dialogs=[none] path=/write/settings
+reopen Connect: search='' platforms listed=23 focused="input \"Search platforms\""
+n with focus off the search, dialog open: path=/write/settings dialogs=[Connect a channel]
+g then q: path=/write/settings dialogs=[Connect a channel]
+?: dialogs=[Connect a channel]
+Esc: dialogs=[none]
+
+## Delete confirm on Media (bug 1)
+panel preview: "review-card.png"
+Delete opens: dialogs=[Delete review-card.png?] focused="div"
+g then q: path=/library dialogs=[Delete review-card.png?]
+?: dialogs=[Delete review-card.png?] (count 1)
+n: path=/library dialogs=[Delete review-card.png?]
+[: rail collapsed=null
+Esc: dialogs=[none], panel still "review-card.png"
+
+## ? sheet over the media preview (bug 2) and its three columns
+? over the panel preview: dialogs=[Keyboard shortcuts]
+sheet columns: "Global: Go to Write, Go to Queue, Go to Research, Go to Replies, Go to Weekly, Go to Media, Go to Insights, Upload media, Command palette, Keyboard shortcuts, Collapse or expand the rail, Show or hide the side panel, Close the preview || Editor: Focus mode || Lists: New draft"
+g then w with the sheet open: path=/library
+Esc: dialogs=[none], panel still "review-card.png"
+Esc again (no dialog): panel open=false
+
+## Media details as a dialog (below 1024px), then the sheet from the palette
+details dialog: dialogs=[Media details]
+?: dialogs=[Media details]
+g then q: path=/library
+Esc: dialogs=[none]
+Ctrl+K: dialogs=[Command palette] focused="input \"Search or jump to\""
+Ctrl+K again in the palette: dialogs=[Command palette] (count 1)
+Esc: dialogs=[none]
+
+## Media picker search focus (/desk-kit)
+picker: dialogs=[Add image] focused="input \"Search media\""
+n: path=/desk-kit search="n"
+Esc (a search input clears its text first, as in every browser): dialogs=[Add image] search=''
+Esc again: dialogs=[none]
+
+## No dialog open: shortcuts work
+n: path=/write
+g then q: path=/queue
+g then m: path=/library
+?: dialogs=[Keyboard shortcuts]
+Esc: dialogs=[none]
+[: rail collapsed="1"
+[ again: rail collapsed="0"
+done
