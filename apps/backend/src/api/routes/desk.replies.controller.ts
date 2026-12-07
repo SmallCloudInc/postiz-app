@@ -37,6 +37,12 @@ export class DeskRepliesController {
     return this._deskRepliesService.getReplies(org.id, query);
   }
 
+  // the post he would answer, read from its platform (cached)
+  @Get('/:id/post')
+  getPost(@GetOrgFromRequest() org: Organization, @Param('id') id: string) {
+    return this._deskRepliesService.getPost(org.id, id);
+  }
+
   // dismissed, or open again; never while its reply is queued or sent
   @Patch('/:id')
   decide(

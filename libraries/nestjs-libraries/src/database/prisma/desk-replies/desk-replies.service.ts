@@ -15,6 +15,7 @@ import { QUEUE_LOCK_MINUTES } from '@gitroom/nestjs-libraries/database/prisma/co
 import { GrowthDeskService } from '@gitroom/nestjs-libraries/database/prisma/growth-desk/growth-desk.service';
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
 import { ReviewsService } from '@gitroom/nestjs-libraries/database/prisma/reviews/reviews.service';
+import { SourcePostsService } from '@gitroom/nestjs-libraries/database/prisma/source-posts/source-posts.service';
 import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 import {
   DecideDeskReplyDto,
@@ -51,7 +52,8 @@ export class DeskRepliesService {
     private _reviewsService: ReviewsService,
     private _composeSlotsService: ComposeSlotsService,
     private _integrationService: IntegrationService,
-    private _integrationManager: IntegrationManager
+    private _integrationManager: IntegrationManager,
+    private _sourcePostsService: SourcePostsService
   ) {}
 
   // An ET day's threads, each with when it was posted and his reply, if any.
@@ -87,6 +89,21 @@ export class DeskRepliesService {
         }))
         // an idea that became a post of its own is not a reply
         .filter((item) => item.kind === 'reply' || item.reply),
+    };
+  }
+
+  // the post a thread starts from, null when it can't be read
+  async getPost(orgId: string, id: string) {
+    const item = await this.replyItem(orgId, id);
+    if (item.kind === 'post') {
+      await this.checkSourcePost(orgId, item);
+    }
+    return {
+      post: await this._sourcePostsService.getSourcePost(
+        orgId,
+        item.integrationId,
+        item.targetPostId
+      ),
     };
   }
 

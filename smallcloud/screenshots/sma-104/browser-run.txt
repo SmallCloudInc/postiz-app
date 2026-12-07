@@ -1,0 +1,29 @@
+# SMA-104 browser run 2026-12-06T22:39:01Z: agent-browser (Chromium) 1440x900, user sma104@example.com
+browser fetch https://platform.twitter.com/: "failed: Failed to fetch"
+browser fetch https://api.x.com/: "failed: Failed to fetch"
+browser fetch https://x.com/: "failed: Failed to fetch"
+browser fetch https://pbs.twimg.com/: "failed: Failed to fetch"
+browser fetch https://cdn.syndication.twimg.com/: "failed: Failed to fetch"
+## widgets.js blocked: link cards, the composer works while the reads are pending
+early: "[\"post: Ada Kowalski | @adak · Sun, Dec 6, 5:03 PM ET | Open thread | 30 days of agent-drafted pos\",\"link: G | @goneposter | The post can’t be shown here | Open thread\",\"link: M | @miao | The post can’t be shown here | Open thread\",\"post: JR | J. Reyes | @jreyes · Sun, Dec 6, 4:18 PM ET | Open thread | Calendars are where post \",\"loading: S | @samdev | Open thread\"]"
+box: "typed while posts load"
+after: "[\"post: Ada Kowalski | @adak · Sun, Dec 6, 5:03 PM ET | Open thread | 30 days of agent-drafted pos\",\"link: G | @goneposter | The post can’t be shown here | Open thread\",\"link: M | @miao | The post can’t be shown here | Open thread\",\"post: JR | J. Reyes | @jreyes · Sun, Dec 6, 4:18 PM ET | Open thread | Calendars are where post \",\"link: S | @samdev | The post can’t be shown here | Open thread\"]"
+## widgets.js stubbed
+states: "[\"post: Ada Kowalski | @adak · Sun, Dec 6, 5:03 PM ET | Open thread | 30 days of agent-drafted pos\",\"link: G | @goneposter | The post can’t be shown here | Open thread\",\"official: Show more | Open thread\",\"post: JR | J. Reyes | @jreyes · Sun, Dec 6, 4:18 PM ET | Open thread | Calendars are where post \",\"link: S | @samdev | The post can’t be shown here | Open thread\"]"
+stub calls: "[{\"id\":\"2129694617904349404\",\"options\":{\"theme\":\"light\",\"conversation\":\"none\",\"dnt\":true}},{\"id\":\"2129571305366749333\",\"options\":{\"theme\":\"light\",\"conversation\":\"none\",\"dnt\":true}},{\"id\":\"2129677001827549555\",\"options\":{\"theme\":\"light\",\"conversation\":\"none\",\"dnt\":true}}]"
+syndication reads by this reload: 2 (the failed and the unanswered one; the others are in Redis)
+Redis: sourcePost:x:2129687068157149222 ttl 86378,sourcePost:x:2129694617904349404 ttl 3578,sourcePost:x:2129698392777949111 ttl 86378
+selected: "Ada Kowalski\n@adak · Sun, Dec "
+Show more: full text true, button "Show less", text height 210
+long post: " asks what goes next, which is a question you can…\n\nLong post, the rest is on X ↗\nVideo\n\n96 likes · 14 replies"
+one mouse click on an unselected row's Show more: "Show less", its row selected true
+click on X's embed: row "2 of 5, focus on BODY"
+then k: row "1 of 5, focus on BODY"
+then j: row "2 of 5, focus on BODY"
+## Composer: Send now, Later, Dismiss
+Ctrl+Enter: "Send this reply now? | It is posted publicly, as a reply to @adak. | The no button did more than any prompt. | Cancel | Send reply"
+sent before confirm: 0
+sent after confirm: 1; {"at":"2026-12-06T22:40:07.261Z","call":"POST /2/tweets","body":{"text":"The no button did more than any prompt.","reply":{"in_reply_to_tweet_id":"2129698392777949111"},"made_with_ai":false,"paid_partnership":false},"answered":"1996079000000000001"}
+L: "Schedule this reply? | To @jreyes, in the Sun, Dec 6, 8 PM ET slot, 3 to 18 minutes after it. | A queue asks one question: what goes next? | Cancel | Schedule reply"
+stored: adak used PUBLISHED,goneposter new no post,jreyes used QUEUE,miao new no post,samdev dismissed no post
+X API reads to show a post: 0; syndication reads sent headers: 0

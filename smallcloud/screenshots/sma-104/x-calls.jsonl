@@ -1,0 +1,14 @@
+{"at":"2026-12-06T22:39:01.311Z","call":"POST /2/tweets","body":{"text":"sma104 guard check, never sent"},"answered":"1996079000000000001"}
+{"at":"2026-12-06T22:39:01.379Z","call":"GET https://upload.twitter.com/1.1/media/upload.json","refused":true}
+{"at":"2026-12-06T22:39:16.987Z","call":"syndication 2129698392777949111","token":"55un7oyks7n","headers":[]}
+{"at":"2026-12-06T22:39:16.988Z","call":"syndication 2129694617904349404","token":"55umsbntfsh","headers":[]}
+{"at":"2026-12-06T22:39:16.988Z","call":"syndication 2129677001827549555","token":"55ukslllttg","headers":[]}
+{"at":"2026-12-06T22:39:16.990Z","call":"syndication 2129571305366749333","token":"55u8u98c5zj","headers":[]}
+{"at":"2026-12-06T22:39:16.998Z","call":"syndication 2129687068157149222","token":"55ulxl2aqy","headers":[]}
+{"at":"2026-12-06T22:39:27.076Z","call":"syndication 2129571305366749333","token":"55u8u98c5zj","headers":[]}
+{"at":"2026-12-06T22:39:27.076Z","call":"syndication 2129677001827549555","token":"55ukslllttg","headers":[]}
+{"at":"2026-12-06T22:39:43.554Z","call":"API GET /2/tweets/2129698392777949111","for":"send check"}
+{"at":"2026-12-06T22:39:46.107Z","call":"API GET /2/tweets/2129698392777949111","for":"send check"}
+{"at":"2026-12-06T22:40:07.261Z","call":"POST /2/tweets","body":{"text":"The no button did more than any prompt.","reply":{"in_reply_to_tweet_id":"2129698392777949111"},"made_with_ai":false,"paid_partnership":false},"answered":"1996079000000000001"}
+{"at":"2026-12-06T22:40:11.698Z","call":"API GET /2/tweets/2129687068157149222","for":"send check"}
+{"at":"2026-12-06T22:40:14.228Z","call":"API GET /2/tweets/2129687068157149222","for":"send check"}

@@ -138,6 +138,7 @@ const setup = () => {
     createPost: vi.fn(async (..._args: any[]) => [{ postId: 'reply-1' }]),
     startWorkflow: vi.fn(async () => undefined),
   };
+  const getSourcePost = vi.fn(async () => ({ id: '42' }));
   const service = new DeskRepliesService(
     new GrowthDeskService(deskRepository as any),
     new ReviewsService(reviewsRepository as any, posts as any),
@@ -151,7 +152,8 @@ const setup = () => {
           return id ? { quote_tweet_id: id } : undefined;
         },
       }),
-    } as any
+    } as any,
+    { getSourcePost } as any
   );
   const growthDesk = new GrowthDeskService(deskRepository as any);
   // a post idea from Research, with an X post as its source (SMA-103)
@@ -169,6 +171,7 @@ const setup = () => {
   const setPostState = (state: string) => (postState = state);
   return {
     service,
+    getSourcePost,
     row,
     reviewsRepository,
     posts,
@@ -446,5 +449,18 @@ describe('DeskRepliesService', () => {
       'session'
     );
     expect(row.status).toBe('new');
+  });
+
+  it('shows the post of a thread or an idea, never one its link is not for', async () => {
+    const { service, idea, getSourcePost } = setup();
+    expect(await service.getPost('org', 'item')).toEqual({ post: { id: '42' } });
+    expect(getSourcePost).toHaveBeenCalledWith('org', 'desk-x', '42');
+    idea();
+    expect(await service.getPost('org', 'item')).toEqual({ post: { id: '42' } });
+    idea('https://example.com/42');
+    await expect(service.getPost('org', 'item')).rejects.toThrow(
+      UnprocessableEntityException
+    );
+    expect(getSourcePost).toHaveBeenCalledTimes(2);
   });
 });

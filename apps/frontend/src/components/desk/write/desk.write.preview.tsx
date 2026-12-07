@@ -16,7 +16,7 @@ import {
 import { ResearchItem } from '@gitroom/frontend/components/desk/write/desk.write.data';
 
 // mentions, hashtags and links in the accent colour, as X shows them
-const highlight = (text: string): ReactNode[] =>
+export const highlight = (text: string): ReactNode[] =>
   text.split(/((?:https?:\/\/\S+)|(?:[@#][A-Za-z0-9_]+))/g).map((piece, i) =>
     i % 2 ? (
       <span key={i} className="text-desk-accent">
