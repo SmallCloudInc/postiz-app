@@ -1,12 +1,13 @@
 'use client';
 
-import { FC, useEffect, useMemo, useRef, useState } from 'react';
+import { FC, useEffect, useId, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { DeskIcon } from '@gitroom/frontend/components/desk/desk.icons';
 import { DeskAutosizeTextarea } from '@gitroom/frontend/components/desk/ui/autosize.textarea';
 import { DeskButton } from '@gitroom/frontend/components/desk/ui/button';
 import { DeskBadge } from '@gitroom/frontend/components/desk/ui/chip';
+import { DeskDialog } from '@gitroom/frontend/components/desk/ui/dialog';
 import { DeskEmptyState, DeskSkeleton } from '@gitroom/frontend/components/desk/ui/feedback';
 import { DeskIconButton } from '@gitroom/frontend/components/desk/ui/icon.button';
 import { DeskIdeaWaiting } from '@gitroom/frontend/components/desk/ideas/desk.idea.waiting';
@@ -56,6 +57,18 @@ export const DeskIdeaNotes: FC<{
     panel.current?.focus({ preventScroll: true });
   };
 
+  // Remove all: the run he is asked about
+  const [removing, setRemoving] = useState<{ id: string; title: string; notes: IdeaNote[] } | null>(null);
+  const removeAll = async () => {
+    setBusy(true);
+    await change('DELETE', `/${idea.id}/notes?requestId=${encodeURIComponent(removing!.id)}`);
+    setRemoving(null);
+    await reload();
+    setBusy(false);
+    // the button he pressed is gone with its notes
+    panel.current?.focus({ preventScroll: true });
+  };
+
   // newest run first, then his own notes
   const groups = useMemo(() => {
     const runs = [...new Set(idea.notes.filter((n) => n.requestId).map((n) => n.requestId))];
@@ -75,8 +88,6 @@ export const DeskIdeaNotes: FC<{
         : []),
     ];
   }, [idea.notes, t]);
-  // one plain run needs no heading
-  const headings = waiting || groups.length > 1 || !!groups[0]?.notes[0].guidance;
 
   return (
     <section
@@ -163,16 +174,14 @@ export const DeskIdeaNotes: FC<{
 
       {groups.map((group) => (
         <div key={group.id} data-note-group={group.id}>
-          {headings && (
-            <h3 className="pt-[6px] flex items-center gap-[8px] text-[13px] leading-[18px] font-[700] text-desk-text">
-              <span className="min-w-0 break-words">{group.title}</span>
-              <span className="font-[600] text-desk-muted">{group.notes.length}</span>
-              {group.latest && !waiting && (
-                <span className="ms-auto">
-                  <DeskBadge tone="success">{t('desk_idea_new_notes', 'New')}</DeskBadge>
-                </span>
-              )}
-            </h3>
+          {/* his own notes need no heading when they are all there is */}
+          {(group.id !== 'mine' || waiting || groups.length > 1) && (
+            <GroupHeading
+              title={group.title}
+              count={group.notes.length}
+              latest={group.latest && !waiting}
+              onRemove={group.id === 'mine' ? undefined : () => setRemoving(group)}
+            />
           )}
           <ul>
             {group.notes.map((note) => (
@@ -182,7 +191,96 @@ export const DeskIdeaNotes: FC<{
         </div>
       ))}
       <AddNote ideaId={idea.id} reload={reload} />
+      <DeskDialog
+        open={!!removing}
+        onClose={() => !busy && setRemoving(null)}
+        role="alertdialog"
+        title={
+          removing?.notes.length === 1
+            ? t('desk_idea_remove_title_one', 'Remove 1 note?')
+            : t('desk_idea_remove_title', 'Remove {{count}} notes?', { count: removing?.notes.length })
+        }
+        description={t('desk_idea_remove_text', 'This can’t be undone. Other notes stay.')}
+        footer={
+          <>
+            <DeskButton disabled={busy} onClick={() => setRemoving(null)}>
+              {t('desk_cancel', 'Cancel')}
+            </DeskButton>
+            <DeskButton variant="danger" loading={busy} onClick={removeAll}>
+              {t('desk_idea_remove_all', 'Remove all')}
+            </DeskButton>
+          </>
+        }
+      >
+        <p className="text-[14px] font-[500] text-desk-text line-clamp-2 break-words">{removing?.title}</p>
+      </DeskDialog>
     </section>
+  );
+};
+
+// One small line over a group of notes (SMA-119). Guidance too long for it is
+// cut, and pressing the line shows all of it.
+const GroupHeading: FC<{ title: string; count: number; latest: boolean; onRemove?: () => void }> = ({
+  title,
+  count,
+  latest,
+  onRemove,
+}) => {
+  const t = useT();
+  const id = useId();
+  const text = useRef<HTMLSpanElement>(null);
+  const [cut, setCut] = useState(false);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    // all of it shows while open: nothing to measure
+    if (open) {
+      return;
+    }
+    const el = text.current!;
+    const observer = new ResizeObserver(() => setCut(el.scrollWidth > el.clientWidth));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [open]);
+  return (
+    <div className="pt-[6px] flex items-start gap-[8px] text-[12px] leading-[18px] font-[600] text-desk-muted">
+      <h3 className="group relative min-w-0 py-[5px] flex gap-[6px]">
+        <span
+          ref={text}
+          id={id}
+          className={clsx('min-w-0', open ? 'whitespace-pre-wrap break-words' : 'truncate', cut && 'group-hover:text-desk-text')}
+        >
+          {title}
+        </span>
+        <span className="shrink-0">{count}</span>
+        {cut && (
+          // covers the whole line
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-label={t('desk_idea_full_guidance', 'Show full text')}
+            onClick={() => setOpen(!open)}
+            className="h-[18px] shrink-0 rounded-[4px] group-hover:text-desk-text after:absolute after:inset-0"
+          >
+            <DeskIcon name="chevron" size={14} className={clsx(open && 'rotate-180')} />
+          </button>
+        )}
+      </h3>
+      {latest && (
+        <span className="h-[28px] shrink-0 flex items-center">
+          <DeskBadge tone="success">{t('desk_idea_new_notes', 'New')}</DeskBadge>
+        </span>
+      )}
+      {!!onRemove && (
+        <button
+          type="button"
+          aria-describedby={id}
+          onClick={onRemove}
+          className="ms-auto h-[28px] px-[6px] shrink-0 rounded-[6px] whitespace-nowrap hover:text-desk-danger hover:bg-desk-subtle"
+        >
+          {t('desk_idea_remove_all', 'Remove all')}
+        </button>
+      )}
+    </div>
   );
 };
 
