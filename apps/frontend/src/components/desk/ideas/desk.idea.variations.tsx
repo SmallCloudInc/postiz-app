@@ -167,7 +167,8 @@ const VariationsPage: FC<{ idea: IdeaDetail; reload: () => Promise<unknown> }> =
         {waiting && (
           <DeskIdeaWaiting
             request={request!}
-            title={t('desk_idea_writing', 'Grok Bot is writing: {{template}}', { template: asked?.name || '' })}
+            title={t('desk_idea_writing_variations', 'Writing variations…')}
+            detail={[asked?.name, request!.direction].filter(Boolean).join(' · ')}
             busy={busy}
             onCancel={() => act('DELETE')}
             onRetry={() => act('POST', { template: request!.template, direction: request!.direction || '' })}

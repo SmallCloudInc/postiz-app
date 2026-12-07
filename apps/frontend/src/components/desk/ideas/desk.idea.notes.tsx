@@ -102,7 +102,8 @@ export const DeskIdeaNotes: FC<{
         <>
           <DeskIdeaWaiting
             request={request!}
-            title={request!.guidance || t('desk_idea_gathering_plain', 'Gathering notes about your idea')}
+            title={t('desk_idea_gathering', 'Gathering notes…')}
+            detail={request!.guidance}
             busy={busy}
             onCancel={cancel}
             onRetry={() => ask(request!.guidance || '')}
