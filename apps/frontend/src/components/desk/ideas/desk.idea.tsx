@@ -21,7 +21,8 @@ import {
   isVideoMedia,
   useDeskMediaUpload,
 } from '@gitroom/frontend/components/desk/media/desk.media.grid';
-import { DeskMediaPicker } from '@gitroom/frontend/components/desk/media/desk.media.picker';
+import { useDeskImagesEnabled } from '@gitroom/frontend/components/desk/media/desk.media.generate';
+import { DeskMediaPicker, PickerTab } from '@gitroom/frontend/components/desk/media/desk.media.picker';
 import { WriteMedia } from '@gitroom/frontend/components/desk/write/desk.write.data';
 import { DeskIdeaTemplates, useIdeaTemplates } from '@gitroom/frontend/components/desk/ideas/desk.idea.templates';
 import { DeskIdeaNotes } from '@gitroom/frontend/components/desk/ideas/desk.idea.notes';
@@ -34,6 +35,7 @@ import {
   useIdea,
   useIdeaChange,
   useIdeaColumns,
+  useIdeaImageSources,
 } from '@gitroom/frontend/components/desk/ideas/desk.ideas.data';
 
 // a moment after he stops typing
@@ -294,7 +296,7 @@ const IdeaPage: FC<{ idea: IdeaDetail; mutate: KeyedMutator<IdeaDetail> }> = ({ 
             />
           </div>
           <IdeaLabels labels={idea.labels} onChange={(labels) => update({ labels })} />
-          <IdeaImages media={idea.media} onChange={(media) => update({ media })} />
+          <IdeaImages idea={idea} media={idea.media} onChange={(media) => update({ media })} />
           <IdeaVariationsSummary idea={idea} onChoose={() => setPicking('build_log')} />
         </div>
         <DeskIdeaNotes idea={idea} reload={reload} beforeAsk={save} />
@@ -443,12 +445,19 @@ const IdeaLabels: FC<{ labels: string[]; onChange: (labels: string[]) => void }>
   );
 };
 
-// The idea's images, through the same library and upload as Write
-const IdeaImages: FC<{ media: WriteMedia[]; onChange: (media: WriteMedia[]) => void }> = ({ media, onChange }) => {
+// The idea's images, through the same picker and upload as Write
+const IdeaImages: FC<{
+  idea: IdeaDetail;
+  media: WriteMedia[];
+  onChange: (media: WriteMedia[]) => void;
+}> = ({ idea, media, onChange }) => {
   const t = useT();
   const toast = useDeskToast();
   const mediaDirectory = useMediaDirectory();
-  const [picking, setPicking] = useState(false);
+  const canGenerate = useDeskImagesEnabled();
+  const imageSources = useIdeaImageSources();
+  // the tab the picker opens on
+  const [picking, setPicking] = useState<PickerTab | null>(null);
   const room = MAX_IMAGES - media.length;
   // the uploader keeps the first render's callback, so it reads these
   const latest = useRef({ media, onChange });
@@ -502,7 +511,7 @@ const IdeaImages: FC<{ media: WriteMedia[]; onChange: (media: WriteMedia[]) => v
             <button
               type="button"
               disabled={upload.uploading}
-              onClick={() => setPicking(true)}
+              onClick={() => setPicking('generate')}
               className={clsx(
                 'w-[130px] h-[130px] flex flex-col items-center justify-center gap-[6px] rounded-[10px] border border-dashed text-[13px] font-[600] text-desk-muted hover:text-desk-text',
                 isDragActive ? 'border-desk-accent bg-desk-accent-soft' : 'border-[#c9c9cf]'
@@ -525,7 +534,12 @@ const IdeaImages: FC<{ media: WriteMedia[]; onChange: (media: WriteMedia[]) => v
             {upload.uploading ? t('desk_media_uploading', 'Uploading') : t('desk_idea_drop_images', 'Drop images here')}
           </span>
           <span className="flex gap-[8px]">
-            <DeskButton onClick={() => setPicking(true)}>{t('desk_media_picker_library', 'Library')}</DeskButton>
+            {canGenerate && (
+              <DeskButton onClick={() => setPicking('generate')}>
+                ✦ {t('desk_media_picker_generate', 'Generate')}
+              </DeskButton>
+            )}
+            <DeskButton onClick={() => setPicking('library')}>{t('desk_media_picker_library', 'Library')}</DeskButton>
             <DeskButton disabled={upload.uploading} onClick={upload.openFileDialog}>
               {t('desk_media_picker_upload', 'Upload')}
             </DeskButton>
@@ -535,8 +549,16 @@ const IdeaImages: FC<{ media: WriteMedia[]; onChange: (media: WriteMedia[]) => v
       <DeskMediaPicker
         addLabel={t('desk_media_picker_add_idea', 'Add to idea')}
         dropHint={t('desk_media_picker_drop_hint_idea', 'They go into your media library and are picked for this idea.')}
-        open={picking}
-        onClose={() => setPicking(false)}
+        open={!!picking}
+        initialTab={picking || undefined}
+        generate={{
+          scope: idea.id,
+          title: idea.notes.some((note) => note.included)
+            ? t('desk_generate_from_idea_notes', 'Based on this idea and its notes')
+            : t('desk_generate_from_idea', 'Based on this idea'),
+          sources: imageSources(idea),
+        }}
+        onClose={() => setPicking(null)}
         max={Math.max(1, room)}
         limitHint={t('desk_idea_image_limit', 'up to 4 images')}
         onSelect={add}

@@ -190,6 +190,17 @@ export const useReleaseLink = (postId: string | null) => {
   );
 };
 
+// the text of the post a draft quotes, for Generate in the image picker; null
+// when it can't be read
+export const useQuotedText = (postId: string | null) => {
+  const load = useLoad();
+  return useSWR<{ text: string | null }>(
+    postId ? `/desk-images/quote/${encodeURIComponent(postId)}` : null,
+    load,
+    { revalidateOnFocus: false }
+  );
+};
+
 // the media file Write was opened with (/write?media=<id>, from Media's
 // "Use in new post")
 export const useLinkedMedia = (id: string | null) => {

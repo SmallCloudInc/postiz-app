@@ -5,6 +5,7 @@ import useSWR from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useDeskToast } from '@gitroom/frontend/components/desk/ui/toast';
+import { DeskImageSource } from '@gitroom/frontend/components/desk/media/desk.media.generate';
 import {
   ComposeView,
   readError,
@@ -153,6 +154,38 @@ export const useIdea = (id: string | null) => {
   return useSWR<IdeaDetail>(id ? `/ideas/${encodeURIComponent(id)}` : null, load, {
     refreshInterval: (data) => (isBusy(data) ? POLL_MS : 0),
   });
+};
+
+// the idea a post was started from, null when there is none
+export const usePostIdea = (postId: string | null) => {
+  const load = useLoad();
+  return useSWR<{ idea: Pick<IdeaDetail, 'id' | 'title' | 'body' | 'notes'> | null }>(
+    postId ? `/ideas/post/${encodeURIComponent(postId)}` : null,
+    load
+  );
+};
+
+// what Generate in the image picker draws from: the idea's text and its
+// ticked notes, never their sources
+export const useIdeaImageSources = () => {
+  const t = useT();
+  return useCallback(
+    (idea: Pick<IdeaDetail, 'title' | 'body' | 'notes'>, label?: string): DeskImageSource[] => {
+      const notes = idea.notes.filter((note) => note.included).map((note) => note.text);
+      return [
+        { kind: 'idea', label, texts: [`${idea.title}\n${idea.body}`.trim()].filter(Boolean) },
+        {
+          kind: 'note',
+          label:
+            notes.length === 1
+              ? t('desk_generate_note', '1 note')
+              : t('desk_generate_notes', '{{count}} notes', { count: notes.length }),
+          texts: notes,
+        },
+      ];
+    },
+    [t]
+  );
 };
 
 // One change through the /ideas routes. A refusal shows its message and
