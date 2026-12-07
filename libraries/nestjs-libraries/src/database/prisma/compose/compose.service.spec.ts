@@ -29,6 +29,10 @@ vi.mock(
   '@gitroom/nestjs-libraries/database/prisma/growth-desk/growth-desk.service',
   () => ({ GrowthDeskService: class {} })
 );
+vi.mock(
+  '@gitroom/nestjs-libraries/database/prisma/ideas/ideas.service',
+  () => ({ IdeasService: class {} })
+);
 vi.mock('@gitroom/nestjs-libraries/integrations/integration.manager', () => ({
   IntegrationManager: class {},
 }));
@@ -150,15 +154,22 @@ const setup = (posts: DeskPost[]) => {
     })),
   };
 
+  const ideasService = {
+    checkEdited: vi.fn(async () => undefined),
+    checkPostEdited: vi.fn(async () => undefined),
+    checkNotStarted: vi.fn(async () => undefined),
+    linkVariation: vi.fn(async () => undefined),
+  };
   const service = new ComposeService(
     repository as any,
     new ComposeSlotsService(slotsRepository as any),
     postsService as any,
     reviewsService as any,
     growthDeskService as any,
-    integrationManager as any
+    integrationManager as any,
+    ideasService as any
   );
-  return { service, repository, postsService, reviewsService };
+  return { service, repository, postsService, reviewsService, ideasService };
 };
 
 // each post moved, with the slot its card got and its new publish date
@@ -414,6 +425,44 @@ describe('ComposeService', () => {
           position: 'next',
         })
       ).rejects.toBeInstanceOf(BadRequestException);
+    });
+  });
+
+  describe('a post started from an idea', () => {
+    const body = (mode: string) =>
+      ({ parts: [{ text: 'hi' }], mode, variationId: 'v1' } as any);
+
+    it('can be saved as it is, and is linked', async () => {
+      const ctx = setup([]);
+      await ctx.service.compose('org', body('draft'));
+      expect(ctx.ideasService.checkEdited).not.toHaveBeenCalled();
+      expect(ctx.ideasService.linkVariation).toHaveBeenCalledWith(
+        'org',
+        'desk-x',
+        'v1',
+        'new-post'
+      );
+    });
+
+    it('writes nothing when its words are unchanged', async () => {
+      for (const mode of ['now', 'next']) {
+        const ctx = setup([]);
+        ctx.ideasService.checkEdited.mockRejectedValue(
+          new UnprocessableEntityException()
+        );
+        await expect(ctx.service.compose('org', body(mode))).rejects.toThrow(
+          UnprocessableEntityException
+        );
+        expect(ctx.postsService.createPost).not.toHaveBeenCalled();
+      }
+      const ctx = setup([draft('d')]);
+      ctx.ideasService.checkPostEdited.mockRejectedValue(
+        new UnprocessableEntityException()
+      );
+      await expect(
+        ctx.service.moveSlot('org', 'd', { position: 'next' })
+      ).rejects.toThrow(UnprocessableEntityException);
+      expect(ctx.postsService.changePostStatus).not.toHaveBeenCalled();
     });
   });
 

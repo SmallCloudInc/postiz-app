@@ -9,6 +9,7 @@ import { DeskButton } from '@gitroom/frontend/components/desk/ui/button';
 import { DeskBadge } from '@gitroom/frontend/components/desk/ui/chip';
 import { DeskEmptyState, DeskSkeleton } from '@gitroom/frontend/components/desk/ui/feedback';
 import { DeskIconButton } from '@gitroom/frontend/components/desk/ui/icon.button';
+import { DeskIdeaWaiting } from '@gitroom/frontend/components/desk/ideas/desk.idea.waiting';
 import {
   IdeaDetail,
   IdeaNote,
@@ -99,7 +100,13 @@ export const DeskIdeaNotes: FC<{
 
       {waiting ? (
         <>
-          <GatheringStatus idea={idea} busy={busy} onCancel={cancel} onRetry={() => ask(request!.guidance || '')} />
+          <DeskIdeaWaiting
+            request={request!}
+            title={request!.guidance || t('desk_idea_gathering_plain', 'Gathering notes about your idea')}
+            busy={busy}
+            onCancel={cancel}
+            onRetry={() => ask(request!.guidance || '')}
+          />
           {!isUnanswered(request) && <DeskSkeleton lines={idea.notes.length ? 2 : 8} className="py-[12px]" />}
         </>
       ) : (
@@ -175,60 +182,6 @@ export const DeskIdeaNotes: FC<{
       ))}
       <AddNote ideaId={idea.id} reload={reload} />
     </section>
-  );
-};
-
-const GatheringStatus: FC<{
-  idea: IdeaDetail;
-  busy: boolean;
-  onCancel: () => void;
-  onRetry: () => void;
-}> = ({ idea, busy, onCancel, onRetry }) => {
-  const t = useT();
-  const request = idea.notesRequest!;
-  const minutes = Math.floor((Date.now() - new Date(request.requestedAt).getTime()) / 60000);
-  const unanswered = isUnanswered(request);
-  return (
-    <div
-      className={clsx(
-        'px-[14px] py-[12px] flex items-center gap-[12px] rounded-[10px]',
-        unanswered ? 'bg-desk-warning-soft' : 'bg-desk-accent-soft'
-      )}
-    >
-      {!unanswered && (
-        <span
-          aria-hidden="true"
-          className="w-[18px] h-[18px] shrink-0 rounded-full border-[2.5px] border-[#c5d0fb] border-t-desk-accent animate-spin"
-        />
-      )}
-      <div className="flex-1 min-w-0">
-        <p role="status" className="text-[13px] leading-[18px] font-[700] text-desk-text break-words">
-          {unanswered
-            ? t('desk_ideas_no_answer', 'No answer yet')
-            : request.guidance || t('desk_idea_gathering_plain', 'Gathering notes about your idea')}
-        </p>
-        <p className="text-[13px] leading-[18px] font-[500] text-desk-muted">
-          {unanswered
-            ? t('desk_idea_no_answer_hint', 'Asked {{count}} min ago. It can still arrive.', { count: minutes })
-            : minutes < 1
-            ? t('desk_idea_asked_now', 'Asked just now. You can leave this page.')
-            : t('desk_idea_asked', 'Asked {{count}} min ago. You can leave this page.', { count: minutes })}
-        </p>
-      </div>
-      {unanswered && (
-        <DeskButton size="sm" loading={busy} onClick={onRetry}>
-          {t('desk_idea_retry', 'Try again')}
-        </DeskButton>
-      )}
-      <button
-        type="button"
-        disabled={busy}
-        onClick={onCancel}
-        className="px-[4px] py-[2px] rounded-[6px] text-[13px] font-[700] text-desk-accent hover:underline"
-      >
-        {t('desk_cancel', 'Cancel')}
-      </button>
-    </div>
   );
 };
 

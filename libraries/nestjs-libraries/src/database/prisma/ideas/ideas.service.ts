@@ -8,6 +8,8 @@ import { randomUUID } from 'crypto';
 import { TemporalService } from 'nestjs-temporal-core';
 import { Webhook } from 'standardwebhooks';
 import { IdeasRepository } from '@gitroom/nestjs-libraries/database/prisma/ideas/ideas.repository';
+import { sameWords } from '@gitroom/helpers/utils/strip.links';
+import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import { GrowthDeskService } from '@gitroom/nestjs-libraries/database/prisma/growth-desk/growth-desk.service';
 import {
   CreateIdeaDto,
@@ -51,9 +53,17 @@ export class IdeasService {
       channel,
       query.open
     );
+    const posts = await this._ideasRepository.getPosts(
+      orgId,
+      ideas.flatMap((idea) => idea.variations.map((v) => v.usedPostId!))
+    );
     return {
-      ideas: ideas.map(({ _count, ...idea }) => ({
+      ideas: ideas.map(({ _count, variations, ...idea }) => ({
         ...this.idea(idea),
+        // the states of the posts made from it
+        postStates: posts
+          .filter((post) => variations.some((v) => v.usedPostId === post.id))
+          .map((post) => post.state),
         noteCount: _count.notes,
         variationCount: _count.variations,
       })),
@@ -62,13 +72,25 @@ export class IdeasService {
 
   async getIdea(orgId: string, id: string) {
     const { notes, variations, ...idea } = await this.find(orgId, id);
+    const posts = await this.posts(
+      orgId,
+      variations.flatMap((v) => (v.usedPostId ? [v.usedPostId] : []))
+    );
     return {
       ...this.idea(idea),
       notes,
-      variations: variations.map((variation) => ({
-        ...variation,
-        parts: this.list<string>(variation.parts),
-      })),
+      variations: variations.map((variation) => {
+        const parts = this.list<string>(variation.parts);
+        const post = posts.find((p) => p.id === variation.usedPostId);
+        return {
+          ...variation,
+          parts,
+          // what he made of it: his text now, and whether he changed it
+          post: post
+            ? { ...post, edited: !sameWords(parts, post.parts) }
+            : null,
+        };
+      }),
     };
   }
 
@@ -362,6 +384,116 @@ export class IdeasService {
     };
   }
 
+  // The edit rule (SMA-113): a post started from a variation goes to the
+  // queue or out only once he changed its words.
+  async checkEdited(
+    orgId: string,
+    integrationId: string,
+    from: { id?: string; postId?: string },
+    parts: string[]
+  ) {
+    const variation = await this.findVariation(orgId, integrationId, from);
+    if (variation && sameWords(this.list<string>(variation.parts), parts)) {
+      throw new UnprocessableEntityException(
+        'These are still Grok Bot’s words. Change the text first, then schedule or publish it'
+      );
+    }
+  }
+
+  // A variation has one post at a time: a second one, started in another tab,
+  // would take the link, and the first would lose the edit rule
+  async checkNotStarted(
+    orgId: string,
+    integrationId: string,
+    id: string,
+    postId?: string
+  ) {
+    const variation = await this.findVariation(orgId, integrationId, { id });
+    if (!variation?.usedPostId || variation.usedPostId === postId) {
+      return;
+    }
+    const [post] = await this._ideasRepository.getPosts(orgId, [
+      variation.usedPostId,
+    ]);
+    if (post?.state === 'DRAFT' || post?.state === 'QUEUE') {
+      throw new ConflictException(
+        'You already started a post from this variation, it is in your drafts or the queue'
+      );
+    }
+  }
+
+  // the same for a post already saved, with its stored text
+  async checkPostEdited(orgId: string, integrationId: string, postId: string) {
+    const [post] = await this.posts(orgId, [postId]);
+    await this.checkEdited(orgId, integrationId, { postId }, post?.parts || []);
+  }
+
+  // The first save of a post started from a variation: they are linked, and
+  // the idea is in progress. The post is saved by then, so a failure here is
+  // logged and the next save tries again.
+  async linkVariation(
+    orgId: string,
+    integrationId: string,
+    id: string,
+    postId: string
+  ) {
+    try {
+      const variation = await this.findVariation(orgId, integrationId, { id });
+      if (!variation || variation.usedPostId === postId) {
+        return;
+      }
+      await this._ideasRepository.linkVariation(id, postId);
+      await this.toColumn(
+        orgId,
+        integrationId,
+        variation.ideaId,
+        ['unassigned', 'todo'],
+        'in_progress'
+      );
+    } catch (err) {
+      console.error(
+        `Variation ${id} not linked to post ${postId}: ${
+          (err as Error)?.message
+        }`
+      );
+    }
+  }
+
+  // A published post (the updatePost activity): its idea is done once every
+  // post made from it is published. Never fails the publish.
+  async postPublished(postId: string) {
+    try {
+      // a thread is out once its last part is
+      const thread = await this._ideasRepository.getThreadOf(postId);
+      if (!thread.every((part) => part.state === 'PUBLISHED')) {
+        return;
+      }
+      const idea = await this._ideasRepository.getIdeaOfPosts(
+        thread.map((part) => part.id)
+      );
+      if (idea?.status !== 'in_progress') {
+        return;
+      }
+      const posts = await this._ideasRepository.getPosts(
+        idea.organizationId,
+        idea.variations.map((v) => v.usedPostId!)
+      );
+      if (posts.every((post) => post.state === 'PUBLISHED')) {
+        await this.toColumn(
+          idea.organizationId,
+          idea.integrationId,
+          idea.id,
+          ['in_progress'],
+          'done'
+        );
+      }
+    } catch (err) {
+      console.error(
+        `Idea of published post ${postId} not moved: ${(err as Error)?.message}`
+      );
+    }
+  }
+
   // One wake, called by the sendIdeaWake activity: a signed request with the
   // ids only, Social reads the idea with get_idea. Throws on a network error
   // or a non-2xx answer so the activity retries it, with the same eventId. A
@@ -462,6 +594,67 @@ export class IdeasService {
       const { name, cause } = err as Error & { cause?: { code?: string } };
       return cause?.code || name || 'Error';
     }
+  }
+
+  // on top of a column, when it is still in one of these
+  private async toColumn(
+    orgId: string,
+    integrationId: string,
+    id: string,
+    from: string[],
+    status: string
+  ) {
+    const [top] = await this._ideasRepository.getColumn(
+      orgId,
+      integrationId,
+      status
+    );
+    await this._ideasRepository.updateIdea(
+      orgId,
+      integrationId,
+      id,
+      { status, position: top ? top.position - 1 : 0 },
+      { deletedAt: null, status: { in: from } }
+    );
+  }
+
+  private async findVariation(
+    orgId: string,
+    integrationId: string,
+    from: { id?: string; postId?: string }
+  ) {
+    return from.id || from.postId
+      ? this._ideasRepository.getVariation(orgId, integrationId, from)
+      : null;
+  }
+
+  // posts with their thread as plain text, first post first
+  private async posts(orgId: string, ids: string[]) {
+    if (!ids.length) {
+      return [];
+    }
+    const posts = await this._ideasRepository.getPosts(orgId, ids);
+    const thread = await this._ideasRepository.getThreads(
+      orgId,
+      posts.map((post) => post.group)
+    );
+    return posts.map(({ group, ...post }) => {
+      const parts: string[] = [];
+      let part = thread.find((p) => p.id === post.id);
+      while (part && parts.length < thread.length) {
+        parts.push(
+          stripHtmlValidation(
+            'normal',
+            part.content.replace(/<br\s*\/?>/gi, '\n'),
+            false,
+            true
+          )
+        );
+        const id: string = part.id;
+        part = thread.find((p) => p.parentPostId === id);
+      }
+      return { ...post, parts };
+    });
   }
 
   private async find(orgId: string, id: string) {

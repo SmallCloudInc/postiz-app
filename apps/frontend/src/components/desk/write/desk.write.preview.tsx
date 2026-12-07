@@ -1,6 +1,7 @@
 'use client';
 
 import { FC, Fragment, ReactNode } from 'react';
+import Link from 'next/link';
 import clsx from 'clsx';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { stripLinks } from '@gitroom/helpers/utils/strip.links';
@@ -13,6 +14,7 @@ import {
   WriteChannel,
   WritePart,
 } from '@gitroom/frontend/components/desk/write/desk.write.composer';
+import type { IdeaDetail, IdeaVariation } from '@gitroom/frontend/components/desk/ideas/desk.ideas.data';
 import { ResearchItem } from '@gitroom/frontend/components/desk/write/desk.write.data';
 
 // mentions, hashtags and links in the accent colour, as X shows them
@@ -157,6 +159,52 @@ export const DeskWriteResearch: FC<{ item: ResearchItem }> = ({ item }) => {
         <a href={source} target="_blank" rel="noreferrer" className="text-[13px] font-[700] text-desk-accent hover:underline truncate">
           {t('desk_write_open_source', 'Open the source post ↗')}
         </a>
+      )}
+    </section>
+  );
+};
+
+// The idea a post was started from: what to keep in mind, the article's
+// outline and the notes he ticked
+export const DeskWriteIdea: FC<{ idea: IdeaDetail; variation: IdeaVariation }> = ({ idea, variation }) => {
+  const t = useT();
+  const notes = idea.notes.filter((note) => note.included);
+  return (
+    <section
+      aria-label={t('desk_write_idea', 'Idea')}
+      className="rounded-[12px] bg-desk-bg shadow-[0_0_0_1px_var(--desk-border)] p-[14px] flex flex-col gap-[8px]"
+    >
+      <h2 className="text-[12px] font-[700] uppercase tracking-[0.04em] text-desk-muted">
+        {t('desk_write_from_idea', 'From your idea')}
+      </h2>
+      <Link
+        href={`/ideas/${idea.id}/variations?view=${variation.output}`}
+        className="text-[15px] font-[700] text-desk-text hover:underline break-words"
+      >
+        {idea.title}
+      </Link>
+      <div className="flex flex-wrap items-center gap-[6px] text-[13px] font-[600] text-desk-muted">
+        {variation.angle}
+        {!!variation.caution && <DeskBadge tone="warning">{variation.caution}</DeskBadge>}
+      </div>
+      {!!variation.outline && (
+        <p className="text-[13px] leading-[19px] font-[500] text-desk-text whitespace-pre-wrap break-words">
+          {variation.outline}
+        </p>
+      )}
+      {!!notes.length && (
+        <details className="text-[13px] leading-[19px] font-[500] text-desk-text">
+          <summary className="cursor-pointer font-[600] text-desk-muted">
+            {t('desk_ideas_note_count', '{{count}} notes', { count: notes.length })}
+          </summary>
+          <ul className="pt-[6px] flex flex-col gap-[6px]">
+            {notes.map((note) => (
+              <li key={note.id} className="break-words">
+                {note.text}
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
     </section>
   );

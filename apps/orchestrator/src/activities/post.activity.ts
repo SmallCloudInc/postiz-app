@@ -24,6 +24,7 @@ import {
   organizationId,
   postId as postIdSearchParam,
 } from '@gitroom/nestjs-libraries/temporal/temporal.search.attribute';
+import { IdeasService } from '@gitroom/nestjs-libraries/database/prisma/ideas/ideas.service';
 import { SubscriptionService } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.service';
 import {
   setHeartbeatDetails,
@@ -106,7 +107,8 @@ export class PostActivity {
     private _refreshIntegrationService: RefreshIntegrationService,
     private _webhookService: WebhooksService,
     private _temporalService: TemporalService,
-    private _subscriptionService: SubscriptionService
+    private _subscriptionService: SubscriptionService,
+    private _ideasService: IdeasService
   ) {}
 
   @ActivityMethod()
@@ -158,6 +160,7 @@ export class PostActivity {
   @ActivityMethod()
   async updatePost(id: string, postId: string, releaseURL: string) {
     await this._postService.updatePost(id, postId, releaseURL);
+    await this._ideasService.postPublished(id);
   }
 
   // One review stats wake (reviewStatsWorkflow); retried by the workflow's

@@ -79,6 +79,37 @@ const setup = () => {
       row[`${what}RequestId`] === requestId && row[`${what}Status`] === 'open'
         ? { id: row.id }
         : null,
+    posts: [] as { id: string; group: string; state: string; text: string }[],
+    getPosts: async (_o: string, ids: string[]) =>
+      repository.posts.filter((p) => ids.includes(p.id)),
+    getThreads: async () =>
+      repository.posts.map((p) => ({
+        id: p.id,
+        parentPostId: null as string | null,
+        content: `<p>${p.text}</p>`,
+      })),
+    getVariation: async (
+      _o: string,
+      _c: string,
+      from: { id?: string; postId?: string }
+    ) =>
+      row.variations.find((v: any) =>
+        from.id ? v.id === from.id : v.usedPostId === from.postId
+      ) || null,
+    linkVariation: vi.fn(async (id: string, postId: string) => {
+      row.variations.find((v: any) => v.id === id).usedPostId = postId;
+    }),
+    getThreadOf: async (postId: string) => {
+      const post = repository.posts.find((p) => p.id === postId);
+      return repository.posts.filter((p) => p.group === post?.group);
+    },
+    getIdeaOfPosts: async (ids: string[]) =>
+      row.variations.some((v: any) => ids.includes(v.usedPostId))
+        ? {
+            ...row,
+            variations: row.variations.filter((v: any) => v.usedPostId),
+          }
+        : null,
     answerNotes: answer('notes'),
     answerVariations: answer('variations'),
   };
@@ -231,6 +262,116 @@ describe('IdeasService', () => {
       NotFoundException
     );
     expect((await t.service.restoreIdea('org', 'idea')).id).toBe('idea');
+  });
+
+  describe('posts made from variations', () => {
+    beforeEach(() => {
+      row().variations = ['a', 'b'].map((id) => ({
+        id,
+        ideaId: 'idea',
+        parts: JSON.stringify(['Hello there', 'see example.com']),
+        usedPostId: null,
+      }));
+    });
+    const row = () => t.row;
+    const check = (parts: string[], from: object = { id: 'a' }) =>
+      t.service.checkEdited('org', 'desk-x', from, parts);
+
+    it('refuses the same words, whatever the spacing, links or split', async () => {
+      for (const parts of [
+        ['Hello there', 'see example.com'],
+        ['Hello  there\n\nsee'],
+      ]) {
+        await expect(check(parts)).rejects.toThrow(
+          UnprocessableEntityException
+        );
+      }
+      await check(['Hello you', 'see']);
+      await check(['Hello there', 'see example.com'], { id: 'gone' });
+      await check(['Hello there', 'see example.com'], {});
+    });
+
+    it('checks a saved post by its stored text', async () => {
+      row().variations[0].usedPostId = 'p1';
+      t.repository.posts.push({
+        id: 'p1',
+        group: 'g',
+        state: 'DRAFT',
+        text: 'Hello there see',
+      });
+      await expect(
+        t.service.checkPostEdited('org', 'desk-x', 'p1')
+      ).rejects.toThrow(UnprocessableEntityException);
+      t.repository.posts[0].text = 'Mine now';
+      await t.service.checkPostEdited('org', 'desk-x', 'p1');
+      await t.service.checkPostEdited('org', 'desk-x', 'unrelated');
+      const { variations } = await t.service.getIdea('org', 'idea');
+      expect(variations[0].post).toMatchObject({
+        id: 'p1',
+        edited: true,
+        parts: ['Mine now'],
+      });
+      expect(variations[1].post).toBeNull();
+    });
+
+    it('is in progress on the first save, done once every post is out', async () => {
+      await t.service.linkVariation('org', 'desk-x', 'a', 'p1');
+      await t.service.linkVariation('org', 'desk-x', 'a', 'p1');
+      expect(t.repository.linkVariation).toHaveBeenCalledTimes(1);
+      expect(row().status).toBe('in_progress');
+      await t.service.linkVariation('org', 'desk-x', 'b', 'p2');
+      t.repository.posts.push(
+        { id: 'p1', group: 'g1', state: 'PUBLISHED', text: '' },
+        { id: 'p2', group: 'g2', state: 'QUEUE', text: '' }
+      );
+      await t.service.postPublished('p1');
+      expect(row().status).toBe('in_progress');
+      t.repository.posts[1].state = 'PUBLISHED';
+      await t.service.postPublished('p2');
+      expect(row().status).toBe('done');
+    });
+
+    it('waits for the last part of a thread', async () => {
+      await t.service.linkVariation('org', 'desk-x', 'a', 'p1');
+      t.repository.posts.push(
+        { id: 'p1', group: 'g', state: 'PUBLISHED', text: '' },
+        { id: 'part2', group: 'g', state: 'QUEUE', text: '' }
+      );
+      await t.service.postPublished('p1');
+      expect(row().status).toBe('in_progress');
+      t.repository.posts[1].state = 'PUBLISHED';
+      await t.service.postPublished('part2');
+      expect(row().status).toBe('done');
+    });
+
+    it('has one open post at a time', async () => {
+      await t.service.linkVariation('org', 'desk-x', 'a', 'p1');
+      t.repository.posts.push({
+        id: 'p1',
+        group: 'g',
+        state: 'DRAFT',
+        text: '',
+      });
+      const start = (postId?: string) =>
+        t.service.checkNotStarted('org', 'desk-x', 'a', postId);
+      await expect(start()).rejects.toThrow(ConflictException);
+      await start('p1');
+      t.repository.posts[0].state = 'PUBLISHED';
+      await start();
+      t.repository.posts.length = 0;
+      await start();
+    });
+
+    it('never fails a save or a publish', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      t.repository.linkVariation.mockRejectedValue(new Error('db'));
+      await t.service.linkVariation('org', 'desk-x', 'a', 'p1');
+      t.repository.getThreadOf = async () => {
+        throw new Error('db');
+      };
+      await t.service.postPublished('p1');
+      vi.restoreAllMocks();
+    });
   });
 
   describe('the wake', () => {

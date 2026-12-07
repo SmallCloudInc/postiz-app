@@ -14,6 +14,7 @@ import {
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import { ReviewsService } from '@gitroom/nestjs-libraries/database/prisma/reviews/reviews.service';
 import { GrowthDeskService } from '@gitroom/nestjs-libraries/database/prisma/growth-desk/growth-desk.service';
+import { IdeasService } from '@gitroom/nestjs-libraries/database/prisma/ideas/ideas.service';
 import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 import { CreatePostDto } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
 import { ComposeDto } from '@gitroom/nestjs-libraries/dtos/compose/compose.dto';
@@ -72,7 +73,8 @@ export class ComposeService {
     private _postsService: PostsService,
     private _reviewsService: ReviewsService,
     private _growthDeskService: GrowthDeskService,
-    private _integrationManager: IntegrationManager
+    private _integrationManager: IntegrationManager,
+    private _ideasService: IdeasService
   ) {}
 
   // the desk's channel, or null when it isn't set up
@@ -214,6 +216,23 @@ export class ComposeService {
     if (existing?.state === 'QUEUE') {
       this.refuseLocked(existing, now);
     }
+    if (body.variationId) {
+      await this._ideasService.checkNotStarted(
+        orgId,
+        integrationId,
+        body.variationId,
+        body.postId
+      );
+    }
+    // a variation's words can be saved, not queued or published
+    if (body.mode !== 'draft') {
+      await this._ideasService.checkEdited(
+        orgId,
+        integrationId,
+        { id: body.variationId, postId: body.postId },
+        body.parts.map((part) => part.text)
+      );
+    }
 
     const settings = await this.settings(orgId, integrationId, body, existing);
     const target = await this.target(orgId, integrationId, body, existing, now);
@@ -260,6 +279,14 @@ export class ComposeService {
       postId,
       target.plannedSlot
     );
+    if (body.variationId) {
+      await this._ideasService.linkVariation(
+        orgId,
+        integrationId,
+        body.variationId,
+        postId
+      );
+    }
 
     if (body.mode === 'draft') {
       if (queued) {
@@ -318,6 +345,8 @@ export class ComposeService {
     ]);
     if (post.state === 'QUEUE') {
       this.refuseLocked(post, now);
+    } else {
+      await this._ideasService.checkPostEdited(orgId, integrationId, postId);
     }
 
     let moves: Move[];

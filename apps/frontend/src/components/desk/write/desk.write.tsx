@@ -37,6 +37,7 @@ import {
   WritePart,
 } from '@gitroom/frontend/components/desk/write/desk.write.composer';
 import {
+  DeskWriteIdea,
   DeskWritePreview,
   DeskWriteResearch,
 } from '@gitroom/frontend/components/desk/write/desk.write.preview';
@@ -44,6 +45,8 @@ import {
   useFollowPublish,
   writeFlush,
 } from '@gitroom/frontend/components/desk/write/desk.write.publishing';
+import { useIdea } from '@gitroom/frontend/components/desk/ideas/desk.ideas.data';
+import { sameWords } from '@gitroom/helpers/utils/strip.links';
 import { DeskWriteList } from '@gitroom/frontend/components/desk/write/desk.write.list';
 import { DeskQueueUpNext } from '@gitroom/frontend/components/desk/queue/desk.queue.up.next';
 import {
@@ -74,7 +77,7 @@ const REPLY_SETTINGS: ReplySetting[] = ['everyone', 'following', 'mentionedUsers
 
 // A saved post back in the editor. The quote comes back as its post id
 // (quote_tweet_id); /i/status/<id> is a link X and quoteSettings both read.
-const docFromView = (view: ComposeView): WriteDoc => ({
+export const docFromView = (view: ComposeView): WriteDoc => ({
   parts: view.parts.length
     ? view.parts.map((p) => newPart(p.text, p.media || []))
     : [newPart()],
@@ -89,7 +92,7 @@ const isEmpty = (doc: WriteDoc) =>
   doc.parts.every((p) => !p.text.trim() && !p.media.length);
 // what POST /compose takes, without the mode. Empty posts in the thread
 // are left out: X has nothing to post for them.
-const payload = (doc: WriteDoc) => ({
+export const payload = (doc: WriteDoc) => ({
   parts: doc.parts.filter((p) => p.text.trim() || p.media.length).map((p) => ({
     text: p.text,
     media: p.media.map(({ id, path, alt }) => ({ id, path, ...(alt ? { alt } : {}) })),
@@ -121,6 +124,9 @@ export const DeskWrite: FC = () => {
   // /write?slot=<UTC slot>: Queue's "Write for this slot"; Add to queue
   // puts the post in that slot while it is free
   const slotParam = params.get('slot');
+  // /write?idea=<id>&variation=<id>: an idea's variation, to make his own
+  const ideaId = params.get('idea');
+  const variationId = params.get('variation');
   const fetch = useFetch();
   const toast = useDeskToast();
   const refresh = useComposeRefresh();
@@ -147,6 +153,8 @@ export const DeskWrite: FC = () => {
   // Queue's week grid offers slots up to 4 weeks out
   const slots = useComposeSlots(slotParam ? 28 : 7);
   const research = useResearchItem(researchId);
+  const idea = useIdea(variationId ? ideaId : null);
+  const variation = idea.data?.variations.find((v) => v.id === variationId);
   const linkedMedia = useLinkedMedia(draftParam ? null : mediaId);
 
   const [doc, setDoc] = useState<WriteDoc>(emptyDoc);
@@ -174,6 +182,10 @@ export const DeskWrite: FC = () => {
   const leavingRef = useRef<string | null>(null);
   const prefilledRef = useRef<string | null>(null);
   const mediaAddedRef = useRef<string | null>(null);
+  // the variation what's in the editor was started from, whatever the URL
+  // says by now, and the one of the post just sent
+  const originRef = useRef<{ idea: string; variation: string } | null>(null);
+  const sentRef = useRef<string | null>(null);
   const researchRef = useRef(research.data);
   researchRef.current = research.data;
 
@@ -187,6 +199,7 @@ export const DeskWrite: FC = () => {
     loadedRef.current = null;
     prefilledRef.current = null;
     mediaAddedRef.current = null;
+    originRef.current = null;
     savedRef.current = '';
     // at once, so an autosave waiting behind a publish finds nothing to save
     docRef.current = emptyDoc();
@@ -225,6 +238,7 @@ export const DeskWrite: FC = () => {
     if (view) {
       const loaded = docFromView(view);
       loadedRef.current = view.postId;
+      originRef.current = ideaId && variationId ? { idea: ideaId, variation: variationId } : null;
       savedRef.current = JSON.stringify(payload(loaded));
       setDoc(loaded);
       setPost(view);
@@ -256,6 +270,55 @@ export const DeskWrite: FC = () => {
     }
   }, [research.data, draftParam]);
 
+  // ?variation=<id>: its words and the idea's images (the first day's only,
+  // in a series). Nothing is saved until he changes something. A variation he
+  // already started opens his draft.
+  useEffect(() => {
+    if (draftParam) {
+      return;
+    }
+    if (!variationId) {
+      sentRef.current = null;
+      // New draft (N) before he changed anything: its words go. Once he did,
+      // his text stays, as any unsaved text does.
+      if (
+        originRef.current &&
+        !postRef.current &&
+        JSON.stringify(payload(docRef.current)) === savedRef.current
+      ) {
+        reset();
+      }
+      return;
+    }
+    if (
+      !variation ||
+      originRef.current?.variation === variation.id ||
+      sentRef.current === variation.id
+    ) {
+      return;
+    }
+    if (variation.post?.state === 'DRAFT' || variation.post?.state === 'QUEUE') {
+      router.replace(
+        `/write?${new URLSearchParams({ draft: variation.post.id, idea: ideaId!, variation: variation.id })}`
+      );
+      return;
+    }
+    originRef.current = { idea: ideaId!, variation: variation.id };
+    const media = variation.output === 'series' && variation.position ? [] : idea.data!.media;
+    const started: WriteDoc = {
+      ...emptyDoc(),
+      parts: variation.parts.map((text, i) => newPart(text, i ? [] : media)),
+    };
+    savedRef.current = JSON.stringify(payload(started));
+    setDoc(started);
+    focusPart(0);
+  }, [variation, variationId, draftParam]);
+  useEffect(() => {
+    if (idea.error) {
+      toast.warning(t('desk_write_idea_missing', 'That idea couldn’t be found'));
+    }
+  }, [idea.error]);
+
   // ?media=<id>: Media's "Use in new post" attaches that file
   useEffect(() => {
     const media = linkedMedia.data;
@@ -284,6 +347,7 @@ export const DeskWrite: FC = () => {
         const current = docRef.current;
         const existing = postRef.current;
         const body = payload(current);
+        const origin = originRef.current;
         if (mode === 'auto') {
           if (isEmpty(current) || existing?.locked || JSON.stringify(body) === savedRef.current) {
             return existing;
@@ -297,6 +361,7 @@ export const DeskWrite: FC = () => {
           body: JSON.stringify({
             ...(existing ? { postId: existing.postId } : {}),
             ...body,
+            ...(origin ? { variationId: origin.variation } : {}),
             mode: apiMode,
             ...extra,
           }),
@@ -322,6 +387,10 @@ export const DeskWrite: FC = () => {
           if (slotParam) {
             query.set('slot', slotParam);
           }
+          if (origin) {
+            query.set('idea', origin.idea);
+            query.set('variation', origin.variation);
+          }
           router.replace(`/write?${query.toString()}`, { scroll: false });
         }
         // saving a post written from research marks the item used
@@ -339,6 +408,7 @@ export const DeskWrite: FC = () => {
         drafts.mutate();
         queue.mutate();
         slots.mutate();
+        idea.mutate();
         return view;
       };
       const next = chain.current.then(run, run);
@@ -393,6 +463,7 @@ export const DeskWrite: FC = () => {
   // reopened (or reported missing) on its way out of the URL
   const startNew = useCallback(() => {
     leavingRef.current = postRef.current?.postId || null;
+    sentRef.current = originRef.current?.variation || null;
     reset();
     router.push('/write');
   }, [reset, router]);
@@ -400,6 +471,10 @@ export const DeskWrite: FC = () => {
   const empty = isEmpty(doc);
   const queued = post?.state === 'QUEUE';
   const locked = !!post?.locked;
+  // the edit rule, as POST /compose has it: Grok Bot's words don't go out
+  const unedited =
+    !empty && !!variation && sameWords(variation.parts, doc.parts.map((p) => p.text));
+  const uneditedText = t('desk_write_unedited', 'These are still Grok Bot’s words. Change the text to schedule or publish it.');
 
   const nextFree = useMemo(
     () => slots.data?.slots.find((s) => s.free || (!!post && s.postId === post.postId)),
@@ -447,6 +522,10 @@ export const DeskWrite: FC = () => {
         toast.warning(t('desk_write_empty', 'Write something first'));
         return;
       }
+      if (unedited) {
+        toast.warning(uneditedText);
+        return;
+      }
       setBusy('queue');
       try {
         const view = await save(mode, extra);
@@ -479,7 +558,7 @@ export const DeskWrite: FC = () => {
         setBusy(null);
       }
     },
-    [busy, locked, empty, save, startNew, router]
+    [busy, locked, empty, unedited, save, startNew, router]
   );
   const addToQueue = useCallback(
     () => (forSlot ? schedule('slot', { slot: forSlot.slot }) : schedule('next')),
@@ -492,6 +571,10 @@ export const DeskWrite: FC = () => {
   const publishNow = useCallback(async () => {
     // not from under an open dialog, and once for a double press
     if (publishing.current || busy || empty || locked || scheduleOpen || pickerFor !== null) {
+      return;
+    }
+    if (unedited) {
+      toast.warning(uneditedText);
       return;
     }
     publishing.current = true;
@@ -509,7 +592,7 @@ export const DeskWrite: FC = () => {
       publishing.current = false;
       setBusy(null);
     }
-  }, [busy, empty, locked, scheduleOpen, pickerFor, save, followPublish, refresh, startNew]);
+  }, [busy, empty, locked, unedited, scheduleOpen, pickerFor, save, followPublish, refresh, startNew]);
 
   const updatePart = useCallback(
     (index: number, change: (part: WritePart) => WritePart) =>
@@ -551,10 +634,12 @@ export const DeskWrite: FC = () => {
   );
 
   const openSchedule = useCallback(() => {
-    if (!locked) {
+    if (unedited) {
+      toast.warning(uneditedText);
+    } else if (!locked) {
       setScheduleOpen(true);
     }
-  }, [locked]);
+  }, [locked, unedited]);
   const toggleQuote = useCallback(() => {
     setShowQuote(true);
     setTimeout(() => document.querySelector<HTMLInputElement>('[data-write-quote]')?.focus(), 0);
@@ -678,6 +763,7 @@ export const DeskWrite: FC = () => {
       panel={
         <>
           {!!research.data && <DeskWriteResearch item={research.data} />}
+          {!!idea.data && !!variation && <DeskWriteIdea idea={idea.data} variation={variation} />}
           <DeskWritePreview parts={doc.parts} quoteUrl={doc.quoteUrl} channel={channel} />
           <DeskQueueUpNext current={post?.postId || null} />
         </>
@@ -700,7 +786,7 @@ export const DeskWrite: FC = () => {
               <DeskButton
                 variant="primary"
                 className="rounded-e-none"
-                disabled={empty || locked}
+                disabled={empty || locked || unedited}
                 onClick={openSchedule}
               >
                 {t('desk_write_schedule', 'Schedule')}
@@ -729,7 +815,7 @@ export const DeskWrite: FC = () => {
               <DeskButton
                 variant="primary"
                 aria-label={t('desk_write_add_next_slot', 'Add to queue in the next free slot')}
-                disabled={empty || locked}
+                disabled={empty || locked || unedited}
                 loading={busy === 'queue'}
                 onClick={addToQueue}
                 className="w-[34px] !px-0 rounded-s-none shadow-[inset_1px_0_0_rgba(255,255,255,0.35)]"
@@ -739,7 +825,7 @@ export const DeskWrite: FC = () => {
             </DeskTooltip>
           </div>
           <DeskTooltip content={t('desk_shortcut_post_now', 'Publish now')} shortcut="⌘⇧↵" describe={false}>
-            <DeskButton disabled={empty || locked} loading={busy === 'now'} onClick={publishNow}>
+            <DeskButton disabled={empty || locked || unedited} loading={busy === 'now'} onClick={publishNow}>
               {t('desk_write_publish', 'Publish')}
             </DeskButton>
           </DeskTooltip>
@@ -770,6 +856,11 @@ export const DeskWrite: FC = () => {
                 slot: formatDayTime(new Date(forSlot.slot)),
               })
             : t('desk_write_slot_gone', 'The slot you picked is taken or has passed; Add to queue uses the next free slot.')}
+        </p>
+      )}
+      {unedited && (
+        <p role="status" className="mb-[16px] px-[12px] py-[8px] rounded-[8px] bg-desk-accent-soft text-desk-accent text-[13px] font-[600]">
+          {uneditedText}
         </p>
       )}
       {locked && (

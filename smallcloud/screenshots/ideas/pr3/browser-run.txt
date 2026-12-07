@@ -1,0 +1,42 @@
+# PR 3 browser run 2026-12-06T23:10:00Z, user ideas@example.com
+picker footer: "Uses 3 ticked notes and your voice guide"
+url: "variations?view=single"
+single: 201
+cards: 4
+series: 201
+days: 5
+thread: 201
+versions: 4
+back to single: 4
+## Edit in Write (SMA-113): the words are filled in, nothing is saved, Schedule and Publish are locked
+text: "I’m building my own X growth desk and I ", images: 1, posts: 0
+buttons: "Schedule=off, Add to queue in the next free slot=off, Publish=off"
+Ctrl+Shift+Enter: posts 0
+POST /compose now with the same words: {"message":"These are still Grok Bot’s words. Change the text first, then schedule or publish it","error":"Unprocessable Entity","statusCode":422} -> 422
+POST /compose next with the same words: {"message":"These are still Grok Bot’s words. Change the text first, then schedule or publish it","error":"Unprocessable Entity","statusCode":422} -> 422
+posts: 0
+N leaves no words behind:
+   box: "", url: ""
+after an edit: "Schedule=on, Add to queue in the next free slot=on, Publish=on", posts: 1, linked: 1, column: in_progress
+the same variation from another tab: {"message":"You already started a post from this variation, it is in your drafts or the queue","error":"Conflict","statusCode":409} -> 409, posts: 1
+## Back on the card: his text, Schedule unlocked, the dialog queues it with the text as it is now
+state: QUEUE <p>Edited again in another tab</p>, badge: "A Result first Scheduled · Sun, Dec 6, 8:08 PM"
+## New draft right after an edit, before the autosave: nothing is lost
+his text: ? Quick.</p>, linked: t
+## A series: two edited, scheduled on their days; an unedited draft can't be moved into a slot
+day 1 images: 1 box, 1 images
+day 2 images: 1 box, 0 images
+PUT /compose/:id/slot on the unedited one: {"message":"These are still Grok Bot’s words. Change the text first, then schedule or publish it","error":"Unprocessable Entity","statusCode":422} -> 422
+series: 0 QUEUE Mon Dec 07 14:30 / 1 QUEUE Tue Dec 08 14:30 / 2 DRAFT Sun Dec 06 18:12
+## Thread: changing one post unlocks it
+boxes: 5, "Schedule=off, Add to queue in the next free slot=off, Publish=off"
+after one edit: "Schedule=on, Add to queue in the next free slot=on, Publish=on"
+## Publish (to the fake X): the idea is done once its post is out
+column while editing: in_progress
+post: PUBLISHED, column: done, calls to the fake X: 1
+get_idea as Social sees it: [('PUBLISHED', True, 'most useful one. Mine.')]
+## Ordinary Write, no idea
+saved: DRAFT x1
+N: box "\"\""
+queued: QUEUE x1, box "\"\""
+published after 30s: PUBLISHED x1, tweets with it: 1, first one still: DRAFT x1

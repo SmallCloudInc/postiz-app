@@ -68,6 +68,11 @@ export class ComposeDto {
   @IsDateString()
   publishAt?: string;
 
+  // the idea's variation this post was started from (/write?variation=)
+  @IsOptional()
+  @IsString()
+  variationId?: string;
+
   // the channel's provider settings (for X, e.g. who_can_reply_post), merged
   // over the ones the post already has
   @IsOptional()

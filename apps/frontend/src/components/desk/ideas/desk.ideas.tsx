@@ -17,7 +17,7 @@ import { DeskIdeaCard, IDEA_DRAG } from '@gitroom/frontend/components/desk/ideas
 import {
   IdeaStatus,
   IdeaSummary,
-  isWaiting,
+  isBusy,
   useIdeaChange,
   useIdeaColumns,
   useIdeas,
@@ -37,7 +37,7 @@ export const DeskIdeas: FC = () => {
   const [creating, setCreating] = useState<IdeaStatus | null>(null);
 
   const ideas = useMemo(() => data?.ideas || [], [data]);
-  useWaitingClock(ideas.some((idea) => isWaiting(idea.notesRequest)));
+  useWaitingClock(ideas.some(isBusy));
   const shown = useMemo(() => {
     const words = search.toLowerCase().split(/\s+/).filter(Boolean);
     return ideas.filter((idea) => {

@@ -37,3 +37,11 @@ export function stripLinks(text?: string | null): string {
     .replace(/ +\n/g, '\n')
     .trim();
 }
+
+// Whether two posts (the parts of their threads) say the same: spacing, links
+// (a save can strip them) and where the thread splits don't count.
+export function sameWords(a: string[], b: string[]): boolean {
+  const words = (parts: string[]) =>
+    parts.map((part) => stripLinks(part).replace(/\s+/g, '')).join('');
+  return words(a) === words(b);
+}
