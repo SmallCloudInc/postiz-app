@@ -1,0 +1,41 @@
+# SMA-120 browser run 2026-12-07T04:13:16Z, user ideas@example.com
+## None
+"tabs: none | Variations | cards 0 | waiting false | empty true | focus body | "
+"tabs: none | Variations | cards 0 | waiting false | empty true | focus body | ?view=thread"
+## None, ask for a series, cancel it
+"tabs: none | Variations | cards 0 | waiting true | empty false | focus section Variations | ?view=series"
+"tabs: none | Variations | cards 0 | waiting false | empty true | focus section Variations | ?view=series"
+frames: "no tabs / Variations / cards 0 / EMPTY  ->  no tabs / Variations / cards 0 / waiting  ->  no tabs / Variations / cards 0 / EMPTY"
+## One type
+"tabs: none | Build log | cards 4 | waiting false | empty false | focus body | "
+## A link to an empty type
+"tabs: none | Build log | cards 4 | waiting false | empty false | focus body | ?view=series"
+"tabs: none | Build log | cards 4 | waiting false | empty false | focus body | ?view=nonsense"
+## Ask for a second type
+"tabs: Single posts [Series] | Variations | cards 0 | waiting true | empty false | focus section Variations | ?view=series"
+frames: "no tabs / Build log / cards 4  ->  Series / Variations / cards 0 / waiting"
+## Cancel it
+"tabs: none | Build log | cards 4 | waiting false | empty false | focus section Variations | ?view=series"
+frames: "no tabs / Build log / cards 4  ->  Series / Variations / cards 0 / waiting  ->  no tabs / Build log / cards 4"
+## Ask again, look at the single posts meanwhile, no answer after 15 minutes
+ArrowLeft: "tabs: [Single posts] Series | Build log | cards 4 | waiting true | empty false | focus button Single posts | ?view=single"
+ArrowRight: "tabs: Single posts [Series] | Variations | cards 0 | waiting true | empty false | focus button Series | ?view=series"
+"tabs: Single posts [Series] | Variations | cards 0 | waiting true | empty false | focus body | ?view=series"
+## Its answer arrives
+answer 201
+"tabs: Single posts [Series] | Multi-day series | cards 5 | waiting false | empty false | focus body | ?view=series"
+frames: "Series / Variations / cards 0  ->  Series / Multi-day series / cards 5"
+## Three types
+answer 201
+"tabs: Single posts Series [Thread] | Thread | cards 1 | waiting false | empty false | focus section Variations | ?view=thread"
+ArrowRight: "tabs: [Single posts] Series Thread | Build log | cards 4 | waiting false | empty false | focus button Single posts | ?view=single"
+End: "tabs: Single posts Series [Thread] | Thread | cards 1 | waiting false | empty false | focus button Thread | ?view=thread"
+Home: "tabs: [Single posts] Series Thread | Build log | cards 4 | waiting false | empty false | focus button Single posts | ?view=single"
+## Get 4 more, from the keyboard, then cancel
+"tabs: [Single posts] Series Thread | Build log | cards 4 | waiting true | empty false | focus section Variations | ?view=single"
+"tabs: [Single posts] Series Thread | Build log | cards 4 | waiting false | empty false | focus section Variations | ?view=single"
+## 390px
+wider than the screen: false
+"tabs: none | Build log | cards 4 | waiting false | empty false | focus body | "
+wider than the screen: false
+## Posts made: 0, calls to the fake X, guard-proof.sh's own two included: 2
