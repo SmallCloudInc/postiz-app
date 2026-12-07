@@ -1,0 +1,5 @@
+opened empty: "150px high, text 150px, focused true, value \"\""
+typed Hello: "150px high, text 150px, focused true, value \"Hello\""
+reopened with 9 lines: "270px high, text 270px, focused true, value \"1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\""
+created: 1
+Write's box: 60px

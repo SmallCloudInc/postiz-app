@@ -21,7 +21,7 @@ export interface DeskAutosizeTextareaProps
 export const DeskAutosizeTextarea = forwardRef<
   HTMLTextAreaElement,
   DeskAutosizeTextareaProps
->(({ minRows = 2, tone = 'field', className, onChange, value, ...props }, ref) => {
+>(({ minRows = 2, tone = 'field', className, onChange, onFocus, value, ...props }, ref) => {
   const inner = useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(ref, () => inner.current as HTMLTextAreaElement);
 
@@ -31,7 +31,11 @@ export const DeskAutosizeTextarea = forwardRef<
       return;
     }
     el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight}px`;
+    // 0 while hidden, such as in a dialog that isn't shown yet: `rows` sets the
+    // height until it gets the focus
+    if (el.scrollHeight) {
+      el.style.height = `${el.scrollHeight}px`;
+    }
   }, []);
 
   useLayoutEffect(resize, [value, resize]);
@@ -45,6 +49,10 @@ export const DeskAutosizeTextarea = forwardRef<
       onChange={(e) => {
         resize();
         onChange?.(e);
+      }}
+      onFocus={(e) => {
+        resize();
+        onFocus?.(e);
       }}
       className={clsx(
         'w-full resize-none overflow-hidden bg-transparent text-desk-text placeholder:text-desk-muted',
