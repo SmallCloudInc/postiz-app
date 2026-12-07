@@ -7,6 +7,7 @@ import {
   Patch,
   Post,
   Put,
+  Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Organization } from '@prisma/client';
@@ -15,6 +16,7 @@ import { IdeasService } from '@gitroom/nestjs-libraries/database/prisma/ideas/id
 import {
   CreateIdeaDto,
   CreateIdeaNoteDto,
+  DeleteIdeaNotesDto,
   MoveIdeaDto,
   RequestIdeaNotesDto,
   RequestIdeaVariationsDto,
@@ -110,6 +112,16 @@ export class IdeasController {
     @Param('noteId') noteId: string
   ) {
     return this._ideasService.deleteNote(org.id, id, noteId);
+  }
+
+  // Remove all, on one run's notes
+  @Delete('/:id/notes')
+  deleteNotes(
+    @GetOrgFromRequest() org: Organization,
+    @Param('id') id: string,
+    @Query() query: DeleteIdeaNotesDto
+  ) {
+    return this._ideasService.deleteNotes(org.id, id, query);
   }
 
   // Gather notes, and its Cancel

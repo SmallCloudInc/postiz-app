@@ -261,6 +261,15 @@ export class IdeasRepository {
     return count;
   }
 
+  // One run's notes. `in`, because it never matches his own notes (requestId
+  // null), and a missing requestId fails instead of dropping the filter.
+  async deleteNotes(ideaId: string, requestId: string) {
+    const { count } = await this._ideaNote.model.ideaNote.deleteMany({
+      where: { ideaId, requestId: { in: [requestId] } },
+    });
+    return count;
+  }
+
   // Closes the run and stores its notes in one transaction. The run is closed
   // by a conditional write, so of two pushes at the same moment one writes.
   // False when the run isn't open any more.

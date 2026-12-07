@@ -14,6 +14,7 @@ import { GrowthDeskService } from '@gitroom/nestjs-libraries/database/prisma/gro
 import {
   CreateIdeaDto,
   CreateIdeaNoteDto,
+  DeleteIdeaNotesDto,
   GetIdeasDto,
   IDEA_TEMPLATES,
   IdeaTemplate,
@@ -222,6 +223,20 @@ export class IdeasService {
       throw new NotFoundException(`Note ${noteId} was not found`);
     }
     return { id: noteId, deleted: true };
+  }
+
+  // Every note of one run. The request itself isn't touched: it stays done, so
+  // the same push again can't bring them back, and one still open goes on.
+  async deleteNotes(orgId: string, id: string, query: DeleteIdeaNotesDto) {
+    await this.find(orgId, id);
+    const deleted = await this._ideasRepository.deleteNotes(
+      id,
+      query.requestId
+    );
+    if (!deleted) {
+      throw new NotFoundException('These notes were already removed');
+    }
+    return { requestId: query.requestId, deleted };
   }
 
   // Gather notes: one run at a time. Its notes are added to the ones already

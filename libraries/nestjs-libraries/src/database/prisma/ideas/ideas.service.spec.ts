@@ -4,7 +4,11 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import { Webhook } from 'standardwebhooks';
+import { DeleteIdeaNotesDto } from '@gitroom/nestjs-libraries/dtos/ideas/ideas.dto';
+import { IdeasRepository } from './ideas.repository';
 import { IdeasService } from './ideas.service';
 
 vi.mock('@gitroom/nestjs-libraries/database/prisma/prisma.service', () => ({
@@ -110,6 +114,11 @@ const setup = () => {
             variations: row.variations.filter((v: any) => v.usedPostId),
           }
         : null,
+    deleteNotes: async (_id: string, requestId: string) => {
+      const before = row.notes.length;
+      row.notes = row.notes.filter((n: any) => n.requestId !== requestId);
+      return before - row.notes.length;
+    },
     answerNotes: answer('notes'),
     answerVariations: answer('variations'),
   };
@@ -217,6 +226,89 @@ describe('IdeasService', () => {
       t.service.pushNotes('org', 'idea', { requestId, notes: [note('x')] })
     ).rejects.toThrow(UnprocessableEntityException);
     expect(t.row.notes).toEqual([]);
+  });
+
+  describe('Remove all', () => {
+    const gather = async (text: string) => {
+      const { notesRequest } = await t.service.requestNotes('org', 'idea', {});
+      const push = {
+        requestId: notesRequest!.id,
+        notes: [note(`${text} 1`), note(`${text} 2`)],
+      };
+      await t.service.pushNotes('org', 'idea', push);
+      return push;
+    };
+    const texts = () => t.row.notes.map((n: any) => n.text);
+
+    it('removes one run, and keeps the others and his own notes', async () => {
+      t.row.notes.push({ text: 'mine', requestId: null });
+      const { requestId } = await gather('first');
+      await gather('second');
+      expect(await t.service.deleteNotes('org', 'idea', { requestId })).toEqual(
+        { requestId, deleted: 2 }
+      );
+      expect(texts()).toEqual(['second 1', 'second 2', 'mine']);
+      await expect(
+        t.service.deleteNotes('org', 'idea', { requestId })
+      ).rejects.toThrow(NotFoundException);
+      await expect(
+        t.service.deleteNotes('org', 'other', { requestId })
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('is not undone by the same push again', async () => {
+      const push = await gather('first');
+      await t.service.deleteNotes('org', 'idea', push);
+      expect(await t.service.pushNotes('org', 'idea', push)).toEqual({
+        result: 'unchanged',
+        notes: [],
+      });
+      expect(texts()).toEqual([]);
+    });
+
+    it('leaves a run that is still waiting alone', async () => {
+      const old = await gather('first');
+      const { notesRequest } = await t.service.requestNotes('org', 'idea', {
+        guidance: 'more',
+      });
+      await t.service.deleteNotes('org', 'idea', old);
+      expect((await t.service.getIdea('org', 'idea')).notesRequest).toEqual(
+        notesRequest
+      );
+      await expect(t.service.pushNotes('org', 'idea', old)).rejects.toThrow(
+        UnprocessableEntityException
+      );
+      await t.service.pushNotes('org', 'idea', {
+        requestId: notesRequest!.id,
+        notes: [note('second')],
+      });
+      expect(texts()).toEqual(['second']);
+    });
+
+    it('needs a run, and filters on the idea and that run', async () => {
+      for (const query of [
+        {},
+        { requestId: '' },
+        { requestId: null },
+        { requestId: ['a', 'b'] },
+      ]) {
+        expect(
+          await validate(plainToInstance(DeleteIdeaNotesDto, query))
+        ).toHaveLength(1);
+      }
+      const deleteMany = vi.fn(async () => ({ count: 2 }));
+      const repository = new IdeasRepository(
+        {} as any,
+        { model: { ideaNote: { deleteMany } } } as any,
+        {} as any,
+        {} as any,
+        {} as any
+      );
+      expect(await repository.deleteNotes('idea', 'run')).toBe(2);
+      expect(deleteMany).toHaveBeenCalledWith({
+        where: { ideaId: 'idea', requestId: { in: ['run'] } },
+      });
+    });
   });
 
   it('checks variations against their template', async () => {

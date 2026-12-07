@@ -111,6 +111,13 @@ export class UpdateIdeaNoteDto {
   included: boolean;
 }
 
+// Remove all: the run whose notes go
+export class DeleteIdeaNotesDto {
+  @IsString()
+  @IsNotEmpty()
+  requestId: string;
+}
+
 export class RequestIdeaNotesDto {
   // what to look for; empty uses the idea's text alone
   @IsOptional()

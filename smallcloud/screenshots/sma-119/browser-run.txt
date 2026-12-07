@@ -1,0 +1,37 @@
+headings 1440: "Look at how the greenhou… 28px high | Costs 1… 28px high | From your idea 2… 28px high | Your notes 1… 28px high"
+headings 1024: "Look at how the greenhou… 28px high | Costs 1… 28px high | From your idea 2… 28px high | Your notes 1… 28px high", page 1024px wide
+headings 390: "Look at how the greenhou… 28px high | Costs 1… 28px high | From your idea 2… 28px high | Your notes 1… 28px high", page 390px wide
+headings 320: "Look at how the greenhou… 28px high | Costs 1… 28px high | From your idea 2… 28px high | Your notes 1… 28px high", page 320px wide
+Enter on the line: "BUTTON Show full text expanded=true", "Look at how the greenhou… 118px high | Costs 1… 28px high | From your idea 2… 28px high | Your notes 1… 28px high"
+Enter again: "BUTTON Show full text expanded=false", "Look at how the greenhou… 28px high | Costs 1… 28px high | From your idea 2… 28px high | Your notes 1… 28px high"
+Tab: "BUTTON Remove all"
+Enter: "Remove 3 notes? This can’t be undone. Other notes stay. Look at how the greenhouse control"; focus "DIV Remove 3 notes?This can’t be u"
+Enter again, nothing chosen: "Remove 3 notes? This can’t be undone. Other notes stay. Look at how the greenhouse control"
+Escape: "no dialog"; focus "BUTTON Remove all"; notes in db 7
+Enter, Tab, Tab: "BUTTON Cancel"
+Cancel: "no dialog"; focus "BUTTON Remove all"
+Enter, Tab x3: "BUTTON Remove all"
+Removed: "no dialog"; focus "SECTION Notes"; "Costs 1… 28px high | From your idea 2… 28px high | Your notes 1… 28px high"
+Tab after it: "TEXTAREA What should Grok Bot look for?"
+notes left in db: -:Show the photo of the drowned sensor. | -:12 tomato plants, one tap. | -:The timer was the first version. | Costs:The whole build cost 64 dollars.
+phone, what a tap on the text hits: "Show full text"
+pressed the text: "Look at how the greenhou… 154px high"
+phone confirm: "Remove 3 notes? This can’t be undone. Other notes stay. Look at how the greenhouse control"
+state: "no dialog"
+× closed the confirm: notes in db 3
+only run removed on the phone: focus "SECTION Notes", empty state true
+no requestId: {"message":["requestId should not be empty","requestId must be a string"],"error":"Bad Request","statusCode":400} [400]
+empty requestId: {"message":["requestId should not be empty"],"error":"Bad Request","statusCode":400} [400]
+requestId=null: {"message":"These notes were already removed","error":"Not Found","statusCode":404} [404]
+that run on another idea: {"message":"These notes were already removed","error":"Not Found","statusCode":404} [404]
+session route, API key only:  [401]
+public API: {"message":"Cannot DELETE /public/v1/ideas/0f22b332-3cbc-4d7a-9656-46ea8fda48dc/notes?requestId=97c1f421-6fc0-40f1-92e1-4a38766d3438","error":"Not Found","statusCode":404} [404]
+still there: 3 notes of the run, his own notes 2 -> 2
+removed while another run waits: focus "SECTION Notes", gathering box true, request unchanged yes
+push for the removed run: {"message":"Request 97c1f421-6fc0-40f1-92e1-4a38766d3438 was cancelled or replaced, nothing was written","error":"Unprocessable Entity","statusCode":422} [422]
+push for the waiting run: {"result":"created",…
+remove it: {"requestId":"7cad0b5d-d5f2-43b9-907f-42e81ed9be3e","deleted":1} [200]
+same push again: {"result":"unchanged","notes":[]} [201]
+notes in db: 0
+X calls logged by the fake X: 0
+posts in db: 0
