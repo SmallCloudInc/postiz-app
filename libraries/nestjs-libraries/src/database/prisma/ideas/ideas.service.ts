@@ -94,6 +94,21 @@ export class IdeasService {
     };
   }
 
+  // the idea a desk post was started from, with its notes; null for any
+  // other post, or once the idea is deleted
+  async getIdeaOfPost(orgId: string, postId: string) {
+    const channel = await this._growthDeskService.deskChannel(orgId);
+    const variation = await this.findVariation(orgId, channel, { postId });
+    const idea =
+      variation &&
+      (await this._ideasRepository.getIdea(orgId, channel, variation.ideaId));
+    return {
+      idea: idea
+        ? { id: idea.id, title: idea.title, body: idea.body, notes: idea.notes }
+        : null,
+    };
+  }
+
   // the first line with text is the title, the rest is the body
   async createIdea(orgId: string, body: CreateIdeaDto) {
     const channel = await this._growthDeskService.deskChannel(orgId);

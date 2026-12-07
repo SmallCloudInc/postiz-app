@@ -18,6 +18,7 @@ import { DeskIconButton } from '@gitroom/frontend/components/desk/ui/icon.button
 import { DeskTooltip } from '@gitroom/frontend/components/desk/ui/tooltip';
 import { useDeskToast } from '@gitroom/frontend/components/desk/ui/toast';
 import { DeskIcon } from '@gitroom/frontend/components/desk/desk.icons';
+import { useDeskImagesEnabled } from '@gitroom/frontend/components/desk/media/desk.media.generate';
 import { DeskMediaPicker } from '@gitroom/frontend/components/desk/media/desk.media.picker';
 import {
   ComposeView,
@@ -27,12 +28,15 @@ import {
   useComposeRefresh,
   useComposeSlots,
   useLinkedMedia,
+  useQuotedText,
   useResearchItem,
   WriteMedia,
 } from '@gitroom/frontend/components/desk/write/desk.write.data';
 import {
   DeskWriteComposer,
   MAX_IMAGES,
+  mediaFull,
+  quotedPostId,
   WriteChannel,
   WritePart,
 } from '@gitroom/frontend/components/desk/write/desk.write.composer';
@@ -45,7 +49,11 @@ import {
   useFollowPublish,
   writeFlush,
 } from '@gitroom/frontend/components/desk/write/desk.write.publishing';
-import { useIdea } from '@gitroom/frontend/components/desk/ideas/desk.ideas.data';
+import {
+  useIdea,
+  useIdeaImageSources,
+  usePostIdea,
+} from '@gitroom/frontend/components/desk/ideas/desk.ideas.data';
 import { sameWords } from '@gitroom/helpers/utils/strip.links';
 import { DeskWriteList } from '@gitroom/frontend/components/desk/write/desk.write.list';
 import { DeskQueueUpNext } from '@gitroom/frontend/components/desk/queue/desk.queue.up.next';
@@ -167,6 +175,8 @@ export const DeskWrite: FC = () => {
   const [activePart, setActivePart] = useState(0);
   const [pickerFor, setPickerFor] = useState<number | null>(null);
   const [scheduleOpen, setScheduleOpen] = useState(false);
+  // one number per post opened or started here, for the picker's images
+  const [docNumber, setDocNumber] = useState(0);
 
   const docRef = useRef(doc);
   docRef.current = doc;
@@ -204,6 +214,8 @@ export const DeskWrite: FC = () => {
     // at once, so an autosave waiting behind a publish finds nothing to save
     docRef.current = emptyDoc();
     setDoc(docRef.current);
+    setDocNumber((n) => n + 1);
+    setPickerFor(null);
     setPost(null);
     postRef.current = null;
     setStatus('new');
@@ -241,6 +253,8 @@ export const DeskWrite: FC = () => {
       originRef.current = ideaId && variationId ? { idea: ideaId, variation: variationId } : null;
       savedRef.current = JSON.stringify(payload(loaded));
       setDoc(loaded);
+      setDocNumber((n) => n + 1);
+      setPickerFor(null);
       setPost(view);
       setStatus('saved');
       setSaveError('');
@@ -311,6 +325,8 @@ export const DeskWrite: FC = () => {
     };
     savedRef.current = JSON.stringify(payload(started));
     setDoc(started);
+    setDocNumber((n) => n + 1);
+    setPickerFor(null);
     focusPart(0);
   }, [variation, variationId, draftParam]);
   useEffect(() => {
@@ -710,7 +726,14 @@ export const DeskWrite: FC = () => {
       allowInInputs: true,
     }
   );
-  useDeskShortcut('alt+i', () => !locked && setPickerFor(focusedPart() ?? activePart), {
+  const pickMedia = (index: number) => {
+    if (mediaFull(doc.parts[index])) {
+      toast.warning(t('desk_write_media_full', 'This post is full: up to 4 images or 1 video on X'));
+      return;
+    }
+    setPickerFor(index);
+  };
+  useDeskShortcut('alt+i', () => !locked && pickMedia(focusedPart() ?? activePart), {
     description: t('desk_shortcut_add_image', 'Add an image to the post'),
     group: 'editor',
     scope: 'editor',
@@ -736,6 +759,40 @@ export const DeskWrite: FC = () => {
       ? t('desk_write_queued_for', 'Queued · {{time}} ET', { time: formatDayTime(new Date(post.slot)) })
       : t('desk_write_saved', 'Saved')
     : '';
+
+  // What Generate draws from: the post the image goes on, the rest of its
+  // thread, the post it quotes, and the idea it was started from. The last two
+  // are read while the picker is open.
+  const imageSources = useIdeaImageSources();
+  const readingSources = useDeskImagesEnabled() && pickerFor !== null;
+  const quoteKey = (readingSources && quotedPostId(doc.quoteUrl)) || null;
+  const quote = useQuotedText(quoteKey);
+  const postIdeaKey = readingSources && !variation && post ? post.postId : null;
+  const postIdea = usePostIdea(postIdeaKey);
+  const imageIdea = variation ? idea.data : postIdeaKey ? postIdea.data?.idea : null;
+  const threadTexts = doc.parts.filter((p, i) => i !== pickerFor && p.text.trim()).map((p) => p.text.trim());
+  const imageContext = {
+    scope: String(docNumber),
+    title: imageIdea
+      ? t('desk_generate_from_post_idea', 'Based on this post and its idea')
+      : t('desk_generate_from_post', 'Based on this post'),
+    sources: [
+      { kind: 'post' as const, texts: [doc.parts[pickerFor ?? 0]?.text.trim() || ''].filter(Boolean) },
+      { kind: 'thread' as const, label: t('desk_generate_thread', 'Thread'), texts: threadTexts },
+      {
+        kind: 'quote' as const,
+        label: t('desk_write_quote', 'Quote'),
+        texts: quoteKey && quote.data?.text ? [quote.data.text] : [],
+      },
+      ...(imageIdea ? imageSources(imageIdea, t('desk_generate_idea', 'Idea')) : []),
+    ],
+    loading:
+      (!!quoteKey && !quote.data && !quote.error) || (!!postIdeaKey && !postIdea.data && !postIdea.error),
+    hint:
+      quoteKey && !quote.data?.text
+        ? t('desk_generate_no_quote', 'The quoted post couldn’t be read, so it isn’t used.')
+        : undefined,
+  };
 
   const replySetting = (reply: ReplySetting) => setDoc((d) => ({ ...d, reply }));
 
@@ -909,7 +966,7 @@ export const DeskWrite: FC = () => {
                 size="sm"
                 icon="media"
                 label={t('desk_shortcut_add_image', 'Add an image to the post')}
-                onClick={() => setPickerFor(activePart)}
+                onClick={() => pickMedia(activePart)}
               />
             </DeskTooltip>
             <span aria-hidden="true" className="w-px h-[18px] bg-desk-border mx-[4px]" />
@@ -928,6 +985,7 @@ export const DeskWrite: FC = () => {
 
       <DeskMediaPicker
         open={pickerFor !== null}
+        generate={imageContext}
         onClose={() => setPickerFor(null)}
         max={Math.max(1, MAX_IMAGES - (pickerFor !== null ? doc.parts[pickerFor]?.media.length || 0 : 0))}
         limitHint={t('desk_media_picker_x_limit', 'up to 4 images or 1 video on X')}

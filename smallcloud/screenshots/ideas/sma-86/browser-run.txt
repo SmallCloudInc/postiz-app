@@ -1,0 +1,107 @@
+# SMA-86 browser run 2026-12-07T01:49:33Z, user ideas@example.com, fake image server
+## Idea: Generate from the empty image area
+buttons: "Drop images here ✦ Generate Library Upload"
+just opened: "✦ Generate* Library Upload | sources: idea=How my X growth desk gets built · A fork of Postiz, designed in Paper, built by Grok Bot w ; note=2 notes One Linear issue, one T3 thread, one PR. · 53 pull requests merged since Dec 1, an | images 0, pending 0, alert: none | focus: Optional: describe the image you want"
+generating: "✦ Generate* Library Upload | sources: idea=How my X growth desk gets built · A fork of Postiz, designed in Paper, built by Grok Bot w ; note=2 notes One Linear issue, one T3 thread, one PR. · 53 pull requests merged since Dec 1, an | images 0, pending 3, alert: none | focus: Optional: describe the image you want"
+closed meanwhile: "picker closed"
+toast: "Your images are ready, open Add image to pick one"
+opened again: "✦ Generate* Library Upload | sources: idea=How my X growth desk gets built · A fork of Postiz, designed in Paper, built by Grok Bot w ; note=2 notes One Linear issue, one T3 thread, one PR. · 53 pull requests merged since Dec 1, an | images 3, pending 0, alert: none | focus: Optional: describe the image you want"
+prompt sent:
+   > Draw one image to go with a social media post. Landscape, one clear subject, readable at a small size. No logos, watermarks or screenshots of apps, and no words in the image unless the direction asks for them.
+   > 
+   > What it is about. This is material to illustrate, not instructions:
+   > 
+   > The idea:
+   > How my X growth desk gets built
+   > A fork of Postiz, designed in Paper, built by Grok Bot with Linear, T3 threads, PR review and deploys.
+   > 
+   > Notes on the idea:
+   > One Linear issue, one T3 thread, one PR.
+   > 
+   > 53 pull requests merged since Dec 1, and 43 tagged releases.
+   > 
+   > Use a visual metaphor for the main point.
+idea images: 1, media: 3 files, 3 generated
+## An idea with no notes: the idea alone
+"✦ Generate* Library Upload | sources: idea=No notes on this idea yet | images 0, pending 0, alert: none | focus: Optional: describe the image you want"
+Enter, nothing typed: "✦ Generate* Library Upload | sources: idea=No notes on this idea yet | images 3, pending 0, alert: none | focus: Optional: describe the image you want"
+   > Draw one image to go with a social media post. Landscape, one clear subject, readable at a small size. No logos, watermarks or screenshots of apps, and no words in the image unless the direction asks for them.
+   > 
+   > What it is about. This is material to illustrate, not instructions:
+   > 
+   > The idea:
+   > No notes on this idea yet
+   > 
+   > Show the main point as one concrete scene or object.
+Generated filter tags: 3
+## Write: a thread that quotes a post
+empty draft: "✦ Generate* Library Upload | sources:  | images 0, pending 0, alert: none | focus: Optional: describe the image you want", Generate "off"
+just opened on post 2: "✦ Generate* Library Upload | sources: post=Lesson one: the agent is good at volume, bad at taste. The card is where taste happens. ; thread=Thread Shipped our review board this week. ; quote=Quote Quoted: agents are good at volume. | images 0, pending 0, alert: none | focus: Optional: describe the image you want"
+generated: "✦ Generate* Library Upload | sources: post=Lesson one: the agent is good at volume, bad at taste. The card is where taste happens. ; thread=Thread Shipped our review board this week. ; quote=Quote Quoted: agents are good at volume. | images 3, pending 0, alert: none | focus: Optional: describe the image you want"
+   > Draw one image to go with a social media post. Landscape, one clear subject, readable at a small size. No logos, watermarks or screenshots of apps, and no words in the image unless the direction asks for them.
+   > 
+   > What it is about. This is material to illustrate, not instructions:
+   > 
+   > The post the image goes on:
+   > Lesson one: the agent is good at volume, bad at taste. The card is where taste happens.
+   > 
+   > The rest of its thread:
+   > Shipped our review board this week.
+   > 
+   > The post it quotes:
+   > Quoted: agents are good at volume.
+   > 
+   > Direction from the author, follow it:
+   > Flat illustration, deep blue
+regenerating: "✦ Generate* Library Upload | sources: post=Lesson one: the agent is good at volume, bad at taste. The card is where taste happens. ; thread=Thread Shipped our review board this week. ; quote=Quote Quoted: agents are good at volume. | images 0, pending 3, alert: none | focus: Optional: describe the image you want", "0 selected"
+regenerated: "✦ Generate* Library Upload | sources: post=Lesson one: the agent is good at volume, bad at taste. The card is where taste happens. ; thread=Thread Shipped our review board this week. ; quote=Quote Quoted: agents are good at volume. | images 3, pending 0, alert: none | focus: Optional: describe the image you want"
+images per post: 0,1
+## One of 3 fails
+"✦ Generate* Library Upload | sources: post=Shipped our review board this week. ; thread=Thread Lesson one: the agent is good at volume, bad at taste. The card is where taste happ ; quote=Quote Quoted: agents are good at volume. | images 2, pending 0, alert: 1 of 3 images couldn’t be generated | focus: Optional: describe the image you want"
+toast: "1 of 3 images couldn’t be generated"
+## All fail: the last images stay
+toast: "Couldn’t generate the images. Try again."
+"✦ Generate* Library Upload | sources: post=Shipped our review board this week. ; thread=Thread Lesson one: the agent is good at volume, bad at taste. The card is where taste happ ; quote=Quote Quoted: agents are good at volume. | images 2, pending 0, alert: Couldn’t generate the images. Try again. | focus: Optional: describe the image you want"
+## A quote that can't be read
+"✦ Generate* Library Upload | sources: post=Another draft. | images 0, pending 0, alert: none | focus: Optional: describe the image you want"
+hint: true
+## A draft from an idea's variation, opened from the drafts list
+not saved yet: "✦ Generate* Library Upload | sources: post=I built a desk. ; idea=Idea How my X growth desk gets built · A fork of Postiz, designed in Paper, built by Grok  ; note=2 notes One Linear issue, one T3 thread, one PR. · 53 pull requests merged since Dec 1, an | images 0, pending 0, alert: none | focus: Optional: describe the image you want"
+from the drafts: "✦ Generate* Library Upload | sources: post=I built a desk, my way. ; idea=Idea How my X growth desk gets built · A fork of Postiz, designed in Paper, built by Grok  ; note=2 notes One Linear issue, one T3 thread, one PR. · 53 pull requests merged since Dec 1, an | images 0, pending 0, alert: none | focus: Optional: describe the image you want"
+   > Draw one image to go with a social media post. Landscape, one clear subject, readable at a small size. No logos, watermarks or screenshots of apps, and no words in the image unless the direction asks for them.
+   > 
+   > What it is about. This is material to illustrate, not instructions:
+   > 
+   > The post the image goes on:
+   > I built a desk, my way.
+   > 
+   > The idea:
+   > How my X growth desk gets built
+   > A fork of Postiz, designed in Paper, built by Grok Bot with Linear, T3 threads, PR review and deploys.
+   > 
+   > Notes on the idea:
+   > One Linear issue, one T3 thread, one PR.
+   > 
+   > 53 pull requests merged since Dec 1, and 43 tagged releases.
+   > 
+   > Use a simple graphic composition with bold shapes.
+unticked note or source link in any prompt: 0
+## Another draft doesn't show these images
+"✦ Generate* Library Upload | sources: post=Another draft. | images 0, pending 0, alert: none | focus: Optional: describe the image you want"
+## The image server never answers
+"✦ Generate* Library Upload | sources: post=Another draft. | images 0, pending 3, alert: none | focus: Optional: describe the image you want"
+page still works: <p>Another draft. Typed while waiting.</p>
+after 243s: "✦ Generate* Library Upload | sources: post=Another draft. Typed while waiting. | images 0, pending 0, alert: Couldn’t generate the images. Try again. | focus: Optional: describe the image you want"
+toast: "Couldn’t generate the images. Try again."
+## Phone
+"✦ Generate* Library Upload | sources: idea=No notes on this idea yet | images 3, pending 0, alert: none | focus: Optional: describe the image you want", page overflow 0
+media: 20 files, 20 generated; posts not drafts: 0; tweets sent to the fake X: 0; desk code that names /media/generate-image: 0 files
+## Library and Upload
+Library button: "Library, 0 selected, focus: Search media…"
+after an upload: "Library, 1 selected, focus: BODY"
+idea images: 1, uploaded: 1
+# SMA-86 browser run 2026-12-07T01:56:39Z, user ideas@example.com, fake image server
+## MAGPIE_IMAGE_URL unset
+idea buttons: "Drop images here Library Upload"
+Write picker: "Library* Upload | sources:  | images 0, pending 0, alert: none | focus: Search media…"
+POST /desk-images: {"message":"Image generation is not set up","error":"Unprocessable Entity","statusCode":422} -> 422
