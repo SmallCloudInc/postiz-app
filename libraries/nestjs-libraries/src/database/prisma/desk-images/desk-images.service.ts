@@ -26,6 +26,9 @@ const RUN_TTL = 3600;
 // characters of each kind of text that go in the prompt, so a long thread
 // leaves room for the notes
 const KIND_MAX = 4000;
+// all the ticked notes together; with the rest it stays under the model's
+// 32,000 characters
+const NOTES_MAX = 12000;
 // the model's name on mini's magpie
 const DEFAULT_MODEL = 'codex/gpt-image-2';
 // images come from a Codex or Grok model, never another one
@@ -256,7 +259,9 @@ export class DeskImagesService {
         .map((source) => source.text.trim())
         .join('\n\n');
       // not half an emoji
-      const cut = text.slice(0, KIND_MAX).replace(/[\uD800-\uDBFF]$/, '');
+      const cut = text
+        .slice(0, kind === 'note' ? NOTES_MAX : KIND_MAX)
+        .replace(/[\uD800-\uDBFF]$/, '');
       return cut ? [`${LABELS[kind]}:\n${cut}`] : [];
     }).join('\n\n');
     return [

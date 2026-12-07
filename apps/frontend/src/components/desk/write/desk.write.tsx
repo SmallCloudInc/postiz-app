@@ -35,6 +35,7 @@ import {
 import {
   DeskWriteComposer,
   MAX_IMAGES,
+  mediaFull,
   quotedPostId,
   WriteChannel,
   WritePart,
@@ -214,6 +215,7 @@ export const DeskWrite: FC = () => {
     docRef.current = emptyDoc();
     setDoc(docRef.current);
     setDocNumber((n) => n + 1);
+    setPickerFor(null);
     setPost(null);
     postRef.current = null;
     setStatus('new');
@@ -252,6 +254,7 @@ export const DeskWrite: FC = () => {
       savedRef.current = JSON.stringify(payload(loaded));
       setDoc(loaded);
       setDocNumber((n) => n + 1);
+      setPickerFor(null);
       setPost(view);
       setStatus('saved');
       setSaveError('');
@@ -323,6 +326,7 @@ export const DeskWrite: FC = () => {
     savedRef.current = JSON.stringify(payload(started));
     setDoc(started);
     setDocNumber((n) => n + 1);
+    setPickerFor(null);
     focusPart(0);
   }, [variation, variationId, draftParam]);
   useEffect(() => {
@@ -722,7 +726,14 @@ export const DeskWrite: FC = () => {
       allowInInputs: true,
     }
   );
-  useDeskShortcut('alt+i', () => !locked && setPickerFor(focusedPart() ?? activePart), {
+  const pickMedia = (index: number) => {
+    if (mediaFull(doc.parts[index])) {
+      toast.warning(t('desk_write_media_full', 'This post is full: up to 4 images or 1 video on X'));
+      return;
+    }
+    setPickerFor(index);
+  };
+  useDeskShortcut('alt+i', () => !locked && pickMedia(focusedPart() ?? activePart), {
     description: t('desk_shortcut_add_image', 'Add an image to the post'),
     group: 'editor',
     scope: 'editor',
@@ -955,7 +966,7 @@ export const DeskWrite: FC = () => {
                 size="sm"
                 icon="media"
                 label={t('desk_shortcut_add_image', 'Add an image to the post')}
-                onClick={() => setPickerFor(activePart)}
+                onClick={() => pickMedia(activePart)}
               />
             </DeskTooltip>
             <span aria-hidden="true" className="w-px h-[18px] bg-desk-border mx-[4px]" />

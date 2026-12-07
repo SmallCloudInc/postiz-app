@@ -122,6 +122,16 @@ describe('DeskImagesService', () => {
     expect(calls[0].arguments.prompt).toContain('A fact');
   });
 
+  it('sends every note of a few gathers', async () => {
+    await finish({
+      context: Array.from({ length: 24 }, (_, i) => ({
+        kind: 'note' as const,
+        text: `note-${i} ${'x'.repeat(400)}`,
+      })),
+    });
+    expect(calls[0].arguments.prompt).toContain('note-23 ');
+  });
+
   it('waits for an image that is not ready', async () => {
     answer = (name) =>
       name === 'generate_image'
