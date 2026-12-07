@@ -10,6 +10,8 @@ const paths = {
       <path d="M20 20l-4.5-4.5" />
     </>
   ),
+  ideas: <path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.6.5.9 1.1.9 1.8v.4h5.4v-.4c0-.7.3-1.3.9-1.8A6 6 0 0 0 12 3z" />,
+  note: <path d="M6 4h12v16H6zM9 9h6M9 13h6" />,
   replies: <path d="M4 5h16v11H9l-5 4V5z" />,
   weekly: (
     <>

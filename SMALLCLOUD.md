@@ -237,7 +237,7 @@ Session routes behind the desk's Replies page; the API key can't send, schedule 
 A calm, writing-first frontend beside the classic one, in the same Next app, on the same origin and session. Design: the Paper file "Postiz desk" (Screens and Foundations pages). Light mode only for now; the dark artboards are marked "later".
 
 - **Where.** The route group `apps/frontend/src/app/(app)/(desk)/` with its own layout, and the component tree `apps/frontend/src/components/desk/`. Almost all new files, to keep upstream merges cheap.
-- **Pages.** `/write`, `/queue`, `/research`, `/replies`, `/weekly`, `/library` (Media: `/media` is the classic media page) and `/insights`. Settings links to the classic `/settings`, and "Classic Postiz" to `/launches`. Signed-out visitors are sent to `/auth` by the existing proxy.
+- **Pages.** `/write`, `/queue`, `/ideas`, `/research`, `/replies`, `/weekly`, `/library` (Media: `/media` is the classic media page) and `/insights`. Settings links to the classic `/settings`, and "Classic Postiz" to `/launches`. Signed-out visitors are sent to `/auth` by the existing proxy.
 - **Tokens.** `app/desk.scss`, all under the `.desk` root class, so no rule reaches a classic page. Tailwind's `desk-*` colours map to its variables (`tailwind.config.cjs` is the only shared config touched). The values match the Paper tokens.
 - **Shell.** `DeskShell`: the rail (collapsible with `[`), focus mode (⌘.), the ⌘K palette and the `?` sheet. A page renders `DeskPage` with `title`, `actions`, an optional right `panel` (`]` hides it) and optional `rail` content under the account row.
 - **Shortcuts.** `useDeskShortcut(keys, handler, { description, group, scope, allowInInputs })`, on `react-hotkeys-hook`. Scopes are `global` (always on), `editor` and `list` (turned on with `useDeskShortcutScope`). Shortcuts never fire while typing unless `allowInInputs`, and never while a `DeskDialog` is open (every one counts itself open): plain keys such as Esc then reach the dialog, so Esc closes the topmost one. Every mounted shortcut with a description is listed in the `?` sheet, in three columns by `group` (Global: `navigate` and `actions`; Editor; Lists), as in Paper. `g` then a letter goes to a page.
@@ -259,6 +259,10 @@ A calm, writing-first frontend beside the classic one, in the same Next app, on 
   - **Drag:** the rail lists Drafts and Scheduled, and a post dragged from it onto a free slot is queued there (`PUT /compose/:id/slot`). A queued post dragged onto a free slot moves there; dragged onto another queued post, it takes that post's place in the queue order (`POST /compose/queue/reorder` with the first N ids). When the queue changed since it was read (another tab, the calendar), the reorder is refused with the API's 422 and nothing moves; a prompt says so, with Refresh.
   - **Week** (`/queue?view=week`): Sunday to Saturday in ET, the Today pill, the America/Toronto chip and a `< Today >` pager over four weeks. Each slot is a dashed placeholder (click: Write for this slot); his posts show a one-line preview and their jittered time. Drag from the rail onto a slot, or between slots. The footer counts the week's filled slots.
   - No team or channel UI: one account, the desk's channel. Multi-channel queues and a calendar are out of scope.
+- **Ideas (SMA-106, SMA-107, SMA-111).** `/ideas` and `/ideas/<id>` (Paper page "Ideas board"). Code: `components/desk/ideas/`, on the `/ideas` routes below.
+  - **Board:** four columns, drag between and inside them (on the idea's page, the column menu does the same from the keyboard), search (`/`), delete with Undo. `n` is New idea here: one text box, whose first line becomes the title. Closing it keeps the text.
+  - **Idea:** title and text save by themselves. Labels, and up to 4 images through the same library and upload as Write (Generate comes with SMA-86).
+  - **Notes:** Gather notes takes optional guidance and can be run again; each run adds its own group, newest first. While a request is open both pages look for the answer every 10 seconds. After 15 minutes: "No answer yet", with Try again.
 - **Research (SMA-87).** `/research?date=` (an ET day, today by default), Social's post ideas as a calm list (Paper "Research"; its search, topics, Save and Sources aren't built). Code: `components/desk/research/`. It only calls Postiz's own routes, shows no post text, and X is asked only when he sends a reply.
   - Each idea: source, author and followers, the multiple over the author's median when Social sent one, the topic, the metrics, why it fits, his material, the format, and the suggested type and slot (a slot without an offset is ET). The suggested slot is only shown; Write doesn't take it over.
   - Keys: `j`/`k`, `w` Write about it (`/write?research=<id>&quote=0`), `q` Quote it (`/write?research=<id>`), `r` Reply, `x` Dismiss (with Undo). `g w`, `g q` and `g r` still go to their pages. Opening Write changes nothing; the first save marks the idea used.
@@ -361,6 +365,13 @@ Only his session writes an idea. The API key (Social) reads ideas and answers th
 - `POST /ideas/:id/notes` `{ text }` (his own note), `PATCH /ideas/:id/notes/:noteId` `{ included }` (ticked notes go into variations and images), `DELETE /ideas/:id/notes/:noteId`.
 - **Gather notes:** `POST /ideas/:id/notes-request` `{ guidance? }`, `DELETE` cancels it. One run at a time (409); after 15 minutes with no answer (`IDEA_NO_ANSWER_MINUTES`) it can be sent again, which replaces the old run. Each run's notes are added, with its `guidance`, and replace nothing.
 - **Variations:** `POST /ideas/:id/variations-request` `{ template, direction? }`, `DELETE` cancels it. Same rules.
+
+### Wake (SMA-108)
+
+Asking for notes or variations starts `ideaWakeWorkflow` (id `idea-wake_<requestId>`), which POSTs `{ eventId, type, ideaId, requestId, sentAt }` to Social: ids only, Social reads the idea itself. `type` is `idea.notes_requested` or `idea.variations_requested`; `eventId` is `<type>:<requestId>`, the same on every retry.
+
+- **Env** (set by hand on the running instance): `SOCIAL_DESK_WEBHOOK_URL`, `SOCIAL_DESK_WEBHOOK_SECRET`, and the optional `SOCIAL_DESK_WEBHOOK_TOKEN`. They work as the stats wake's, and are separate from them. Unset: nothing is sent and the button still works; Social finds the request with `GET /public/v1/ideas?open=`.
+- **Retries:** 5, as the stats wake, then one line to alert on: `Idea wake FAILED idea=<id> status=<HTTP status or error code> eventId=<eventId>`. A request answered, cancelled or replaced by then is skipped.
 
 ### API key routes (Social)
 

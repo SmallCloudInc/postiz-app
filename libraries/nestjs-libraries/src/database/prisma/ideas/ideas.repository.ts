@@ -105,6 +105,20 @@ export class IdeasRepository {
     });
   }
 
+  // whether this request is still waiting for an answer
+  getOpenRequest(id: string, what: 'notes' | 'variations', requestId: string) {
+    return this._idea.model.idea.findFirst({
+      where: {
+        id,
+        deletedAt: null,
+        ...(what === 'notes'
+          ? { notesRequestId: requestId, notesStatus: 'open' }
+          : { variationsRequestId: requestId, variationsStatus: 'open' }),
+      },
+      select: { id: true },
+    });
+  }
+
   // a column's ideas and their places, in order
   getColumn(orgId: string, integrationId: string, status: string) {
     return this._idea.model.idea.findMany({

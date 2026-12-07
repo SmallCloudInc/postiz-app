@@ -1,0 +1,133 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import useSWR from 'swr';
+import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
+import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { useDeskToast } from '@gitroom/frontend/components/desk/ui/toast';
+import {
+  readError,
+  useLoad,
+  WriteMedia,
+} from '@gitroom/frontend/components/desk/write/desk.write.data';
+
+// What the Ideas pages read and change: the /ideas routes (SMA-105)
+
+export type IdeaStatus = 'unassigned' | 'todo' | 'in_progress' | 'done';
+
+export interface IdeaRequest {
+  id: string;
+  status: 'open' | 'done' | 'cancelled';
+  message: string | null;
+  requestedAt: string;
+}
+
+export interface Idea {
+  id: string;
+  title: string;
+  body: string;
+  status: IdeaStatus;
+  position: number;
+  labels: string[];
+  media: WriteMedia[];
+  notesRequest: (IdeaRequest & { guidance: string | null }) | null;
+}
+
+export interface IdeaSummary extends Idea {
+  noteCount: number;
+}
+
+export interface IdeaNote {
+  id: string;
+  author: 'bot' | 'me';
+  requestId: string | null;
+  guidance: string | null;
+  kind: string | null;
+  text: string;
+  sourceLabel: string | null;
+  sourceUrl: string | null;
+  included: boolean;
+}
+
+export interface IdeaDetail extends Idea {
+  notes: IdeaNote[];
+}
+
+// a request with no answer after this long can be sent again, as
+// IDEA_NO_ANSWER_MINUTES in IdeasService
+const NO_ANSWER_MS = 15 * 60000;
+// how often the pages look for Grok Bot's answer while a request is open
+const POLL_MS = 10000;
+
+export const isWaiting = (request: IdeaRequest | null) =>
+  request?.status === 'open';
+export const isUnanswered = (request: IdeaRequest | null) =>
+  isWaiting(request) &&
+  Date.now() - new Date(request!.requestedAt).getTime() > NO_ANSWER_MS;
+
+// renders again every 15 seconds while a request is open, so "asked 3 min
+// ago" and the no-answer state stay current
+export const useWaitingClock = (waiting: boolean) => {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!waiting) {
+      return;
+    }
+    const timer = setInterval(() => tick((n) => n + 1), 15000);
+    return () => clearInterval(timer);
+  }, [waiting]);
+};
+
+export const useIdeaColumns = () => {
+  const t = useT();
+  return useMemo(
+    (): { status: IdeaStatus; label: string }[] => [
+      { status: 'unassigned', label: t('desk_ideas_unassigned', 'Unassigned') },
+      { status: 'todo', label: t('desk_ideas_todo', 'To do') },
+      { status: 'in_progress', label: t('desk_ideas_in_progress', 'In progress') },
+      { status: 'done', label: t('desk_ideas_done', 'Done') },
+    ],
+    [t]
+  );
+};
+
+export const useIdeas = () => {
+  const load = useLoad();
+  return useSWR<{ ideas: IdeaSummary[] }>('/ideas', load, {
+    refreshInterval: (data) =>
+      data?.ideas.some((idea) => isWaiting(idea.notesRequest)) ? POLL_MS : 0,
+  });
+};
+
+export const useIdea = (id: string) => {
+  const load = useLoad();
+  return useSWR<IdeaDetail>(`/ideas/${encodeURIComponent(id)}`, load, {
+    refreshInterval: (data) => (isWaiting(data?.notesRequest || null) ? POLL_MS : 0),
+  });
+};
+
+// One change through the /ideas routes. A refusal shows its message and
+// returns null.
+export const useIdeaChange = () => {
+  const fetch = useFetch();
+  const toast = useDeskToast();
+  return useCallback(
+    async (method: string, path: string, body?: object) => {
+      try {
+        const res = await fetch(`/ideas${path}`, {
+          method,
+          ...(body ? { body: JSON.stringify(body) } : {}),
+        });
+        if (!res.ok) {
+          toast.warning(await readError(res));
+          return null;
+        }
+        return await res.json();
+      } catch (e) {
+        toast.warning((e as Error).message);
+        return null;
+      }
+    },
+    [fetch, toast.warning]
+  );
+};

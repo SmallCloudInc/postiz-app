@@ -36,6 +36,7 @@ export const useDeskPages = (): DeskPageLink[] => {
     () => [
       { href: '/write', label: t('desk_nav_write', 'Write'), icon: 'write', keys: 'w', hint: t('desk_hint_write', 'Draft a post or a thread') },
       { href: '/queue', label: t('desk_nav_queue', 'Queue'), icon: 'queue', keys: 'q', hint: t('desk_hint_queue', 'Up next and week grid') },
+      { href: '/ideas', label: t('desk_nav_ideas', 'Ideas'), icon: 'ideas', keys: 'd', hint: t('desk_hint_ideas', 'Jot ideas and gather notes') },
       { href: '/research', label: t('desk_nav_research', 'Research'), icon: 'research', keys: 'r', hint: t('desk_hint_research', 'What people are talking about') },
       { href: '/replies', label: t('desk_nav_replies', 'Replies'), icon: 'replies', keys: 'p', hint: t('desk_hint_replies', 'Mentions worth answering') },
       { href: '/weekly', label: t('desk_nav_weekly', 'Weekly'), icon: 'weekly', keys: 'k', hint: t('desk_hint_weekly', 'This week’s plan and last week’s recap') },

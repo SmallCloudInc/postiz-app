@@ -5,6 +5,8 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { randomUUID } from 'crypto';
+import { TemporalService } from 'nestjs-temporal-core';
+import { Webhook } from 'standardwebhooks';
 import { IdeasRepository } from '@gitroom/nestjs-libraries/database/prisma/ideas/ideas.repository';
 import { GrowthDeskService } from '@gitroom/nestjs-libraries/database/prisma/growth-desk/growth-desk.service';
 import {
@@ -38,7 +40,8 @@ type IdeaFields = Omit<IdeaRow, 'notes' | 'variations'>;
 export class IdeasService {
   constructor(
     private _ideasRepository: IdeasRepository,
-    private _growthDeskService: GrowthDeskService
+    private _growthDeskService: GrowthDeskService,
+    private _temporalService: TemporalService
   ) {}
 
   async getIdeas(orgId: string, query: GetIdeasDto = {}) {
@@ -189,11 +192,12 @@ export class IdeasService {
   async requestNotes(orgId: string, id: string, body: RequestIdeaNotesDto) {
     const idea = await this.find(orgId, id);
     this.checkFree(idea.notesStatus, idea.notesRequestedAt, 'notes');
+    const requestId = randomUUID();
     await this.update(
       orgId,
       id,
       {
-        notesRequestId: randomUUID(),
+        notesRequestId: requestId,
         notesStatus: 'open',
         notesGuidance: body.guidance?.trim() || null,
         notesMessage: null,
@@ -205,6 +209,7 @@ export class IdeasService {
         notesStatus: idea.notesStatus,
       }
     );
+    await this.startWake(id, 'notes', requestId);
     return this.getIdea(orgId, id);
   }
 
@@ -229,11 +234,12 @@ export class IdeasService {
       idea.variationsRequestedAt,
       'variations'
     );
+    const requestId = randomUUID();
     await this.update(
       orgId,
       id,
       {
-        variationsRequestId: randomUUID(),
+        variationsRequestId: requestId,
         variationsStatus: 'open',
         variationsTemplate: body.template,
         variationsDirection: body.direction?.trim() || null,
@@ -246,6 +252,7 @@ export class IdeasService {
         variationsStatus: idea.variationsStatus,
       }
     );
+    await this.startWake(id, 'variations', requestId);
     return this.getIdea(orgId, id);
   }
 
@@ -353,6 +360,108 @@ export class IdeasService {
         (variation) => variation.requestId === body.requestId
       ),
     };
+  }
+
+  // One wake, called by the sendIdeaWake activity: a signed request with the
+  // ids only, Social reads the idea with get_idea. Throws on a network error
+  // or a non-2xx answer so the activity retries it, with the same eventId. A
+  // request already answered, cancelled or replaced is skipped.
+  async sendWake(
+    ideaId: string,
+    what: 'notes' | 'variations',
+    requestId: string,
+    lastAttempt: boolean
+  ) {
+    if (
+      !this.wakeConfigured() ||
+      !(await this._ideasRepository.getOpenRequest(ideaId, what, requestId))
+    ) {
+      return;
+    }
+    const type = `idea.${what}_requested`;
+    const eventId = `${type}:${requestId}`;
+    const status = await this.postWake(eventId, { type, ideaId, requestId });
+    if (status === 'ok') {
+      return;
+    }
+    if (lastAttempt) {
+      // the line to alert on; never the URL, the key or the token
+      console.error(
+        `Idea wake FAILED idea=${ideaId} status=${status} eventId=${eventId}`
+      );
+    }
+    throw new Error(`Idea wake ${eventId} failed: ${status}`);
+  }
+
+  private wakeConfigured() {
+    return !!(
+      process.env.SOCIAL_DESK_WEBHOOK_URL &&
+      process.env.SOCIAL_DESK_WEBHOOK_SECRET
+    );
+  }
+
+  // Never fails the button: without a wake, Social's morning check finds the
+  // open request
+  private async startWake(
+    ideaId: string,
+    what: 'notes' | 'variations',
+    requestId: string
+  ) {
+    if (!this.wakeConfigured()) {
+      return;
+    }
+    try {
+      await this._temporalService.client
+        .getRawClient()
+        ?.workflow.start('ideaWakeWorkflow', {
+          workflowId: `idea-wake_${requestId}`,
+          taskQueue: 'main',
+          args: [{ ideaId, what, requestId }],
+        });
+    } catch (err) {
+      console.error(
+        `Idea wake not started idea=${ideaId} request=${requestId}: ${
+          (err as Error)?.message
+        }`
+      );
+    }
+  }
+
+  // Signed with Standard Webhooks, as the stats wake (postReviewStats in
+  // PostsService). 'ok', else the receiver's HTTP status, or an error code
+  // when it never answered: the error's message can quote the URL.
+  private async postWake(eventId: string, event: Record<string, string>) {
+    const sentAt = new Date();
+    const body = JSON.stringify({
+      eventId,
+      ...event,
+      sentAt: sentAt.toISOString(),
+    });
+    try {
+      const secret = process.env.SOCIAL_DESK_WEBHOOK_SECRET!;
+      const signer = secret.startsWith('whsec_')
+        ? new Webhook(secret)
+        : new Webhook(Buffer.from(secret, 'utf8'), { format: 'raw' });
+      const token = process.env.SOCIAL_DESK_WEBHOOK_TOKEN;
+      // not the SSRF-safe fetch: this URL is set in env by hand and may be
+      // on the tailnet
+      const response = await fetch(process.env.SOCIAL_DESK_WEBHOOK_URL!, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'webhook-id': eventId,
+          'webhook-timestamp': String(Math.floor(sentAt.getTime() / 1000)),
+          'webhook-signature': signer.sign(eventId, sentAt, body),
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body,
+        signal: AbortSignal.timeout(30000),
+      });
+      return response.ok ? 'ok' : response.status;
+    } catch (err) {
+      const { name, cause } = err as Error & { cause?: { code?: string } };
+      return cause?.code || name || 'Error';
+    }
   }
 
   private async find(orgId: string, id: string) {

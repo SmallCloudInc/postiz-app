@@ -1,0 +1,56 @@
+# PR 2 browser run 2026-12-06T22:50:28Z, user ideas@example.com
+## Board
+"unassigned: What my agents cost per day | 138 GB of leftover worktrees | Coil whine that was just fan spikes | Watch it work, then take over
+   todo: /tmp was full on day one
+   in_progress: The approval card is the email draft | CI moved off the Mac mini | “Cannot start computer” was a billing error
+   done: Three machines, one app | A shared wiki for my agents"
+## New idea: one text box, closing keeps the text, Ctrl+Enter creates
+focus: "Your idea"
+after Esc and reopening: "How my X growth desk gets built"
+"unassigned: What my agents cost per day | 138 GB of leftover worktrees | Coil whine that was just fan spikes | Watch it work, then take over
+   todo: How my X growth desk gets built | /tmp was full on day one
+   in_progress: The approval card is the email draft | CI moved off the Mac mini | “Cannot start computer” was a billing error
+   done: Three machines, one app | A shared wiki for my agents"
+## Drag the new idea to the end of Done, then above the first card of To do; reload
+"unassigned: What my agents cost per day | 138 GB of leftover worktrees | Coil whine that was just fan spikes | Watch it work, then take over
+   todo: /tmp was full on day one
+   in_progress: The approval card is the email draft | CI moved off the Mac mini | “Cannot start computer” was a billing error
+   done: Three machines, one app | A shared wiki for my agents | How my X growth desk gets built"
+after a reload:
+"unassigned: What my agents cost per day | 138 GB of leftover worktrees | Coil whine that was just fan spikes | Watch it work, then take over
+   todo: How my X growth desk gets built | /tmp was full on day one
+   in_progress: The approval card is the email draft | CI moved off the Mac mini | “Cannot start computer” was a billing error
+   done: Three machines, one app | A shared wiki for my agents"
+## Search, delete, undo
+/ focuses: "Search ideas"
+"unassigned: Watch it work, then take over
+   todo: 
+   in_progress: The approval card is the email draft
+   done: "
+toast: "Idea deleted Undo ×", shown: false
+after Undo, shown: true
+## Detail: edits save by themselves
+url: "/ideas/<id>"
+stored body ends: d how it works under the hood.
+back on the page at once, body ends: "d how it works under the hood."
+labels: ["Build story","Agents"]
+two labels added, then removed, back to back leaves: ["Build story","Agents"], focus: "P\nWrite\nQueue\nIdeas\nResearch\nReplies\nWeekly\nMedia\nInsights\nDT\nDesk Tester\n@desk_tester\nSettings\nClassic Postiz\nIdeas\nSaved\nTo do\nHow my X growth desk gets built\nBuild story\nAgents\nAdd label\nAdd image\nNotes\nOptional. Empty uses just your idea.\nGather notes\nNo notes yet\nGrok Bot looks through your build history, X and the web, then saves what it finds here with sources."
+images after two uploads: 2
+## Gather notes with no guidance
+guidance stored: ''
+Social's push: 201
+shown by itself: "(no heading): 7"
+## Gather more, with guidance; then untick one, add his own
+while waiting: "From your idea 7: 7"
+Social's push: 201
+now: "How the stats webhook broke and how we fixed it 3 New: 3 / From your idea 7: 7"
+after a reload: "How the stats webhook broke and how we fixed it 3 New: 3 / From your idea 7: 7 / Your notes 1: 1", unticked: 1
+## Cancel, a reason instead of notes, and no answer after 15 minutes
+after Cancel: cancelled, box back: true
+Try again made a new request: yes
+## The ? sheet and a phone
+## Wakes at the fake Social (500 to the first try of each, then 200)
+12 requests for 6 events; signed: True bearer: True
+fields: ['eventId', 'ideaId', 'requestId', 'sentAt', 'type']
+last: {"at": "2026-12-06T22:53:05.283Z", "signed": true, "bearer": true, "answered": 200, "body": {"eventId": "idea.notes_requested:7b30b244-3c9d-4607-a5d7-b4f524bf2753", "type": "idea.notes_requested", "ideaId": "c4bd8f00-c43a-4f1e-b8fe-1907c383c98f", "requestId": "7b30b244-3c9d-4607-a5d7-b4f524bf2753", "sentAt": "2026-12-06T22:53:05.282Z"}}
+posts in the database: 0

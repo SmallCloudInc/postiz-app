@@ -27,6 +27,7 @@ COMMON=(--network ideas-internal "${BLOCK[@]}" -v "$D/fake-x.cjs:/ideas/fake-x.c
   -e STORAGE_PROVIDER=local -e UPLOAD_DIRECTORY=/ideas-log/uploads -e NEXT_PUBLIC_UPLOAD_DIRECTORY=/uploads
   -e IS_GENERAL=true -e STRIP_LINKS_FROM_X_POSTS=true -e X_API_KEY=ideas-placeholder -e X_API_SECRET=ideas-placeholder
   -e GROWTH_DESK_INTEGRATION_ID=ideas-x
+  -e SOCIAL_DESK_WEBHOOK_URL=http://ideas-social:4000/hook -e SOCIAL_DESK_WEBHOOK_SECRET=ideas-placeholder -e SOCIAL_DESK_WEBHOOK_TOKEN=ideas-token
   -e NODE_OPTIONS="--require /ideas/fake-x.cjs")
 # the release's own schema first, then this branch's, as a deploy does
 docker run --rm "${COMMON[@]}" -w /app $IDEAS_IMAGE pnpm run prisma-db-push >$IDEAS_LOG/db-push-release.log 2>&1
@@ -34,6 +35,7 @@ docker exec ideas-postgres pg_dump -s -U ideas ideas | grep -v restrict >$IDEAS_
 docker run --rm "${COMMON[@]}" -w /app $IDEAS_IMAGE \
   pnpm dlx prisma@6.5.0 db push --skip-generate --schema /src/libraries/nestjs-libraries/src/database/prisma/schema.prisma >$IDEAS_LOG/db-push-branch.log 2>&1
 docker exec ideas-postgres pg_dump -s -U ideas ideas | grep -v restrict >$IDEAS_LOG/schema-after.sql
+docker run -d --name ideas-social --network ideas-internal -v "$D/social.cjs:/social.cjs:ro" -v "$IDEAS_ROOT/node_modules:/node_modules:ro" -v $IDEAS_LOG:/ideas-log $IDEAS_IMAGE node /social.cjs >/dev/null
 docker run -d --name ideas-backend "${COMMON[@]}" -w /src/apps/backend $IDEAS_IMAGE \
   node --experimental-require-module ./dist/apps/backend/src/main.js >/dev/null
 [ -d "$IDEAS_ROOT/apps/orchestrator/dist" ] && docker run -d --name ideas-orchestrator "${COMMON[@]}" -w /src/apps/orchestrator $IDEAS_IMAGE \
