@@ -48,6 +48,9 @@ export const quotedPostId = (url: string) =>
   )?.[1];
 
 export const isVideo = (media: WriteMedia) => /\.mp4$/i.test(media.path);
+// X takes up to 4 images or 1 video
+export const mediaFull = (part?: WritePart) =>
+  !!part && (part.media.length >= MAX_IMAGES || part.media.some(isVideo));
 
 // The 280 ring: fills as the post grows, warns in the last 20 characters,
 // and shows how many are left (negative when over).
@@ -247,7 +250,7 @@ export const DeskWriteComposer: FC<{
                         icon="media"
                         className="ms-[6px]"
                         label={t('desk_write_add_image_to', 'Add image to post {{n}}', { n: index + 1 })}
-                        disabled={part.media.length >= MAX_IMAGES || part.media.some(isVideo)}
+                        disabled={mediaFull(part)}
                         onClick={() => onPickMedia(index)}
                       />
                     </DeskTooltip>

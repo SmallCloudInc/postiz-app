@@ -1,6 +1,6 @@
 'use client';
 
-import { FC, useCallback, useEffect, useState } from 'react';
+import { FC, useCallback, useEffect, useRef, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
 import clsx from 'clsx';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
@@ -8,6 +8,12 @@ import { DeskDialog } from '@gitroom/frontend/components/desk/ui/dialog';
 import { DeskTabs } from '@gitroom/frontend/components/desk/ui/tabs';
 import { DeskButton } from '@gitroom/frontend/components/desk/ui/button';
 import { DeskProgressBar } from '@gitroom/frontend/components/desk/ui/feedback';
+import {
+  DeskImageContext,
+  DeskMediaGenerate,
+  useDeskImages,
+  useDeskImagesEnabled,
+} from '@gitroom/frontend/components/desk/media/desk.media.generate';
 import {
   DeskMediaEmpty,
   DeskMediaGrid,
@@ -20,10 +26,11 @@ import {
   useDeskMediaUpload,
 } from '@gitroom/frontend/components/desk/media/desk.media.grid';
 
-type PickerTab = 'library' | 'upload';
+export type PickerTab = 'generate' | 'library' | 'upload';
 
 // The media picker for Write and Article mode: the same library as the
-// desk /library page, plus an upload tab. Choosing returns the media in the
+// desk /library page, plus an upload tab and, with `generate`, a Generate tab
+// (hidden while image generation isn't set up). Choosing returns the media in the
 // order they were picked; Write turns them into the post's images.
 export const DeskMediaPicker: FC<{
   open: boolean;
@@ -36,9 +43,17 @@ export const DeskMediaPicker: FC<{
   // the add button and the upload hint, when it isn't for a post
   addLabel?: string;
   dropHint?: string;
-}> = ({ open, onClose, onSelect, max = 4, limitHint, addLabel, dropHint }) => {
+  // what Generate draws from
+  generate?: DeskImageContext;
+  // the tab it opens on, the first one by default
+  initialTab?: PickerTab;
+}> = ({ open, onClose, onSelect, max = 4, limitHint, addLabel, dropHint, generate, initialTab }) => {
   const t = useT();
-  const [tab, setTab] = useState<PickerTab>('library');
+  const canGenerate = useDeskImagesEnabled() && !!generate;
+  const images = useDeskImages(open, generate);
+  const [chosenTab, setTab] = useState<PickerTab | null>(null);
+  const wantedTab = chosenTab || initialTab || 'generate';
+  const tab = wantedTab === 'generate' && !canGenerate ? 'library' : wantedTab;
   const [picked, setPicked] = useState<DeskMediaItem[]>([]);
   const { search, setSearch, filter, toggleFilter, filtered, page, setPage, list } =
     useDeskMediaQuery(open);
@@ -46,8 +61,12 @@ export const DeskMediaPicker: FC<{
 
   useEffect(() => {
     if (open) {
+      // it stays on this tab when Generate turns out to be on a moment later
+      setTab((current) => current || tab);
+    } else {
+      // on close, so the dialog finds the right tab to focus when it opens
       setPicked([]);
-      setTab('library');
+      setTab(null);
     }
   }, [open]);
 
@@ -63,8 +82,15 @@ export const DeskMediaPicker: FC<{
     [max]
   );
 
+  // the uploader keeps the first render's callback, so it reads this
+  const openRef = useRef(open);
+  openRef.current = open;
   const upload = useDeskMediaUpload((added) => {
     mutate();
+    // closed meanwhile: the file is in the library, not picked for the next post
+    if (!openRef.current) {
+      return;
+    }
     setPicked((current) => [...current, ...added].slice(0, max));
     setTab('library');
   });
@@ -81,6 +107,14 @@ export const DeskMediaPicker: FC<{
     onSelect(picked);
     onClose();
   }, [picked, onSelect, onClose]);
+
+  // new images take the place of the last ones, picked or not
+  const startImages = () => {
+    if (images.ready) {
+      setPicked((current) => current.filter((p) => !images.images.some((m) => m.id === p.id)));
+      images.start();
+    }
+  };
 
   const results = data?.results || [];
 
@@ -100,7 +134,13 @@ export const DeskMediaPicker: FC<{
             {!!limitHint && ` · ${limitHint}`}
           </span>
           <div className="ms-auto flex items-center gap-[8px]">
-            <DeskButton onClick={onClose}>{t('desk_cancel', 'Cancel')}</DeskButton>
+            {tab === 'generate' && !!images.images.length ? (
+              <DeskButton disabled={!images.ready} onClick={startImages}>
+                {t('desk_generate_again', 'Regenerate')}
+              </DeskButton>
+            ) : (
+              <DeskButton onClick={onClose}>{t('desk_cancel', 'Cancel')}</DeskButton>
+            )}
             <DeskButton variant="primary" disabled={!picked.length} onClick={confirm}>
               {addLabel
                 ? addLabel
@@ -131,11 +171,22 @@ export const DeskMediaPicker: FC<{
           value={tab}
           onChange={setTab}
           items={[
+            ...(canGenerate
+              ? [{ value: 'generate' as const, label: `✦ ${t('desk_media_picker_generate', 'Generate')}` }]
+              : []),
             { value: 'library', label: t('desk_media_picker_library', 'Library') },
             { value: 'upload', label: t('desk_media_picker_upload', 'Upload') },
           ]}
         />
-        {tab === 'library' ? (
+        {tab === 'generate' && generate ? (
+          <DeskMediaGenerate
+            context={generate}
+            generate={images}
+            picked={picked}
+            onToggle={toggle}
+            onGenerate={startImages}
+          />
+        ) : tab === 'library' ? (
           <>
             <DeskMediaToolbar
               search={search}
