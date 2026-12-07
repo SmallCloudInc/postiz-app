@@ -1,8 +1,8 @@
 'use client';
 
-import { FC, useState } from 'react';
+import { FC, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import clsx from 'clsx';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { DeskPage } from '@gitroom/frontend/components/desk/desk.shell';
@@ -61,23 +61,39 @@ export const DeskIdeaVariations: FC<{ id: string }> = ({ id }) => {
 
 const VariationsPage: FC<{ idea: IdeaDetail; reload: () => Promise<unknown> }> = ({ idea, reload }) => {
   const t = useT();
-  const router = useRouter();
   const params = useSearchParams();
   const change = useIdeaChange();
   const templates = useIdeaTemplates();
   const [picking, setPicking] = useState<IdeaTemplate | null>(null);
   const [busy, setBusy] = useState(false);
+  const panel = useRef<HTMLElement>(null);
   // the posts in the Schedule dialog
   const [scheduling, setScheduling] = useState<IdeaVariation | null>(null);
 
   const request = idea.variationsRequest;
   const waiting = isWaiting(request);
   const asked = templates.find((template) => template.id === request?.template);
-  // the view in the URL, else the kind he asked for last
-  const param = params.get('view');
+  // the kinds that have variations, and the one Grok Bot is writing (SMA-120)
+  const kinds = [
+    { value: 'single' as const, label: t('desk_idea_view_single', 'Single posts') },
+    { value: 'series' as const, label: t('desk_template_series_kind', 'Series') },
+    { value: 'thread' as const, label: t('desk_template_thread', 'Thread') },
+  ];
+  const offered = kinds.filter(
+    ({ value }) => (waiting && asked?.output === value) || !!latestVariations(idea, value).length
+  );
+  // the view in the URL, else the kind he asked for last, else the first one.
+  // With nothing to show, the first two still pick what the empty page says.
+  const wanted = [kinds.find(({ value }) => value === params.get('view'))?.value, asked?.output];
   const view: IdeaOutput =
-    param === 'single' || param === 'series' || param === 'thread' ? param : asked?.output || 'single';
-  const show = (next: IdeaOutput) => router.replace(`/ideas/${idea.id}/variations?view=${next}`, { scroll: false });
+    wanted.find((output) => offered.some(({ value }) => value === output)) ||
+    offered[0]?.value ||
+    wanted.find(Boolean) ||
+    'single';
+  // not router.replace: it waits for the server, so the idea could load first
+  // and show the old view for a moment
+  const show = (next: IdeaOutput) =>
+    window.history.replaceState(null, '', `/ideas/${idea.id}/variations?view=${next}`);
 
   const variations = latestVariations(idea, view);
   const template = templates.find((item) => item.id === variations[0]?.template);
@@ -91,6 +107,8 @@ const VariationsPage: FC<{ idea: IdeaDetail; reload: () => Promise<unknown> }> =
     await change(method, `/${idea.id}/variations-request`, body);
     await reload();
     setBusy(false);
+    // the button he pressed can be gone
+    panel.current?.focus({ preventScroll: true });
   };
 
   return (
@@ -136,7 +154,13 @@ const VariationsPage: FC<{ idea: IdeaDetail; reload: () => Promise<unknown> }> =
         )
       }
     >
-      <div className="flex flex-col gap-[20px]">
+      <section
+        ref={panel}
+        tabIndex={-1}
+        data-desk-ring="off"
+        aria-label={t('desk_idea_variations', 'Variations')}
+        className="outline-none flex flex-col gap-[20px]"
+      >
         <div className="flex flex-wrap items-end gap-[16px]">
           <div className="flex-1 min-w-[240px] flex flex-col gap-[4px]">
             <h1 className="text-[28px] leading-[34px] font-[700] tracking-[-0.02em] text-desk-text">
@@ -150,18 +174,16 @@ const VariationsPage: FC<{ idea: IdeaDetail; reload: () => Promise<unknown> }> =
                 : t('desk_idea_single_hint', 'Starting points from Grok Bot. Edit one in Write to unlock Schedule.')}
             </p>
           </div>
-          <DeskTabs<IdeaOutput>
-            variant="segmented"
-            className="whitespace-nowrap"
-            label={t('desk_idea_variations', 'Variations')}
-            value={view}
-            onChange={show}
-            items={[
-              { value: 'single', label: t('desk_idea_view_single', 'Single posts') },
-              { value: 'series', label: t('desk_template_series_kind', 'Series') },
-              { value: 'thread', label: t('desk_template_thread', 'Thread') },
-            ]}
-          />
+          {offered.length > 1 && (
+            <DeskTabs<IdeaOutput>
+              variant="segmented"
+              className="whitespace-nowrap"
+              label={t('desk_idea_variations', 'Variations')}
+              value={view}
+              onChange={show}
+              items={offered}
+            />
+          )}
         </div>
 
         {waiting && (
@@ -203,7 +225,7 @@ const VariationsPage: FC<{ idea: IdeaDetail; reload: () => Promise<unknown> }> =
             ))}
           </div>
         )}
-      </div>
+      </section>
       <DeskIdeaSchedule
         postId={scheduling?.post?.id || null}
         onClose={() => setScheduling(null)}
@@ -213,9 +235,10 @@ const VariationsPage: FC<{ idea: IdeaDetail; reload: () => Promise<unknown> }> =
         idea={idea}
         open={picking}
         onClose={() => setPicking(null)}
-        onAsked={(output) => {
+        onAsked={async (output) => {
           show(output);
-          reload();
+          await reload();
+          panel.current?.focus({ preventScroll: true });
         }}
       />
     </DeskPage>
