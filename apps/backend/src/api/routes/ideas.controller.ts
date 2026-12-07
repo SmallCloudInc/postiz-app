@@ -47,6 +47,15 @@ export class IdeasController {
     return this._ideasService.getIdea(org.id, id);
   }
 
+  // the idea a post was started from
+  @Get('/post/:postId')
+  getIdeaOfPost(
+    @GetOrgFromRequest() org: Organization,
+    @Param('postId') postId: string
+  ) {
+    return this._ideasService.getIdeaOfPost(org.id, postId);
+  }
+
   @Patch('/:id')
   updateIdea(
     @GetOrgFromRequest() org: Organization,
